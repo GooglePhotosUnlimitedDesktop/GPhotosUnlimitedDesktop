@@ -1,0 +1,601 @@
+//! Quota recovery rules: which items qualify, which state follows which, and
+//! the single gate that decides whether an original may go to the trash.
+
+use crate::{AccountId, Album, AlbumSharing, MediaItem, Origin, QuotaState, StorageMode};
+use serde::{Deserialize, Serialize};
+
+/// Persistent state of one item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecoveryState {
+    Pending,
+    Scheduled,
+    Downloading,
+    Downloaded,
+    IntegrityVerified,
+    Uploading,
+    /// The replacement was committed and its key is known.
+    Uploaded,
+    RemoteVerifying,
+    QuotaVerifying,
+    MetadataRestoring,
+    /// First quota check passed; waiting before the second one.
+    Stabilizing,
+    ReadyForReview,
+    /// Written before the trash request is sent, so a crash can never lead to
+    /// the request being repeated without looking at the server first.
+    TrashRequested,
+    OriginalTrashed,
+    RemoteRemovalVerified,
+    CleaningLocalCache,
+    Completed,
+    Failed,
+    NeedsAttention,
+    Cancelled,
+}
+
+impl RecoveryState {
+    pub const ALL: [Self; 20] = [
+        Self::Pending,
+        Self::Scheduled,
+        Self::Downloading,
+        Self::Downloaded,
+        Self::IntegrityVerified,
+        Self::Uploading,
+        Self::Uploaded,
+        Self::RemoteVerifying,
+        Self::QuotaVerifying,
+        Self::MetadataRestoring,
+        Self::Stabilizing,
+        Self::ReadyForReview,
+        Self::TrashRequested,
+        Self::OriginalTrashed,
+        Self::RemoteRemovalVerified,
+        Self::CleaningLocalCache,
+        Self::Completed,
+        Self::Failed,
+        Self::NeedsAttention,
+        Self::Cancelled,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Scheduled => "scheduled",
+            Self::Downloading => "downloading",
+            Self::Downloaded => "downloaded",
+            Self::IntegrityVerified => "integrity_verified",
+            Self::Uploading => "uploading",
+            Self::Uploaded => "uploaded",
+            Self::RemoteVerifying => "remote_verifying",
+            Self::QuotaVerifying => "quota_verifying",
+            Self::MetadataRestoring => "metadata_restoring",
+            Self::Stabilizing => "stabilizing",
+            Self::ReadyForReview => "ready_for_review",
+            Self::TrashRequested => "trash_requested",
+            Self::OriginalTrashed => "original_trashed",
+            Self::RemoteRemovalVerified => "remote_removal_verified",
+            Self::CleaningLocalCache => "cleaning_local_cache",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::NeedsAttention => "needs_attention",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    /// An unreadable stored value stops the item instead of restarting it.
+    pub fn from_stored(value: &str) -> Self {
+        Self::ALL.into_iter().find(|state| state.as_str() == value).unwrap_or(Self::NeedsAttention)
+    }
+
+    pub fn is_terminal(self) -> bool {
+        matches!(self, Self::Completed | Self::Failed | Self::NeedsAttention | Self::Cancelled)
+    }
+
+    /// Past this point the server may already have trashed the original.
+    pub fn trash_may_have_happened(self) -> bool {
+        matches!(self, Self::TrashRequested | Self::OriginalTrashed | Self::RemoteRemovalVerified | Self::CleaningLocalCache)
+    }
+
+    pub fn can_become(self, next: Self) -> bool {
+        use RecoveryState::*;
+        if self == next {
+            return true;
+        }
+        match (self, next) {
+            (Completed, _) => false,
+            // A user may retry. With a replacement already uploaded the item is
+            // verified again instead of being uploaded twice, and after a trash
+            // request the server is asked first.
+            (Failed | NeedsAttention | Cancelled, Pending | RemoteVerifying) => true,
+            (Failed | NeedsAttention, TrashRequested) => true,
+            (Failed | NeedsAttention | Cancelled, _) => false,
+            // Cancelling cannot undo a trash request that may have been applied.
+            (state, Cancelled) => !state.trash_may_have_happened(),
+            (_, Failed | NeedsAttention) => true,
+            // Interrupted before the commit: nothing remote changed, start over.
+            (Scheduled | Downloading | Downloaded | IntegrityVerified | Uploading, Pending) => true,
+            (Pending, Scheduled)
+            | (Scheduled, Downloading)
+            | (Downloading, Downloaded)
+            | (Downloaded, IntegrityVerified)
+            | (IntegrityVerified, Uploading)
+            | (Uploading, Uploaded)
+            | (Uploaded, RemoteVerifying)
+            | (RemoteVerifying, QuotaVerifying)
+            | (QuotaVerifying, MetadataRestoring)
+            | (MetadataRestoring, Stabilizing)
+            | (Stabilizing, ReadyForReview)
+            | (ReadyForReview, TrashRequested)
+            | (TrashRequested, OriginalTrashed)
+            | (OriginalTrashed, RemoteRemovalVerified)
+            | (RemoteRemovalVerified, CleaningLocalCache)
+            | (CleaningLocalCache, Completed) => true,
+            // After a restart every remote check is made again.
+            (QuotaVerifying | MetadataRestoring | Stabilizing | ReadyForReview | TrashRequested, RemoteVerifying) => true,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecoveryOptions {
+    pub mode: StorageMode,
+    /// Experimental. Adds an ignorable marker to a temporary copy so the
+    /// server does not deduplicate it against the original.
+    pub mark_copies: bool,
+    /// Download the replacement again and compare every byte before trashing.
+    pub deep_verify: bool,
+    /// The user reviewed the selection and approved trashing its originals.
+    pub trash_authorized: bool,
+}
+
+impl Default for RecoveryOptions {
+    fn default() -> Self {
+        Self { mode: StorageMode::OriginalUnmetered, mark_copies: false, deep_verify: true, trash_authorized: false }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlbumLink {
+    pub album_key: String,
+    pub collection_id: String,
+    pub title: String,
+}
+
+/// Everything the pipeline persists about one item.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RecoveryItem {
+    /// The original exactly as the user reviewed it.
+    pub original: MediaItem,
+    pub albums: Vec<AlbumLink>,
+    pub options: RecoveryOptions,
+    pub copy_sha1_hex: Option<String>,
+    pub copy_size: Option<u64>,
+    pub marker: Option<String>,
+    pub new_media_key: Option<String>,
+    pub new_quota: QuotaState,
+    pub deep_verified: bool,
+    /// Results of the two separate quota checks.
+    #[serde(default)]
+    pub first_check: Option<QuotaCheck>,
+    #[serde(default)]
+    pub second_check: Option<QuotaCheck>,
+    /// A trash request was sent at some point, whatever came of it.
+    #[serde(default)]
+    pub trash_requested: bool,
+}
+
+/// What one look at the server said about a replacement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuotaCheck {
+    pub at_ms: i64,
+    pub verdict: Verdict,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    ConfirmedFree,
+    ConfirmedCharged(u64),
+    /// The item is listed without accounting. Never read as zero.
+    Unknown,
+    NotIndexed,
+    /// Listed, but in the trash or locked.
+    Unavailable,
+    /// The key or content is not what was uploaded.
+    Ambiguous,
+}
+
+/// Judges the row the server lists for a replacement.
+pub fn judge_replacement(row: Option<&MediaItem>, expected_dedup: &str, expected_size: u64) -> Verdict {
+    let Some(row) = row else { return Verdict::NotIndexed };
+    if row.dedup_key != expected_dedup || expected_dedup.is_empty() || !row.is_canonical || row.size_bytes != expected_size {
+        return Verdict::Ambiguous;
+    }
+    if row.is_trashed() || row.is_locked {
+        return Verdict::Unavailable;
+    }
+    match row.quota {
+        QuotaState::Free => Verdict::ConfirmedFree,
+        QuotaState::Charged(bytes) => Verdict::ConfirmedCharged(bytes),
+        QuotaState::Unknown => Verdict::Unknown,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ineligible {
+    NotCharged,
+    QuotaUnknown,
+    AlbumEntry,
+    Trashed,
+    Locked,
+    NotOwned,
+    Edited,
+    MotionPhoto,
+    NoContentHash,
+    SharedAlbum,
+}
+
+impl Ineligible {
+    pub const ALL: [Self; 10] = [
+        Self::NotCharged,
+        Self::QuotaUnknown,
+        Self::AlbumEntry,
+        Self::Trashed,
+        Self::Locked,
+        Self::NotOwned,
+        Self::Edited,
+        Self::MotionPhoto,
+        Self::NoContentHash,
+        Self::SharedAlbum,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eligibility {
+    Eligible,
+    No(Ineligible),
+}
+
+/// Decides whether an item can be recovered without losing anything the
+/// protocol gives no way to restore. `None` in `albums` is an album the item
+/// belongs to but whose record was not readable.
+pub fn eligibility(item: &MediaItem, albums: &[Option<&Album>]) -> Eligibility {
+    let reason = if !item.is_canonical {
+        Ineligible::AlbumEntry
+    } else if item.is_trashed() {
+        Ineligible::Trashed
+    } else if item.is_locked {
+        Ineligible::Locked
+    } else if item.origin != Origin::Own {
+        Ineligible::NotOwned
+    } else if item.quota == QuotaState::Unknown {
+        Ineligible::QuotaUnknown
+    } else if item.quota == QuotaState::Free {
+        Ineligible::NotCharged
+    } else if item.is_edited {
+        Ineligible::Edited
+    } else if item.is_motion {
+        Ineligible::MotionPhoto
+    } else if item.content_sha1().is_none() {
+        Ineligible::NoContentHash
+    } else if albums.iter().any(|album| album.is_none_or(|a| a.sharing != AlbumSharing::Private)) {
+        Ineligible::SharedAlbum
+    } else {
+        return Eligibility::Eligible;
+    };
+    Eligibility::No(reason)
+}
+
+/// Facts gathered from the server and the disk immediately before trashing.
+#[derive(Clone, Debug)]
+pub struct TrashEvidence<'a> {
+    pub job_account: &'a AccountId,
+    /// Account of the client that would send the request.
+    pub client_account: &'a AccountId,
+    pub reviewed: &'a MediaItem,
+    pub original_now: Option<&'a MediaItem>,
+    pub replacement_now: Option<&'a MediaItem>,
+    pub expected_new_key: Option<&'a str>,
+    pub expected_new_dedup: Option<&'a str>,
+    pub expected_new_size: Option<u64>,
+    pub deep_verify_required: bool,
+    pub deep_verified: bool,
+    pub albums_restored: bool,
+    pub recoverable_copy_exists: bool,
+    pub authorized: bool,
+    pub first_check: Option<QuotaCheck>,
+    pub second_check: Option<QuotaCheck>,
+    /// Required time between the two checks.
+    pub settle_ms: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrashBlocker {
+    NotAuthorized,
+    WrongAccount,
+    OriginalMissing,
+    OriginalChanged,
+    ReplacementMissing,
+    ReplacementIsOriginal,
+    IdentityAmbiguous,
+    ReplacementTrashed,
+    SizeMismatch,
+    ContentNotVerified,
+    QuotaUnknown,
+    QuotaCharged,
+    MetadataMissing,
+    NoRecoverableCopy,
+    NotStabilized,
+}
+
+impl TrashBlocker {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NotAuthorized => "not_authorized",
+            Self::WrongAccount => "wrong_account",
+            Self::OriginalMissing => "original_missing",
+            Self::OriginalChanged => "original_changed",
+            Self::ReplacementMissing => "replacement_missing",
+            Self::ReplacementIsOriginal => "replacement_is_original",
+            Self::IdentityAmbiguous => "identity_ambiguous",
+            Self::ReplacementTrashed => "replacement_trashed",
+            Self::SizeMismatch => "size_mismatch",
+            Self::ContentNotVerified => "content_not_verified",
+            Self::QuotaUnknown => "quota_unknown",
+            Self::QuotaCharged => "quota_charged",
+            Self::MetadataMissing => "metadata_missing",
+            Self::NoRecoverableCopy => "no_recoverable_copy",
+            Self::NotStabilized => "not_stabilized",
+        }
+    }
+}
+
+/// Names of the properties the replacement does not carry over.
+pub fn metadata_gaps(original: &MediaItem, replacement: &MediaItem) -> Vec<&'static str> {
+    let mut gaps = Vec::new();
+    if (original.taken_at_ms - replacement.taken_at_ms).abs() > 1_000 {
+        gaps.push("capture_date");
+    }
+    if original.is_favorite != replacement.is_favorite {
+        gaps.push("favorite");
+    }
+    if original.is_archived != replacement.is_archived {
+        gaps.push("archived");
+    }
+    if original.caption.as_deref().unwrap_or_default() != replacement.caption.as_deref().unwrap_or_default() {
+        gaps.push("caption");
+    }
+    if original.latitude.is_some() && replacement.latitude.is_none() {
+        gaps.push("location");
+    }
+    gaps
+}
+
+/// The only gate in front of a trash request. Anything unknown blocks it.
+pub fn may_trash_original(e: &TrashEvidence<'_>) -> Result<(), TrashBlocker> {
+    if !e.authorized {
+        return Err(TrashBlocker::NotAuthorized);
+    }
+    if e.job_account != e.client_account {
+        return Err(TrashBlocker::WrongAccount);
+    }
+    let original = e.original_now.ok_or(TrashBlocker::OriginalMissing)?;
+    if original.media_key != e.reviewed.media_key
+        || original.dedup_key != e.reviewed.dedup_key
+        || original.size_bytes != e.reviewed.size_bytes
+        || original.is_edited != e.reviewed.is_edited
+        || original.is_trashed()
+        || original.is_locked
+    {
+        return Err(TrashBlocker::OriginalChanged);
+    }
+    let new = e.replacement_now.ok_or(TrashBlocker::ReplacementMissing)?;
+    if new.media_key == original.media_key {
+        return Err(TrashBlocker::ReplacementIsOriginal);
+    }
+    // Trash requests address items by dedup key: a shared key would take both.
+    if new.dedup_key == original.dedup_key
+        || new.dedup_key.is_empty()
+        || !new.is_canonical
+        || e.expected_new_key != Some(new.media_key.as_str())
+        || e.expected_new_dedup != Some(new.dedup_key.as_str())
+    {
+        return Err(TrashBlocker::IdentityAmbiguous);
+    }
+    if new.is_trashed() {
+        return Err(TrashBlocker::ReplacementTrashed);
+    }
+    if e.expected_new_size != Some(new.size_bytes) {
+        return Err(TrashBlocker::SizeMismatch);
+    }
+    if e.deep_verify_required && !e.deep_verified {
+        return Err(TrashBlocker::ContentNotVerified);
+    }
+    match new.quota {
+        QuotaState::Free => {}
+        QuotaState::Unknown => return Err(TrashBlocker::QuotaUnknown),
+        QuotaState::Charged(_) => return Err(TrashBlocker::QuotaCharged),
+    }
+    if !e.albums_restored || !metadata_gaps(original, new).is_empty() {
+        return Err(TrashBlocker::MetadataMissing);
+    }
+    if !e.recoverable_copy_exists {
+        return Err(TrashBlocker::NoRecoverableCopy);
+    }
+    let free = |check: Option<QuotaCheck>| check.filter(|check| check.verdict == Verdict::ConfirmedFree).map(|check| check.at_ms);
+    let settled =
+        free(e.first_check).zip(free(e.second_check)).is_some_and(|(first, second)| second > first && second - first >= e.settle_ms);
+    if !settled {
+        return Err(TrashBlocker::NotStabilized);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dedup_key_from_sha1;
+
+    fn item(key: &str, seed: u8, quota: QuotaState) -> MediaItem {
+        MediaItem {
+            media_key: key.into(),
+            dedup_key: dedup_key_from_sha1(&[seed; 20]),
+            is_canonical: true,
+            origin: Origin::Own,
+            size_bytes: 100,
+            quota,
+            taken_at_ms: 1_700_000_000_000,
+            ..Default::default()
+        }
+    }
+
+    /// Runs the gate on otherwise perfect evidence after `change`.
+    fn gate(change: impl FnOnce(&mut MediaItem, &mut MediaItem, &mut TrashEvidence<'_>)) -> Result<(), TrashBlocker> {
+        let account = AccountId::from_email("a@example.com");
+        let reviewed = item("old", 1, QuotaState::Charged(100));
+        let expected = dedup_key_from_sha1(&[2; 20]);
+        let mut original = reviewed.clone();
+        let mut new = item("new", 2, QuotaState::Free);
+        let mut evidence = TrashEvidence {
+            job_account: &account,
+            client_account: &account,
+            reviewed: &reviewed,
+            original_now: None,
+            replacement_now: None,
+            expected_new_key: Some("new"),
+            expected_new_dedup: Some(&expected),
+            expected_new_size: Some(100),
+            deep_verify_required: true,
+            deep_verified: true,
+            albums_restored: true,
+            recoverable_copy_exists: true,
+            authorized: true,
+            first_check: Some(QuotaCheck { at_ms: 1_000, verdict: Verdict::ConfirmedFree }),
+            second_check: Some(QuotaCheck { at_ms: 9_000, verdict: Verdict::ConfirmedFree }),
+            settle_ms: 5_000,
+        };
+        change(&mut original, &mut new, &mut evidence);
+        let evidence = TrashEvidence { original_now: Some(&original), replacement_now: Some(&new), ..evidence };
+        may_trash_original(&evidence)
+    }
+
+    #[test]
+    fn complete_evidence_passes() {
+        assert_eq!(gate(|_, _, _| {}), Ok(()));
+    }
+
+    #[test]
+    fn every_missing_fact_blocks_the_trash() {
+        use TrashBlocker::*;
+        assert_eq!(gate(|_, _, e| e.authorized = false), Err(NotAuthorized));
+        assert_eq!(gate(|_, n, _| n.quota = QuotaState::Unknown), Err(QuotaUnknown));
+        assert_eq!(gate(|_, n, _| n.quota = QuotaState::Charged(1)), Err(QuotaCharged));
+        assert_eq!(gate(|_, n, _| n.media_key = "old".into()), Err(ReplacementIsOriginal));
+        assert_eq!(gate(|o, n, _| n.dedup_key = o.dedup_key.clone()), Err(IdentityAmbiguous));
+        assert_eq!(gate(|_, n, _| n.media_key = "other".into()), Err(IdentityAmbiguous));
+        assert_eq!(gate(|_, n, _| n.trashed_at_ms = 5), Err(ReplacementTrashed));
+        assert_eq!(gate(|_, n, _| n.size_bytes = 99), Err(SizeMismatch));
+        assert_eq!(gate(|_, _, e| e.deep_verified = false), Err(ContentNotVerified));
+        assert_eq!(gate(|o, _, _| o.is_favorite = true), Err(MetadataMissing));
+        assert_eq!(gate(|_, _, e| e.albums_restored = false), Err(MetadataMissing));
+        assert_eq!(gate(|_, _, e| e.recoverable_copy_exists = false), Err(NoRecoverableCopy));
+        assert_eq!(gate(|o, _, _| o.trashed_at_ms = 5), Err(OriginalChanged));
+        assert_eq!(gate(|o, _, _| o.is_edited = true), Err(OriginalChanged));
+    }
+
+    #[test]
+    fn two_separate_free_checks_are_required() {
+        let check = |at_ms, verdict| Some(QuotaCheck { at_ms, verdict });
+        let refused = Err(TrashBlocker::NotStabilized);
+        assert_eq!(gate(|_, _, e| e.first_check = None), refused);
+        assert_eq!(gate(|_, _, e| e.second_check = None), refused);
+        assert_eq!(gate(|_, _, e| e.second_check = check(3_000, Verdict::ConfirmedFree)), refused);
+        assert_eq!(gate(|_, _, e| e.second_check = check(9_000, Verdict::ConfirmedCharged(5))), refused);
+        assert_eq!(gate(|_, _, e| e.first_check = check(1_000, Verdict::Unknown)), refused);
+    }
+
+    #[test]
+    fn every_answer_about_a_replacement_has_its_own_verdict() {
+        let row = item("new", 2, QuotaState::Free);
+        let judge = |row: &MediaItem| judge_replacement(Some(row), &dedup_key_from_sha1(&[2; 20]), 100);
+        assert_eq!(judge(&row), Verdict::ConfirmedFree);
+        assert_eq!(judge(&MediaItem { quota: QuotaState::Charged(7), ..row.clone() }), Verdict::ConfirmedCharged(7));
+        assert_eq!(judge(&MediaItem { quota: QuotaState::Unknown, ..row.clone() }), Verdict::Unknown);
+        assert_eq!(judge(&MediaItem { trashed_at_ms: 1, ..row.clone() }), Verdict::Unavailable);
+        assert_eq!(judge(&MediaItem { size_bytes: 1, ..row.clone() }), Verdict::Ambiguous);
+        assert_eq!(judge(&item("new", 3, QuotaState::Free)), Verdict::Ambiguous);
+        assert_eq!(judge_replacement(None, "x", 1), Verdict::NotIndexed);
+    }
+
+    #[test]
+    fn another_account_never_passes() {
+        let other = AccountId::from_email("b@example.com");
+        let account = AccountId::from_email("a@example.com");
+        let reviewed = item("old", 1, QuotaState::Charged(100));
+        let evidence = TrashEvidence {
+            job_account: &account,
+            client_account: &other,
+            reviewed: &reviewed,
+            original_now: Some(&reviewed),
+            replacement_now: None,
+            expected_new_key: None,
+            expected_new_dedup: None,
+            expected_new_size: None,
+            deep_verify_required: false,
+            deep_verified: false,
+            albums_restored: true,
+            recoverable_copy_exists: true,
+            authorized: true,
+            first_check: None,
+            second_check: None,
+            settle_ms: 0,
+        };
+        assert_eq!(may_trash_original(&evidence), Err(TrashBlocker::WrongAccount));
+    }
+
+    #[test]
+    fn trash_is_only_reachable_from_review() {
+        use RecoveryState::*;
+        for state in RecoveryState::ALL {
+            // The last two re-enter it only to ask the server what happened.
+            let allowed = matches!(state, ReadyForReview | TrashRequested | Failed | NeedsAttention);
+            assert_eq!(state.can_become(RecoveryState::TrashRequested), allowed, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn a_possible_trash_cannot_be_cancelled_or_restarted() {
+        for state in RecoveryState::ALL.into_iter().filter(|s| s.trash_may_have_happened()) {
+            assert!(!state.can_become(RecoveryState::Cancelled));
+            assert!(!state.can_become(RecoveryState::Pending));
+        }
+    }
+
+    #[test]
+    fn stored_states_round_trip_and_garbage_needs_attention() {
+        for state in RecoveryState::ALL {
+            assert_eq!(RecoveryState::from_stored(state.as_str()), state);
+        }
+        assert_eq!(RecoveryState::from_stored("???"), RecoveryState::NeedsAttention);
+    }
+
+    #[test]
+    fn eligibility_fails_closed() {
+        let good = item("k", 1, QuotaState::Charged(5));
+        let private = Album { sharing: AlbumSharing::Private, ..Default::default() };
+        let shared = Album { sharing: AlbumSharing::Shared, ..Default::default() };
+        assert_eq!(eligibility(&good, &[Some(&private)]), Eligibility::Eligible);
+        assert_eq!(eligibility(&good, &[Some(&shared)]), Eligibility::No(Ineligible::SharedAlbum));
+        assert_eq!(eligibility(&good, &[None]), Eligibility::No(Ineligible::SharedAlbum));
+        let unknown = MediaItem { quota: QuotaState::Unknown, ..good.clone() };
+        assert_eq!(eligibility(&unknown, &[]), Eligibility::No(Ineligible::QuotaUnknown));
+        let motion = MediaItem { is_motion: true, ..good.clone() };
+        assert_eq!(eligibility(&motion, &[]), Eligibility::No(Ineligible::MotionPhoto));
+        let unhashed = MediaItem { dedup_key: "AF1Qip".into(), ..good };
+        assert_eq!(eligibility(&unhashed, &[]), Eligibility::No(Ineligible::NoContentHash));
+    }
+}

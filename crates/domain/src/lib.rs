@@ -1,0 +1,21 @@
+//! Domain model: accounts, media, settings and the quota-recovery state machine.
+//!
+//! This crate performs no I/O, so every safety rule in it can be tested exhaustively.
+
+mod account;
+mod media;
+mod recovery;
+mod settings;
+mod transfer;
+
+pub use account::{AccountId, Profile, normalize_email};
+pub use media::{Album, AlbumSharing, MediaItem, MediaKind, Origin, QuotaState, dedup_key_from_sha1, sha1_from_dedup_key};
+pub use recovery::{
+    AlbumLink, Eligibility, Ineligible, QuotaCheck, RecoveryItem, RecoveryOptions, RecoveryState, TrashBlocker, TrashEvidence, Verdict,
+    eligibility, judge_replacement, may_trash_original, metadata_gaps,
+};
+pub use settings::{
+    AccountSettings, BackupFilter, BackupRule, Concurrency, FileKinds, GlobalSettings, InvalidSize, Language, OutputLayout, Schedule,
+    SpaceReserve, StorageMode, ThemeChoice, TransferLimits, Validation, parse_bytes,
+};
+pub use transfer::{TransferKind, TransferPayload, TransferRecord, TransferState};
