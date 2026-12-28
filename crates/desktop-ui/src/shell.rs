@@ -1,5 +1,6 @@
 //! The window: navigation, account switch, status line and the open page.
 
+use crate::icons::{LOGO_FOR_DARK, LOGO_FOR_LIGHT};
 use crate::material::{self, Button};
 use crate::pages::{self, Destination};
 use crate::session::{Changed, Session, session};
@@ -54,6 +55,8 @@ pub fn window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(600.), px(560.))),
+        // The name of the desktop entry, which gives the window its icon on Linux.
+        app_id: Some("photon-harbor".into()),
         ..TitleBar::window_options()
     }
 }
@@ -356,6 +359,7 @@ impl Render for Shell {
                                 .tooltip(t!("shell.toggle_sidebar").into_owned())
                                 .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx))),
                         )
+                        .child(img(if cx.theme().is_dark() { LOGO_FOR_DARK } else { LOGO_FOR_LIGHT }).size(px(18.)).flex_shrink_0())
                         .child(div().text_size(px(14.)).font_medium().child("Photon Harbor")),
                 ),
             )

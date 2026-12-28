@@ -49,6 +49,16 @@ pub fn install(sender: UnboundedSender<Request>, mut requests: UnboundedReceiver
         Err(error) => tracing::warn!(%error, "no icon in the notification area"),
     }
     apply_quit_mode(cx);
+    if cfg!(windows) && can_hide(cx) {
+        // Nothing reports a new taskbar theme while no window is open.
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+                cx.update(|cx| cx.update_global(|tray: &mut Tray, _| tray.follow_theme()));
+            }
+        })
+        .detach();
+    }
     cx.subscribe(&session(cx), |session, change: &Changed, cx| match change {
         Changed::Settings => {
             apply_quit_mode(cx);
@@ -98,7 +108,6 @@ pub fn install(sender: UnboundedSender<Request>, mut requests: UnboundedReceiver
 
 /// Starting with the system. The system's own record is the only one.
 pub mod autostart {
-    #[cfg(any(windows, target_os = "macos"))]
     fn entry() -> Option<auto_launch::AutoLaunch> {
         let program = std::env::current_exe().ok()?;
         let mut entry = auto_launch::AutoLaunchBuilder::new();
@@ -109,30 +118,33 @@ pub mod autostart {
     }
 
     /// `None` where the system offers no way this application supports.
-    #[cfg(any(windows, target_os = "macos"))]
     pub fn is_on() -> Option<bool> {
         entry()?.is_enabled().ok()
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
     pub fn set(on: bool) -> bool {
         entry().is_some_and(|entry| if on { entry.enable() } else { entry.disable() }.is_ok())
     }
+}
 
-    #[cfg(not(any(windows, target_os = "macos")))]
-    pub fn is_on() -> Option<bool> {
-        None
-    }
+/// The taskbar has a theme of its own, apart from the one of applications.
+#[cfg(windows)]
+fn dark_taskbar() -> bool {
+    const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    let light = windows_registry::CURRENT_USER.open(KEY).and_then(|key| key.get_u32("SystemUsesLightTheme"));
+    light.map_or(true, |light| light == 0)
+}
 
-    #[cfg(not(any(windows, target_os = "macos")))]
-    pub fn set(_: bool) -> bool {
-        false
-    }
+/// macOS colors a template image by itself.
+#[cfg(target_os = "macos")]
+fn dark_taskbar() -> bool {
+    false
 }
 
 #[cfg(any(windows, target_os = "macos"))]
 struct Tray {
     icon: tray_icon::TrayIcon,
+    dark: bool,
     items: [(tray_icon::menu::MenuItem, &'static str); 4],
 }
 
@@ -140,9 +152,8 @@ struct Tray {
 impl Tray {
     fn new(sender: UnboundedSender<Request>) -> Result<Option<Self>, Box<dyn std::error::Error>> {
         use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-        use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+        use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-        const ICON: &[u8] = include_bytes!("../assets/tray.rgba");
         let requests = [("show", Request::Show), ("pause", Request::PauseAll), ("resume", Request::ResumeAll), ("quit", Request::Quit)];
         let items = requests.map(|(name, _)| (MenuItem::with_id(name, text::dynamic("tray", name), true, None), name));
         let menu = Menu::new();
@@ -152,12 +163,13 @@ impl Tray {
         menu.append(&items[2].0)?;
         menu.append(&PredefinedMenuItem::separator())?;
         menu.append(&items[3].0)?;
-        let icon = TrayIconBuilder::new()
-            .with_icon(Icon::from_rgba(ICON.to_vec(), 32, 32)?)
-            .with_tooltip("Photon Harbor")
-            .with_menu(Box::new(menu))
-            .with_menu_on_left_click(false)
-            .build()?;
+        let dark = dark_taskbar();
+        let builder = TrayIconBuilder::new();
+        #[cfg(windows)]
+        let builder = builder.with_icon(Self::image(dark)?);
+        #[cfg(target_os = "macos")]
+        let builder = builder.with_icon_templated(Self::image(dark)?);
+        let icon = builder.with_tooltip("Photon Harbor").with_menu(Box::new(menu)).with_menu_on_left_click(false).build()?;
         let clicks = sender.clone();
         TrayIconEvent::set_event_handler(Some(move |event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
@@ -169,7 +181,23 @@ impl Tray {
                 let _ = sender.send(*request);
             }
         })));
-        Ok(Some(Self { icon, items }))
+        Ok(Some(Self { icon, dark, items }))
+    }
+
+    fn image(dark: bool) -> Result<tray_icon::Icon, tray_icon::BadIcon> {
+        let pixels: &[u8] = if dark { include_bytes!("../assets/tray-light.rgba") } else { include_bytes!("../assets/tray-dark.rgba") };
+        tray_icon::Icon::from_rgba(pixels.to_vec(), 32, 32)
+    }
+
+    /// Takes the logo that is visible on the taskbar.
+    fn follow_theme(&mut self) {
+        let dark = dark_taskbar();
+        if dark != self.dark
+            && let Ok(image) = Self::image(dark)
+            && self.icon.set_icon(Some(image)).is_ok()
+        {
+            self.dark = dark;
+        }
     }
 
     fn translate(&mut self) {
@@ -193,6 +221,8 @@ impl Tray {
     fn new(_: UnboundedSender<Request>) -> Result<Option<Self>, std::convert::Infallible> {
         Ok(None)
     }
+
+    fn follow_theme(&mut self) {}
 
     fn translate(&mut self) {}
 

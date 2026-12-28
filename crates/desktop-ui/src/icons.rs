@@ -7,8 +7,18 @@ use std::borrow::Cow;
 // `material(name)`, from assets/icons/map.txt, and `symbol(name, filled)`.
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
+/// The dark logo, for light surfaces.
+pub const LOGO_FOR_LIGHT: &str = "logo/dark.svg";
+/// The light logo, for dark surfaces.
+pub const LOGO_FOR_DARK: &str = "logo/light.svg";
+
 /// The Material kit asks for `material-symbols/<style>/<name>/<fill>/...`.
 fn from_path(path: &str) -> Option<&'static [u8]> {
+    match path {
+        LOGO_FOR_LIGHT => return Some(include_bytes!("../assets/logo-dark.svg")),
+        LOGO_FOR_DARK => return Some(include_bytes!("../assets/logo-light.svg")),
+        _ => {}
+    }
     if let Some(symbol_path) = path.strip_prefix("material-symbols/") {
         let mut parts = symbol_path.split('/').skip(1);
         let (name, fill) = (parts.next()?, parts.next()?);

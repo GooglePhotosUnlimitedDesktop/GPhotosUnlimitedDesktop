@@ -21,7 +21,7 @@ Photon Harbor is licensed under Apache-2.0.
   used as an unmodified dependency. It is pinned, since it is not stable yet.
   Its 51 MB of embedded icon fonts are left out; the icons above serve it.
 - **Brand**: the name is original. The program icon is a gray version of the
-  Google Photos logo (`assets/logo`), on a light tile. That logo is a trademark
+  Google Photos logo (`assets/logo`, light and dark). That logo is a trademark
   of Google LLC; it is not covered by this project's license, and Google has
   not approved its use here. Whoever redistributes the program should replace
   the icon files in `crates/desktop-ui/assets`. Photon Harbor is not made by,

@@ -22,7 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Material Symbols and the components of `gpui-kit-material`.
 - Library grid that keeps the shape of each photo, and a navigation that
   shrinks to icons in narrow windows.
-- New program icon.
+- New program icon, with light and dark versions that follow the theme in the
+  title bar and in the notification area.
+- Starting with the system on Linux.
 - Scripts, portable package, installer and continuous integration.
 
 ### Fixed

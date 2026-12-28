@@ -1,4 +1,7 @@
-<p align="center"><img src="crates/desktop-ui/assets/icon.png" width="96" alt=""></p>
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="crates/desktop-ui/assets/logo-light.svg">
+  <img src="crates/desktop-ui/assets/logo-dark.svg" width="96" alt="">
+</picture></p>
 
 # Photon Harbor
 
