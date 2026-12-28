@@ -49,14 +49,15 @@ This opens the real window with simulated accounts and no network.
 
 ## Build
 
-Windows 10 or 11 x64, Rust stable, Visual Studio Build Tools (C++) and CMake.
+On Windows 10 or 11 x64: Rust stable, Visual Studio Build Tools (C++) and CMake.
 
 ```powershell
 .\scripts\setup.ps1
 .\scripts\build-release.ps1
 ```
 
-See [Build](docs/BUILD.md) for the portable package and the installer.
+See [Build](docs/BUILD.md) for Linux, macOS, the portable package and the
+installer.
 
 ## Documentation
 
@@ -77,4 +78,5 @@ GitHub only if you turn on the update check.
 ## License
 
 [Apache-2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
-Google Photos is a trademark of Google LLC, used only to name the service.
+Google Photos and its logo are trademarks of Google LLC. This project is not
+affiliated with Google; see [licenses](docs/LICENSE_COMPLIANCE.md).

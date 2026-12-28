@@ -26,8 +26,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   title bar and in the notification area.
 - Starting with the system on Linux.
 - Scripts, portable package, installer and continuous integration.
+- Linux and macOS: the window is built and opened by continuous integration,
+  with packages for both.
+
+### Changed
+
+- Jumping far into a large library is about 40 times faster.
 
 ### Fixed
 
 - Dialogs that ask for options show their buttons again.
 - Transfers paused by an expired sign-in always say why.
+- A refused sign-in says why, and the instructions are no longer cut.

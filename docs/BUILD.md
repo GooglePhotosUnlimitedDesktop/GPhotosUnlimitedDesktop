@@ -19,7 +19,20 @@ Data is kept in `%LOCALAPPDATA%\Photon Harbor`, or in `data` beside the
 executable when a file named `portable` is there. Credentials are always in
 Windows Credential Manager, also in the portable version.
 
-## Other systems
+## Linux
 
-The core crates are built and tested by CI on Linux and macOS. The window is
-only built and tested on Windows; the others are not supported yet.
+`scripts/linux-deps.sh` installs what Debian and Ubuntu need. The window needs
+a Vulkan driver, and credentials need a Secret Service, such as GNOME Keyring
+or KWallet.
+
+`scripts/package-linux.sh` writes `dist/photon-harbor-<version>-linux-<arch>.tar.gz`.
+Inside it, `./install.sh` installs for the current user and
+`./install.sh --remove` takes it away. Data is kept in
+`~/.local/share/photon-harbor`.
+
+## macOS
+
+Xcode's command line tools and CMake are needed. `scripts/package-macos.sh`
+writes a ZIP with `Photon Harbor.app`. It is not signed by an Apple developer
+nor notarized, so macOS blocks it until the user allows it in *System Settings
+> Privacy & Security*. Data is kept in `~/Library/Application Support/Photon Harbor`.

@@ -15,7 +15,8 @@
 | Duplicate finder, metadata studio, clean copies | Implemented, local only |
 | Uploads that do not use storage | Experimental |
 | Quota recovery, marked copies | Experimental |
-| Notification area, start with the system | Implemented on Windows |
+| Notification area | Implemented on Windows and macOS, tried by hand only on Windows; not on Linux, where closing the window quits |
+| Start with the system | Implemented, not tried after a real restart |
 | Command line | Planned |
 | Linux and macOS window | Planned |
 
@@ -36,3 +37,5 @@
   corrections are written for JPEG only.
 - Visual similarity only suggests. Nothing is selected or deleted by it.
 - Signing in requires copying a cookie by hand.
+- The Windows program and installer have one icon for both themes, since
+  Windows does not switch it. The title bar and the notification area do.

@@ -1,6 +1,6 @@
 name: Release
 
-# A tag such as v0.1.0 builds the Windows packages and opens a draft release.
+# A tag such as v0.1.0 builds the packages and opens a draft release.
 on:
   push:
     tags: ["v*"]
@@ -39,17 +39,43 @@ jobs:
             dist/*.sha256
           if-no-files-found: error
 
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, system: linux }
+          - { os: macos-latest, system: macos }
+          - { os: macos-15-intel, system: macos }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - if: matrix.system == 'linux'
+        run: ./scripts/linux-deps.sh
+      - run: cargo test --workspace --locked
+      - run: ./scripts/package-${{ matrix.system }}.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+
   draft:
     if: github.ref_type == 'tag'
-    needs: windows
+    needs: [windows, unix]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: windows-x64
           path: dist
+          merge-multiple: true
       - run: cd dist && sha256sum --check *.sha256
       - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --generate-notes --repo "$GITHUB_REPOSITORY"
         env:
