@@ -370,6 +370,14 @@ impl Db {
         )?)
     }
 
+    /// Pauses what waits in an account's queue and records why.
+    pub fn pause_queued(&self, account: &AccountId, cause: &str) -> Result<usize> {
+        Ok(self.lock().execute(
+            "UPDATE transfers SET state = 'paused', error = ?2, updated_at = ?3 WHERE state = 'queued' AND account_id = ?1",
+            params![account.as_str(), cause, now_ms()],
+        )?)
+    }
+
     /// After a crash nothing is running: what was goes back to the queue.
     pub fn requeue_interrupted(&self) -> Result<usize> {
         self.move_transfers(&[TransferState::Running], TransferState::Queued, None, None)
@@ -584,6 +592,18 @@ mod tests {
         assert_eq!(db.requeue_interrupted().unwrap(), 1);
         assert_eq!(db.transfers(None, 10).unwrap().len(), 3);
         assert_eq!(db.pause_unmetered(&a, "x").unwrap(), 0);
+    }
+
+    #[test]
+    fn a_paused_queue_says_why() {
+        let db = Db::in_memory().unwrap();
+        let a = db.add_profile("a@example.com").unwrap().id;
+        let b = db.add_profile("b@example.com").unwrap().id;
+        db.enqueue(&[upload(&a, 0), upload(&b, 0)]).unwrap();
+        assert_eq!(db.pause_queued(&a, "sign_in_required").unwrap(), 1);
+        let paused = db.transfers(Some(&a), 10).unwrap().remove(0);
+        assert_eq!((paused.state, paused.error.as_deref()), (TransferState::Paused, Some("sign_in_required")));
+        assert_eq!(db.transfers(Some(&b), 10).unwrap()[0].state, TransferState::Queued);
     }
 
     #[test]

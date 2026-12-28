@@ -431,7 +431,7 @@ impl Hub {
         if self.db.set_needs_sign_in(account, true).is_ok() {
             self.with_slot(account, |slot| slot.client = None);
             let _ = self.db.set_validation(account, None);
-            let _ = self.db.move_transfers(&[domain::TransferState::Queued], domain::TransferState::Paused, Some(account), None);
+            let _ = self.db.pause_queued(account, "sign_in_required");
             self.notice(Some(account), "sign_in_required", "");
             self.emit(Event::Accounts);
         }
