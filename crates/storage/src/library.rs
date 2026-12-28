@@ -353,7 +353,11 @@ impl Db {
             SortBy::Smallest => "size, media_key",
             SortBy::Name => "file_name COLLATE NOCASE, media_key",
         };
-        let sql = format!("SELECT {COLUMNS} FROM media WHERE {clause} ORDER BY {order} LIMIT {limit} OFFSET {offset}");
+        // Skipping over keys, which the index has, is much faster than over rows.
+        let sql = format!(
+            "SELECT {COLUMNS} FROM media WHERE account_id = ?1 AND media_key IN
+             (SELECT media_key FROM media WHERE {clause} ORDER BY {order} LIMIT {limit} OFFSET {offset}) ORDER BY {order}"
+        );
         let db = self.lock();
         let mut statement = db.prepare_cached(&sql)?;
         let rows = statement.query_map(params_from_iter(values), media)?.collect::<rusqlite::Result<_>>()?;

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Photon Harbor
+Comment=Manage Google Photos libraries (unofficial)
+Comment[pt_BR]=Gerencie bibliotecas do Google Fotos (não oficial)
+Exec=photon-harbor
+Icon=photon-harbor
+Terminal=false
+Categories=Graphics;Photography;
+StartupWMClass=photon-harbor
