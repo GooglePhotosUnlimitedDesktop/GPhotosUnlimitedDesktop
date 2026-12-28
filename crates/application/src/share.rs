@@ -1,7 +1,8 @@
 use crate::error::HubError;
 use crate::hub::Hub;
-use media_engine::{Privacy, RewriteError};
-use std::path::{Path, PathBuf};
+use crate::tools::{background, write_beside};
+use media_engine::Privacy;
+use std::path::PathBuf;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShareOutcome {
@@ -18,33 +19,16 @@ impl Hub {
         if !folder.is_dir() {
             return Err(HubError::Refused("folder_missing"));
         }
-        let work = move || {
+        background(move || {
             let mut outcome = ShareOutcome::default();
             for file in files {
-                match clean_copy(&file, &folder, privacy) {
+                match write_beside(&file, &folder, |target| media_engine::write_private_copy(&file, target, privacy)) {
                     Ok(copy) => outcome.written.push(copy),
-                    Err(error) => outcome.refused.push((file, error)),
+                    Err(code) => outcome.refused.push((file, code)),
                 }
             }
             outcome
-        };
-        tokio::task::spawn_blocking(work).await.map_err(|_| HubError::Refused("internal"))
+        })
+        .await
     }
-}
-
-fn clean_copy(file: &Path, folder: &Path, privacy: Privacy) -> Result<PathBuf, &'static str> {
-    let part = |part: Option<&std::ffi::OsStr>| part.unwrap_or_default().to_string_lossy().into_owned();
-    let (stem, extension) = (part(file.file_stem()), part(file.extension()));
-    for number in 0..10_000 {
-        let suffix = if number == 0 { String::new() } else { format!(" ({number})") };
-        let target = folder.join(format!("{stem}{suffix}.{extension}"));
-        match media_engine::write_private_copy(file, &target, privacy) {
-            Ok(()) => return Ok(target),
-            Err(RewriteError::Exists) => {}
-            Err(RewriteError::Unsupported) => return Err("format_not_supported"),
-            Err(RewriteError::Io(_)) => return Err("file_unreadable"),
-            Err(_) => return Err("file_damaged"),
-        }
-    }
-    Err("file_exists")
 }

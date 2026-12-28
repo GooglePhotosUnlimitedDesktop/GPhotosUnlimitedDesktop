@@ -260,8 +260,8 @@ impl PhotosApi for Api {
         Ok(Download { offset, total: Some(total), body: futures_util::stream::iter(chunks).boxed() })
     }
 
-    async fn thumbnail(&self, _: &str, _: u32, _: u32) -> Result<Bytes> {
-        Ok(Bytes::new())
+    async fn thumbnail(&self, media_key: &str, _: u32, _: u32) -> Result<Bytes> {
+        Ok(self.state()?.content.get(media_key).cloned().unwrap_or_default())
     }
 
     async fn create_album(&self, title: &str, media_keys: &[String]) -> Result<String> {

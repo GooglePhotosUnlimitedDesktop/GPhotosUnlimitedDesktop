@@ -159,6 +159,14 @@ impl Hub {
         }
     }
 
+    /// Files of the rule's folder that were uploaded before and still are on
+    /// this computer. Whether they are safe to remove is not decided here.
+    pub fn uploaded_files(&self, rule: &BackupRule) -> Result<Vec<PathBuf>, HubError> {
+        let mut files = self.db.known_upload_paths(&rule.account)?;
+        files.retain(|path| path.starts_with(&rule.folder) && (rule.recursive || path.parent() == Some(&rule.folder)) && path.is_file());
+        Ok(files)
+    }
+
     /// Moves backed-up files to the recycle bin. Each one is hashed again and
     /// looked up on the server first; anything unproven stays.
     pub async fn recycle_backed_up(&self, account: &AccountId, paths: Vec<PathBuf>) -> Result<CleanupOutcome, HubError> {

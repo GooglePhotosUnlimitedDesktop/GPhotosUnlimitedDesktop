@@ -164,6 +164,23 @@ impl Db {
         Ok(rows)
     }
 
+    /// Transfers in any of `states`: unfinished ones in the order they run,
+    /// finished ones newest first.
+    pub fn transfers_in(&self, account: Option<&AccountId>, states: &[TransferState], limit: usize) -> Result<Vec<TransferRecord>> {
+        let names: Vec<_> = states.iter().map(|state| format!("'{}'", state.as_str())).collect();
+        let sql = format!(
+            "SELECT {TRANSFER} FROM transfers WHERE (?1 IS NULL OR account_id = ?1) AND state IN ({})
+             ORDER BY state = 'running' DESC, state IN {FINISHED}, priority DESC, CASE WHEN state IN {FINISHED} THEN -updated_at ELSE id END
+             LIMIT ?2",
+            names.join(",")
+        );
+        let db = self.lock();
+        let mut statement = db.prepare(&sql)?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = statement.query_map(params![account.map(AccountId::as_str), limit], transfer)?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     /// Next queued transfers of one account and kind, in priority order.
     pub fn next_queued(&self, account: &AccountId, kind: TransferKind, limit: usize) -> Result<Vec<TransferRecord>> {
         let sql = format!(
@@ -594,5 +611,20 @@ mod tests {
         assert_eq!((db.validation(&a).unwrap(), db.validation(&b).unwrap()), (Some(proof), None));
         db.set_validation(&a, None).unwrap();
         assert_eq!(db.validation(&a).unwrap(), None);
+    }
+
+    #[test]
+    fn transfers_are_listed_by_state_in_their_order() {
+        let db = Db::in_memory().unwrap();
+        let a = db.add_profile("a@example.com").unwrap().id;
+        let b = db.add_profile("b@example.com").unwrap().id;
+        let ids = db.enqueue(&[upload(&a, 0), upload(&a, 5), upload(&b, 9), upload(&a, 0)]).unwrap();
+        db.set_transfer_state(ids[3], TransferState::Running, None).unwrap();
+        let list = |account, states: &[TransferState], limit| -> Vec<i64> {
+            db.transfers_in(account, states, limit).unwrap().iter().map(|transfer| transfer.id).collect()
+        };
+        assert_eq!(list(Some(&a), &TransferState::ALL, 9), [ids[3], ids[1], ids[0]]);
+        assert_eq!(list(None, &[TransferState::Queued], 2), [ids[2], ids[1]]);
+        assert!(list(None, &[], 9).is_empty());
     }
 }

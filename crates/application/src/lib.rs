@@ -15,6 +15,7 @@ mod recovery;
 mod replicate;
 mod share;
 mod sync;
+mod tools;
 mod transfer;
 mod updates;
 
@@ -26,4 +27,5 @@ pub use library::{BatchOutcome, DownloadRequest, RemoteDuplicate};
 pub use recovery::{RecoveryPlan, RecoveryStatus, plan_totals};
 pub use replicate::ReplicaPlan;
 pub use share::ShareOutcome;
+pub use tools::{CorrectionOutcome, CorrectionPlan, Discard, Progress};
 pub use updates::Update;

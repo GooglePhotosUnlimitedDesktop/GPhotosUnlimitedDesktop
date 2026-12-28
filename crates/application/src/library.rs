@@ -119,7 +119,11 @@ impl Hub {
 
     pub async fn set_archived(&self, account: &AccountId, items: &[MediaItem], archived: bool) -> Result<BatchOutcome, HubError> {
         let api = self.api(account)?;
-        let sent = in_batches(&dedup_keys(items), async |keys| api.set_archived(keys, archived).await).await;
+        let sent = in_batches(&dedup_keys(items), |keys| {
+            let api = api.clone();
+            async move { api.set_archived(&keys, archived).await }
+        })
+        .await;
         self.reconcile(account, items, sent.as_ref().err(), |now| now.is_archived == archived).await
     }
 
@@ -176,7 +180,10 @@ impl Hub {
                 pending.push(item.clone());
             }
         }
-        let send = async |keys: &[String]| if trash { api.trash(keys).await } else { api.restore(keys).await };
+        let send = |keys: Vec<String>| {
+            let api = api.clone();
+            async move { if trash { api.trash(&keys).await } else { api.restore(&keys).await } }
+        };
         let sent = in_batches(&dedup_keys(&pending), send).await;
         let outcome = self.reconcile(account, items, sent.as_ref().err(), |now| now.is_trashed() == trash).await?;
         self.db.add_history(account, if trash { "trashed" } else { "restored" }, &outcome.done.to_string(), 0)?;
@@ -278,11 +285,14 @@ impl Hub {
 /// Sends keys in groups that grow while the server accepts them and shrink
 /// when it refuses one, down to single items. A group whose outcome is unknown
 /// ends the run: the caller reads the server's state instead of repeating.
-async fn in_batches(keys: &[String], mut send: impl AsyncFnMut(&[String]) -> Result<(), ApiError>) -> Result<(), ApiError> {
+async fn in_batches<F: Future<Output = Result<(), ApiError>>>(
+    keys: &[String],
+    mut send: impl FnMut(Vec<String>) -> F,
+) -> Result<(), ApiError> {
     let (mut at, mut size, mut refused) = (0, 50, Ok(()));
     while at < keys.len() {
         let group = &keys[at..keys.len().min(at + size)];
-        match send(group).await {
+        match send(group.to_vec()).await {
             Ok(()) => {
                 at += group.len();
                 size = (size * 2).min(500);
@@ -319,13 +329,13 @@ mod tests {
     async fn groups_adapt_to_what_the_server_accepts() {
         let keys: Vec<_> = (0..900).map(|n| n.to_string()).collect();
         let (mut accepted, mut largest) = (Vec::new(), 0);
-        let result = in_batches(&keys, async |group| {
-            if group.len() > 120 || (group.len() > 1 && group.contains(&"7".to_owned())) || group == ["7"] {
-                return Err(ApiError::Http(400));
+        let result = in_batches(&keys, |group| {
+            let refused = group.len() > 120 || group.contains(&"7".to_owned());
+            if !refused {
+                largest = largest.max(group.len());
+                accepted.extend(group);
             }
-            largest = largest.max(group.len());
-            accepted.extend_from_slice(group);
-            Ok(())
+            std::future::ready(if refused { Err(ApiError::Http(400)) } else { Ok(()) })
         })
         .await;
         assert!(matches!(result, Err(ApiError::Http(400))));
@@ -337,9 +347,9 @@ mod tests {
     async fn an_unclear_answer_is_not_repeated() {
         let keys: Vec<_> = (0..200).map(|n| n.to_string()).collect();
         let mut calls = 0;
-        let result = in_batches(&keys, async |_| {
+        let result = in_batches(&keys, |_| {
             calls += 1;
-            Err(ApiError::Http(503))
+            std::future::ready(Err(ApiError::Http(503)))
         })
         .await;
         assert!(result.is_err());

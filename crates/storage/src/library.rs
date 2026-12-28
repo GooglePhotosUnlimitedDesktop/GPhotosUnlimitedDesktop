@@ -3,7 +3,7 @@ use domain::{AccountId, Album, AlbumSharing, MediaItem, MediaKind, Origin, Quota
 use rusqlite::types::Value;
 use rusqlite::{OptionalExtension as _, Row, Transaction, params, params_from_iter};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SyncState {
@@ -72,6 +72,47 @@ pub struct QuotaReport {
     pub by_kind: Vec<Breakdown>,
     pub by_format: Vec<Breakdown>,
     pub by_year: Vec<Breakdown>,
+}
+
+impl QuotaReport {
+    /// Joins the numbers of another account.
+    pub fn add(&mut self, other: Self) {
+        for (total, more) in [
+            (&mut self.items, other.items),
+            (&mut self.charged_items, other.charged_items),
+            (&mut self.charged_bytes, other.charged_bytes),
+            (&mut self.free_items, other.free_items),
+            (&mut self.unknown_items, other.unknown_items),
+            (&mut self.photos, other.photos),
+            (&mut self.videos, other.videos),
+            (&mut self.charged_file_bytes, other.charged_file_bytes),
+            (&mut self.free_file_bytes, other.free_file_bytes),
+            (&mut self.unknown_file_bytes, other.unknown_file_bytes),
+            (&mut self.trashed_charged_bytes, other.trashed_charged_bytes),
+        ] {
+            *total += more;
+        }
+        let by_time = |a: &Breakdown, b: &Breakdown| b.label.cmp(&a.label);
+        let by_size = |a: &Breakdown, b: &Breakdown| b.bytes.cmp(&a.bytes);
+        join(&mut self.by_month, other.by_month, by_time);
+        join(&mut self.by_year, other.by_year, by_time);
+        join(&mut self.by_album, other.by_album, by_size);
+        join(&mut self.by_kind, other.by_kind, by_size);
+        join(&mut self.by_format, other.by_format, by_size);
+    }
+}
+
+fn join(groups: &mut Vec<Breakdown>, more: Vec<Breakdown>, order: impl Fn(&Breakdown, &Breakdown) -> std::cmp::Ordering) {
+    for group in more {
+        match groups.iter_mut().find(|known| known.label == group.label) {
+            Some(known) => {
+                known.items += group.items;
+                known.bytes += group.bytes;
+            }
+            None => groups.push(group),
+        }
+    }
+    groups.sort_by(order);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -491,6 +532,14 @@ impl Db {
         Ok(row)
     }
 
+    /// Every file uploaded from this computer that the account remembers.
+    pub fn known_upload_paths(&self, account: &AccountId) -> Result<Vec<PathBuf>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached("SELECT path FROM known_uploads WHERE account_id = ?1 ORDER BY path")?;
+        let rows = statement.query_map([account.as_str()], |row| Ok(PathBuf::from(row.get::<_, String>(0)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn remember_upload(&self, account: &AccountId, upload: &KnownUpload) -> Result<()> {
         self.lock().execute(
             "INSERT OR REPLACE INTO known_uploads (account_id, path, size, modified_at, sha1, media_key, unmetered, uploaded_at)
@@ -614,5 +663,33 @@ mod tests {
         db.apply_page(&b, &[trashed], &[], &[], &SyncState::default()).unwrap();
         let missing = db.missing_in(&a, &b).unwrap();
         assert_eq!(missing.iter().map(|m| m.media_key.as_str()).collect::<Vec<_>>(), ["2"]);
+    }
+
+    #[test]
+    fn reports_of_accounts_join() {
+        let (db, a, b) = db();
+        let page = |account, items: &[MediaItem]| db.apply_page(account, items, &[], &[], &SyncState::default()).unwrap();
+        page(&a, &[item("p", "1", QuotaState::Charged(20)), item("q", "2", QuotaState::Unknown)]);
+        page(&b, &[item("r", "3", QuotaState::Charged(5)), item("s", "4", QuotaState::Free)]);
+        let mut total = db.quota_report(&a).unwrap();
+        total.add(db.quota_report(&b).unwrap());
+        assert_eq!((total.items, total.charged_bytes, total.free_items, total.unknown_items), (4, 25, 1, 1));
+        assert_eq!(total.by_month, [Breakdown { label: "2023-11".into(), items: 2, bytes: 25 }]);
+    }
+
+    #[test]
+    fn uploaded_paths_belong_to_their_account() {
+        let (db, a, b) = db();
+        let upload = KnownUpload {
+            path: "C:/photos/1.jpg".into(),
+            size: 1,
+            modified_at_ms: 2,
+            sha1_hex: "00".into(),
+            media_key: "k".into(),
+            unmetered: false,
+        };
+        db.remember_upload(&a, &upload).unwrap();
+        assert_eq!(db.known_upload_paths(&a).unwrap(), [PathBuf::from("C:/photos/1.jpg")]);
+        assert!(db.known_upload_paths(&b).unwrap().is_empty());
     }
 }
