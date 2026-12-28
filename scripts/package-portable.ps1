@@ -21,5 +21,6 @@ $archive = "$stage.zip"
 if (Test-Path $archive) { Remove-Item $archive }
 Compress-Archive -Path $stage -DestinationPath $archive
 $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLower()
-"$hash  $name.zip" | Set-Content -Encoding ascii "$archive.sha256"
+# Unix line ending, so that sha256sum can read it.
+"$hash  $name.zip" + "`n" | Set-Content -NoNewline -Encoding ascii "$archive.sha256"
 Write-Host "$archive`n$hash"
