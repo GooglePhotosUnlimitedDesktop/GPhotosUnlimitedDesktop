@@ -449,7 +449,7 @@ impl Recovery {
             .px(px(24.))
             .py(px(16.))
             .gap(px(8.))
-            .child(div().flex_1().child(note(t!("recovery.ready", n = text::count(ready as u64)), cx)))
+            .child(div().flex_1().min_w_0().child(note(t!("recovery.ready", n = text::count(ready as u64)), cx)))
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.jobs.update(cx, |grid, cx| {

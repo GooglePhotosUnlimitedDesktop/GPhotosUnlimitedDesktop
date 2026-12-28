@@ -161,7 +161,7 @@ impl Accounts {
                 .items_start()
                 .gap(px(8.))
                 .child(div().w(px(18.)).flex_shrink_0().child(format!("{number}.")))
-                .child(div().flex_1().child(text))
+                .child(div().flex_1().min_w_0().child(text))
         };
         section(t!("accounts.add"))
             .p(px(16.))
@@ -170,7 +170,7 @@ impl Accounts {
             .border_color(cx.theme().border)
             .child(notice(Tone::Warning, t!("accounts.risk"), cx))
             .child(step(1, t!("accounts.step_open").into_owned()))
-            .child(div().pl(px(26.)).child(
+            .child(h_flex().pl(px(26.)).child(
                 Button::new("open-sign-in").label(t!("accounts.open_page").into_owned()).on_click(|_, _, cx| cx.open_url(SIGN_IN_PAGE)),
             ))
             .child(step(2, t!("accounts.step_agree").into_owned()))

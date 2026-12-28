@@ -301,7 +301,7 @@ impl Duplicates {
                 .px(px(24.))
                 .pb(px(8.))
                 .gap(px(8.))
-                .child(div().flex_1().child(note(summary, cx)))
+                .child(div().flex_1().min_w_0().child(note(summary, cx)))
                 .child(Button::new("mark-exact").small().label(t!("duplicates.mark_exact").into_owned()).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.mark_exact();

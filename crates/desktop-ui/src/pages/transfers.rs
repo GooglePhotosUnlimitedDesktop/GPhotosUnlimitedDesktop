@@ -193,7 +193,7 @@ fn show_errors(id: i64, window: &mut Window, cx: &mut App) {
                             .gap(px(12.))
                             .child(div().w(px(24.)).child(attempt.to_string()))
                             .child(when)
-                            .child(div().flex_1().child(text::code(code)))
+                            .child(div().flex_1().min_w_0().child(text::code(code)))
                     });
                     let body = if errors.is_empty() { note(t!("transfers.no_errors"), cx) } else { v_flex().gap(px(8.)).children(rows) };
                     dialog_surface(dialog, cx).title(dialog_title(t!("transfers.attempts_list").into_owned())).w(px(560.)).child(body)
