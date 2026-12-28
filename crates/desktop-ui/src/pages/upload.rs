@@ -2,8 +2,9 @@ use crate::pages::accounts::storage_modes;
 use crate::services;
 use crate::session::session;
 use crate::text;
-use crate::widgets::{Page, Tone, a_folder, choice, note, notice, pick, section, setting, some_files};
-use domain::{AccountId, StorageMode};
+use crate::widgets::{Page, Tone, choice, note, notice, pick, section, setting, some_files, some_folders};
+use application::UploadOptions;
+use domain::{AccountId, AlbumChoice, StorageMode, UploadOrder};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
@@ -21,7 +22,7 @@ pub struct Upload {
     paths: Vec<PathBuf>,
     accounts: Vec<AccountId>,
     mode: StorageMode,
-    album: Entity<InputState>,
+    placement: Entity<Placement>,
     starting: bool,
 }
 
@@ -38,8 +39,8 @@ impl Upload {
             },
         );
         cx.observe(&session(cx), |_, _, cx| cx.notify()).detach();
-        let album = cx.new(|cx| InputState::new(window, cx).placeholder(t!("upload.album_placeholder").into_owned()));
-        Self { paths: Vec::new(), accounts: vec![account], mode: StorageMode::Original, album, starting: false }
+        let placement = cx.new(|cx| Placement::new(AlbumChoice::None, None, window, cx));
+        Self { paths: Vec::new(), accounts: vec![account], mode: StorageMode::Original, placement, starting: false }
     }
 
     fn add(&mut self, paths: impl IntoIterator<Item = PathBuf>, cx: &mut Context<Self>) {
@@ -52,14 +53,15 @@ impl Upload {
     }
 
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (paths, accounts, mode) = (self.paths.clone(), self.accounts.clone(), self.mode);
-        let album = Some(self.album.read(cx).value().to_string()).filter(|title| !title.trim().is_empty());
+        let (paths, accounts) = (self.paths.clone(), self.accounts.clone());
+        let placement = self.placement.read(cx);
+        let options = UploadOptions { mode: self.mode, album: placement.album(cx), order: placement.order() };
         self.starting = true;
         cx.notify();
         services::run(
             window,
             cx,
-            move |hub| async move { hub.upload(paths, &accounts, mode, album).await },
+            move |hub| async move { hub.upload(paths, &accounts, &options).await },
             |this, result, window, cx| {
                 this.starting = false;
                 match result {
@@ -101,7 +103,7 @@ impl Upload {
                     })))
                     .child(Button::new("add-folder").label(t!("upload.add_folder").into_owned()).on_click(cx.listener(
                         |_, _, window, cx| {
-                            pick(a_folder(), window, cx, |this, paths, _, cx| this.add(paths, cx));
+                            pick(some_folders(), window, cx, |this, paths, _, cx| this.add(paths, cx));
                         },
                     ))),
             )
@@ -139,6 +141,76 @@ impl Upload {
             .child(h_flex().justify_between().child(note(t!("upload.chosen", n = text::count(self.paths.len() as u64)), cx)).child(clear))
             .children(rows)
             .when(more > 0, |this| this.child(note(t!("upload.more", n = text::count(more as u64)), cx)))
+    }
+}
+
+/// The album and the order of uploads, the same for one upload and for backup.
+pub struct Placement {
+    album: AlbumChoice,
+    title: Entity<InputState>,
+    order: Option<UploadOrder>,
+}
+
+impl Placement {
+    pub fn new(album: AlbumChoice, order: Option<UploadOrder>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let (album, title) = match album {
+            AlbumChoice::Named(title) => (AlbumChoice::Named(String::new()), title),
+            other => (other, String::new()),
+        };
+        let placeholder = t!("upload.album_placeholder").into_owned();
+        let title = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder).default_value(title));
+        Self { album, title, order }
+    }
+
+    pub fn album(&self, cx: &App) -> AlbumChoice {
+        match &self.album {
+            AlbumChoice::Named(_) => AlbumChoice::Named(self.title.read(cx).value().trim().to_owned()),
+            other => other.clone(),
+        }
+    }
+
+    pub fn order(&self) -> Option<UploadOrder> {
+        self.order
+    }
+}
+
+impl Render for Placement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (a, b) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let albums = vec![
+            (AlbumChoice::None, t!("upload.album_none").into_owned()),
+            (AlbumChoice::Folder, t!("upload.album_folder").into_owned()),
+            (AlbumChoice::Path, t!("upload.album_path").into_owned()),
+            (AlbumChoice::Named(String::new()), t!("upload.album_named").into_owned()),
+        ];
+        let orders = vec![
+            (None, t!("upload.order_none").into_owned()),
+            (Some(UploadOrder::Name), t!("upload.order_name").into_owned()),
+            (Some(UploadOrder::OldestFirst), t!("upload.order_oldest").into_owned()),
+        ];
+        let named = matches!(self.album, AlbumChoice::Named(_));
+        let hint = match &self.album {
+            AlbumChoice::Path => t!("upload.album_path_hint"),
+            _ => t!("upload.album_hint"),
+        };
+        let album = v_flex()
+            .items_end()
+            .gap_2()
+            .child(choice("album-choice", &self.album, albums, move |album, _, cx| {
+                let _ = a.update(cx, |this, cx| {
+                    this.album = album;
+                    cx.notify();
+                });
+            }))
+            .when(named, |this| this.child(div().w(px(260.)).child(Input::new(&self.title))));
+        let order = choice("upload-order", &self.order, orders, move |order, _, cx| {
+            let _ = b.update(cx, |this, cx| {
+                this.order = order;
+                cx.notify();
+            });
+        });
+        let order_hint = if self.order.is_some() { t!("upload.order_on_hint") } else { t!("upload.order_hint") };
+        v_flex().child(setting(t!("upload.album"), hint, album, cx)).child(setting(t!("upload.order"), order_hint, order, cx))
     }
 }
 
@@ -184,7 +256,7 @@ impl Render for Upload {
             .child(setting(t!("upload.accounts"), t!("upload.accounts_hint"), v_flex().gap_1().children(boxes), cx))
             .child(setting(t!("accounts.mode"), "", mode, cx))
             .children(mode_notice(self.mode, cx))
-            .child(setting(t!("upload.album"), t!("upload.album_hint"), div().w(px(260.)).child(Input::new(&self.album)), cx));
+            .child(self.placement.clone());
         let body = v_flex()
             .max_w(px(820.))
             .gap_6()

@@ -1,7 +1,8 @@
+use crate::pages::upload::Placement;
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, a_folder, ask, choice, empty, note, notice, pick, setting, toggle};
+use crate::widgets::{Page, Question, Tone, a_folder, ask, choice, empty, note, notice, pick, setting, some_folders, toggle};
 use application::HubError;
 use chrono::{Local, NaiveDate, NaiveTime, TimeZone as _, Timelike as _};
 use domain::{AccountId, BackupRule, FileKinds, Schedule, parse_bytes};
@@ -96,7 +97,8 @@ impl Backup {
             account: self.account.clone(),
             folder: PathBuf::new(),
             recursive: true,
-            album_per_folder: false,
+            album: Default::default(),
+            order: None,
             filter: Default::default(),
             schedule: Schedule::Watch,
             enabled: true,
@@ -116,8 +118,8 @@ impl Backup {
                         .show_cancel(true),
                 )
                 .on_ok(move |_, window, cx| match saved.read(cx).result(cx) {
-                    Ok(rule) => {
-                        services::act(cx, window, move |hub| hub.save_backup_rule(&rule).map(drop));
+                    Ok(rules) => {
+                        services::act(cx, window, move |hub| rules.iter().try_for_each(|rule| hub.save_backup_rule(rule).map(drop)));
                         true
                     }
                     Err(code) => {
@@ -268,6 +270,9 @@ enum When {
 
 struct RuleForm {
     rule: BackupRule,
+    /// Further folders chosen for a new rule; each becomes its own.
+    others: Vec<PathBuf>,
+    placement: Entity<Placement>,
     when: When,
     every: Entity<InputState>,
     at: Entity<InputState>,
@@ -289,6 +294,7 @@ fn day_start(text: &str) -> Result<Option<i64>, &'static str> {
 
 impl RuleForm {
     fn new(rule: BackupRule, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let placement = cx.new(|cx| Placement::new(rule.album.clone(), rule.order, window, cx));
         let mut field =
             |value: String, placeholder: String| cx.new(|cx| InputState::new(window, cx).placeholder(placeholder).default_value(value));
         let (when, minutes, at) = match rule.schedule {
@@ -308,11 +314,13 @@ impl RuleForm {
             sizes: [field(text::optional_bytes(filter.min_size), any()), field(text::optional_bytes(filter.max_size), any())],
             dates: [field(day(filter.modified_after_ms), any()), field(day(filter.modified_before_ms), any())],
             rule,
+            others: Vec::new(),
+            placement,
         }
     }
 
-    /// The rule as typed, or the code of what is wrong with it.
-    fn result(&self, cx: &App) -> Result<BackupRule, &'static str> {
+    /// The rules as typed, or the code of what is wrong with them.
+    fn result(&self, cx: &App) -> Result<Vec<BackupRule>, &'static str> {
         let typed = |state: &Entity<InputState>| state.read(cx).value().trim().to_owned();
         let mut rule = self.rule.clone();
         if rule.folder.as_os_str().is_empty() {
@@ -336,7 +344,10 @@ impl RuleForm {
         (rule.filter.min_size, rule.filter.max_size) = (size(0)?, size(1)?);
         let day = |index: usize| day_start(&typed(&self.dates[index]));
         (rule.filter.modified_after_ms, rule.filter.modified_before_ms) = (day(0)?, day(1)?);
-        Ok(rule)
+        let placement = self.placement.read(cx);
+        (rule.album, rule.order) = (placement.album(cx), placement.order());
+        let others = self.others.iter().map(|folder| BackupRule { folder: folder.clone(), ..rule.clone() });
+        Ok(std::iter::once(rule.clone()).chain(others).collect())
     }
 
     fn change(view: &WeakEntity<Self>, cx: &mut App, change: impl FnOnce(&mut Self)) {
@@ -387,15 +398,19 @@ impl RuleForm {
 impl Render for RuleForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().downgrade();
-        let (a, b, c, d) = (view.clone(), view.clone(), view.clone(), view);
-        let folder = Button::new("rule-folder").label(t!("common.choose_folder").into_owned()).on_click(cx.listener(|_, _, window, cx| {
-            pick(a_folder(), window, cx, |this, mut paths, _, cx| {
-                if let Some(path) = paths.pop() {
-                    this.rule.folder = path;
-                    cx.notify();
-                }
-            });
-        }));
+        let (a, b, d) = (view.clone(), view.clone(), view);
+        let folder =
+            Button::new("rule-folder").label(t!("common.choose_folder").into_owned()).on_click(cx.listener(|this, _, window, cx| {
+                // An existing rule keeps one folder; a new one may start several.
+                let options = if this.rule.id == 0 { some_folders() } else { a_folder() };
+                pick(options, window, cx, |this, mut paths, _, cx| {
+                    if !paths.is_empty() {
+                        this.rule.folder = paths.remove(0);
+                        this.others = paths;
+                        cx.notify();
+                    }
+                });
+            }));
         let whens = vec![
             (When::Watch, t!("backup.watch").into_owned()),
             (When::Every, t!("backup.when_every").into_owned()),
@@ -414,9 +429,11 @@ impl Render for RuleForm {
             .when(self.when == When::Daily, |this| this.child(small(&self.at)))
             .child(choice("rule-when", &self.when, whens, move |when, _, cx| Self::change(&a, cx, |this| this.when = when)));
         let range = |ends: &[Entity<InputState>; 2]| h_flex().gap_2().child(small(&ends[0])).child("–").child(small(&ends[1]));
+        let chosen =
+            std::iter::once(&self.rule.folder).chain(&self.others).map(|path| path.display().to_string()).collect::<Vec<_>>().join("\n");
         v_flex()
             .pr_3()
-            .child(setting(t!("backup.folder"), self.rule.folder.display().to_string(), folder, cx))
+            .child(setting(t!("backup.folder"), chosen, folder, cx))
             .child(setting(t!("backup.when"), "", when, cx))
             .child(setting(
                 t!("backup.recursive"),
@@ -424,12 +441,7 @@ impl Render for RuleForm {
                 toggle("recursive", self.rule.recursive, move |on, _, cx| Self::change(&b, cx, |this| this.rule.recursive = on)),
                 cx,
             ))
-            .child(setting(
-                t!("backup.albums"),
-                t!("backup.albums_hint"),
-                toggle("albums", self.rule.album_per_folder, move |on, _, cx| Self::change(&c, cx, |this| this.rule.album_per_folder = on)),
-                cx,
-            ))
+            .child(self.placement.clone())
             .child(setting(
                 t!("backup.kinds"),
                 "",

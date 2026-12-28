@@ -1,7 +1,9 @@
 mod fake;
 
-use application::{DownloadRequest, Severity};
-use domain::{BackupFilter, BackupRule, Concurrency, OutputLayout, QuotaState, Schedule, StorageMode, TransferState as T};
+use application::{DownloadRequest, Severity, UploadOptions};
+use domain::{
+    AlbumChoice, BackupFilter, BackupRule, Concurrency, OutputLayout, QuotaState, Schedule, StorageMode, TransferState as T, UploadOrder,
+};
 use fake::{World, jpeg, mp4, sha1, states};
 use std::time::Duration;
 
@@ -14,7 +16,8 @@ async fn files_go_to_several_accounts_and_only_once() {
     let world = World::new().await;
     let files = vec![world.file("a.jpg", &jpeg(1)), world.file("b.jpg", &jpeg(2))];
     let accounts = [world.a.clone(), world.b.clone()];
-    let upload = async || world.hub.upload(files.clone(), &accounts, StorageMode::Original, Some("Trip".into())).await.unwrap();
+    let options = UploadOptions { album: AlbumChoice::Named("Trip".into()), ..Default::default() };
+    let upload = async || world.hub.upload(files.clone(), &accounts, &options).await.unwrap();
     assert_eq!(upload().await, 4);
     for account in &accounts {
         assert_eq!(states(&world.settled(account).await), [(T::Completed, None); 2]);
@@ -32,14 +35,15 @@ async fn charged_unmetered_uploads_suspend_the_mode_on_that_account() {
     let world = World::new().await;
     world.server_a.state().new_quota = Some(500);
     let files = vec![world.file("a.jpg", &jpeg(1))];
-    world.hub.upload(files.clone(), &[world.a.clone(), world.b.clone()], StorageMode::OriginalUnmetered, None).await.unwrap();
+    let unmetered = UploadOptions { mode: StorageMode::OriginalUnmetered, ..Default::default() };
+    world.hub.upload(files.clone(), &[world.a.clone(), world.b.clone()], &unmetered).await.unwrap();
     world.settled(&world.a).await;
     world.settled(&world.b).await;
     world.hub.refresh(&world.a).await.unwrap();
     world.hub.refresh(&world.b).await.unwrap();
     assert!(world.hub.account_settings(&world.a).unwrap().unmetered_suspended.is_some());
     assert!(world.hub.account_settings(&world.b).unwrap().unmetered_suspended.is_none());
-    let again = world.hub.upload(files, std::slice::from_ref(&world.a), StorageMode::OriginalUnmetered, None).await;
+    let again = world.hub.upload(files, std::slice::from_ref(&world.a), &unmetered).await;
     assert_eq!(again.unwrap_err().code(), "unmetered_suspended");
 }
 
@@ -80,7 +84,7 @@ async fn uploads_and_downloads_run_side_by_side_within_their_limits() {
     let files = (100..120).map(|n| world.file(&format!("{n}.jpg"), &jpeg(n))).collect();
     world.hub.refresh(&world.a).await.unwrap();
     world.hub.download(&world.a, &items, &request(&world)).unwrap();
-    world.hub.upload(files, std::slice::from_ref(&world.a), StorageMode::Original, None).await.unwrap();
+    world.hub.upload(files, std::slice::from_ref(&world.a), &UploadOptions::default()).await.unwrap();
     let transfers = world.settled(&world.a).await;
     assert_eq!(transfers.iter().filter(|t| t.state == T::Completed).count(), 40);
     assert_eq!(world.server_a.state().most_uploads, 3);
@@ -91,7 +95,7 @@ async fn an_expired_session_pauses_only_its_account() {
     let world = World::new().await;
     world.server_a.state().expired = true;
     let files = vec![world.file("a.jpg", &jpeg(1))];
-    world.hub.upload(files, &[world.a.clone(), world.b.clone()], StorageMode::Original, None).await.unwrap();
+    world.hub.upload(files, &[world.a.clone(), world.b.clone()], &UploadOptions::default()).await.unwrap();
     assert_eq!(states(&world.settled(&world.a).await), [(T::Paused, Some("sign_in_required"))]);
     assert_eq!(states(&world.settled(&world.b).await), [(T::Completed, None)]);
     let needs = |id| world.hub.profiles().unwrap().into_iter().find(|p| p.id == id).unwrap().needs_sign_in;
@@ -103,7 +107,7 @@ async fn an_interrupted_upload_continues_after_a_restart() {
     let mut world = World::new().await;
     world.server_a.state().upload_delay = Duration::from_millis(300);
     let files = vec![world.file("a.jpg", &jpeg(1))];
-    world.hub.upload(files, std::slice::from_ref(&world.a), StorageMode::Original, None).await.unwrap();
+    world.hub.upload(files, std::slice::from_ref(&world.a), &UploadOptions::default()).await.unwrap();
     world.until(|| world.server_a.state().uploading == 1).await;
     world.restart().await;
     assert!(matches!(world.settled(&world.a).await[0].state, T::Completed | T::Skipped));
@@ -147,7 +151,8 @@ fn rule(world: &World) -> BackupRule {
         account: world.a.clone(),
         folder: world.dir.path().join("files"),
         recursive: true,
-        album_per_folder: false,
+        album: AlbumChoice::None,
+        order: None,
         filter: BackupFilter::default(),
         schedule: Schedule::Manual,
         enabled: true,
@@ -166,7 +171,7 @@ async fn backup_doctor_groups_problems_and_retries_a_cause() {
     world.settled(&world.a).await;
     let gone = world.file("gone.jpg", &jpeg(2));
     world.hub.pause_all(None).unwrap();
-    world.hub.upload(vec![gone.clone()], std::slice::from_ref(&world.a), StorageMode::Original, None).await.unwrap();
+    world.hub.upload(vec![gone.clone()], std::slice::from_ref(&world.a), &UploadOptions::default()).await.unwrap();
     std::fs::remove_file(&gone).unwrap();
     world.until(|| world.transfers(&world.a).iter().any(|t| t.state == T::Failed)).await;
 
@@ -218,4 +223,46 @@ async fn removing_an_account_leaves_the_other_and_the_server_alone() {
     assert_eq!(world.hub.profiles().unwrap().len(), 1);
     assert!(world.hub.refresh(&world.a).await.is_err());
     assert_eq!(world.server_a.active()[0].quota, QuotaState::Charged(jpeg(1).len() as u64));
+}
+
+fn names(world: &World) -> Vec<String> {
+    world.server_a.active().into_iter().map(|item| item.file_name).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ordered_backup_uploads_one_by_one_into_folder_albums() {
+    let world = World::new().await;
+    // Numbered files written in another order, with a second folder.
+    for (seed, name) in ["Course/10.mp4", "Course/02.mp4", "Course/Extra/1.mp4", "Course/01.mp4"].into_iter().enumerate() {
+        world.file(name, &mp4(seed as u8 + 1, 500));
+    }
+    world.server_a.state().upload_delay = Duration::from_millis(20);
+    let folder = world.dir.path().join("files/Course");
+    let mut rule = BackupRule { folder, album: AlbumChoice::Path, order: Some(UploadOrder::Name), ..rule(&world) };
+    rule.id = world.hub.save_backup_rule(&rule).unwrap();
+    assert_eq!(world.hub.run_backup(&rule).await.unwrap().queued, 4);
+    world.settled(&world.a).await;
+    assert_eq!(names(&world), ["01.mp4", "02.mp4", "10.mp4", "1.mp4"]);
+    assert_eq!(world.server_a.state().most_uploads, 1);
+    let mut albums: Vec<_> = world.server_a.state().albums.iter().map(|album| album.title.clone()).collect();
+    albums.sort();
+    assert_eq!(albums, ["Course", "Course / Extra"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_file_holds_the_ones_after_it() {
+    let world = World::new().await;
+    let files: Vec<_> = (1..=3).map(|n| world.file(&format!("{n}.mp4"), &mp4(n, 500))).collect();
+    let options = UploadOptions { order: Some(UploadOrder::Name), ..Default::default() };
+    let removed = files[1].clone();
+    world.server_a.state().upload_delay = Duration::from_millis(100);
+    world.hub.upload(vec![files[2].clone(), files[0].clone(), removed.clone()], std::slice::from_ref(&world.a), &options).await.unwrap();
+    std::fs::remove_file(&removed).unwrap();
+    world.until(|| world.transfers(&world.a).iter().any(|t| t.state == T::Failed)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(names(&world), ["1.mp4"], "the third waits for the second");
+    std::fs::write(&removed, mp4(2, 500)).unwrap();
+    world.hub.retry_cause(&world.a, "file_missing").unwrap();
+    world.settled(&world.a).await;
+    assert_eq!(names(&world), ["1.mp4", "2.mp4", "3.mp4"]);
 }

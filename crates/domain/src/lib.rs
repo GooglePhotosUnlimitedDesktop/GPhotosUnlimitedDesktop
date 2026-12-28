@@ -15,7 +15,7 @@ pub use recovery::{
     eligibility, judge_replacement, may_trash_original, metadata_gaps,
 };
 pub use settings::{
-    AccountSettings, BackupFilter, BackupRule, Concurrency, FileKinds, GlobalSettings, InvalidSize, Language, OutputLayout, Schedule,
-    SpaceReserve, StorageMode, ThemeChoice, TransferLimits, Validation, parse_bytes,
+    AccountSettings, AlbumChoice, BackupFilter, BackupRule, Concurrency, FileKinds, GlobalSettings, InvalidSize, Language, OutputLayout,
+    Schedule, SpaceReserve, StorageMode, ThemeChoice, TransferLimits, UploadOrder, Validation, parse_bytes,
 };
 pub use transfer::{TransferKind, TransferPayload, TransferRecord, TransferState};

@@ -3,9 +3,11 @@
 use crate::error::{JobError, check_mode};
 use crate::job::{Job, NewFile, dedup_of, sha1_of};
 use crate::queue::Finish;
-use domain::{MediaItem, OutputLayout, StorageMode};
-use media_engine::{claim_unique_path, output_folder, safe_file_name, set_modified};
+use domain::{AlbumChoice, MediaItem, OutputLayout, StorageMode, UploadOrder};
+use media_engine::{ScannedFile, claim_unique_path, output_folder, safe_file_name, set_modified};
 use serde::Serialize;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use storage::KnownUpload;
@@ -151,8 +153,29 @@ pub(crate) fn file_label(path: &Path) -> String {
     path.file_name().map_or_else(|| path.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned())
 }
 
-/// Files and folders picked or dropped by the user, as media files.
-pub(crate) fn expand(paths: &[PathBuf]) -> Vec<media_engine::ScannedFile> {
+/// Files and folders picked or dropped by the user, as media files with the
+/// album each goes to.
+pub(crate) fn expand(paths: &[PathBuf], album: &AlbumChoice, order: Option<UploadOrder>) -> Vec<(ScannedFile, Option<String>)> {
     let filter = domain::BackupFilter::default();
-    paths.iter().flat_map(|path| media_engine::scan(path, true, &filter, || true).files).collect()
+    let mut titles = HashMap::new();
+    let mut files = Vec::new();
+    for root in paths {
+        for file in media_engine::scan(root, true, &filter, || true).files {
+            // A file inside a folder that was also picked goes once.
+            if let Entry::Vacant(title) = titles.entry(file.path.clone()) {
+                title.insert(album.title(&file.path, root));
+                files.push(file);
+            }
+        }
+    }
+    if let Some(order) = order {
+        media_engine::sort_files(&mut files, order);
+    }
+    files
+        .into_iter()
+        .map(|file| {
+            let title = titles.remove(&file.path).flatten();
+            (file, title)
+        })
+        .collect()
 }

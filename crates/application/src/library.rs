@@ -3,7 +3,7 @@ use crate::hub::Hub;
 use crate::queue::new_batch;
 use crate::transfer::{expand, file_label};
 use bytes::Bytes;
-use domain::{AccountId, MediaItem, OutputLayout, StorageMode, TransferPayload};
+use domain::{AccountId, AlbumChoice, MediaItem, OutputLayout, StorageMode, TransferPayload, UploadOrder};
 use futures_util::StreamExt as _;
 use photos_client::ApiError;
 use std::io::Write as _;
@@ -25,6 +25,14 @@ pub struct BatchOutcome {
     pub error: Option<&'static str>,
 }
 
+/// How the files of one upload are treated.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UploadOptions {
+    pub mode: StorageMode,
+    pub album: AlbumChoice,
+    pub order: Option<UploadOrder>,
+}
+
 /// Content held by more than one account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteDuplicate {
@@ -36,31 +44,30 @@ pub struct RemoteDuplicate {
 impl Hub {
     /// Queues files and folders for one or more accounts. Returns the number
     /// of transfers created.
-    pub async fn upload(
-        &self,
-        paths: Vec<PathBuf>,
-        accounts: &[AccountId],
-        mode: StorageMode,
-        album: Option<String>,
-    ) -> Result<usize, HubError> {
+    pub async fn upload(&self, paths: Vec<PathBuf>, accounts: &[AccountId], options: &UploadOptions) -> Result<usize, HubError> {
         let settings = self.settings();
+        let mode = options.mode;
         for account in accounts {
             let suspended = self.db.account_settings(account)?.unmetered_suspended.is_some();
             crate::error::check_mode(mode, settings.experimental_enabled, suspended).map_err(HubError::Refused)?;
         }
-        let files = tokio::task::spawn_blocking(move || expand(&paths)).await.map_err(|_| HubError::Refused("internal"))?;
+        let UploadOptions { album, order, .. } = options.clone();
+        let find = move || expand(&paths, &album, order);
+        let files = tokio::task::spawn_blocking(find).await.map_err(|_| HubError::Refused("internal"))?;
         let batch = new_batch();
-        let album = album.map(|title| title.trim().to_owned()).filter(|title| !title.is_empty());
         let mut transfers = Vec::new();
         for account in accounts {
-            let pending = self.db.pending_upload_paths(account)?;
-            transfers.extend(files.iter().filter(|file| !pending.contains(&*file.path.to_string_lossy())).map(|file| NewTransfer {
-                account: account.clone(),
-                batch: batch.clone(),
-                name: file_label(&file.path),
-                size: file.size,
-                priority: 0,
-                payload: TransferPayload::Upload { path: file.path.clone(), mode, album: album.clone() },
+            let pending = self.db.pending_upload_paths(account, None)?;
+            transfers.extend(files.iter().filter(|(file, _)| !pending.contains(&*file.path.to_string_lossy())).map(|(file, album)| {
+                NewTransfer {
+                    account: account.clone(),
+                    batch: batch.clone(),
+                    name: file_label(&file.path),
+                    size: file.size,
+                    priority: 0,
+                    payload: TransferPayload::Upload { path: file.path.clone(), mode, album: album.clone() },
+                    lane: order.map(|_| batch.clone()),
+                }
             }));
         }
         let count = self.db.enqueue(&transfers)?.len();
@@ -84,6 +91,7 @@ impl Hub {
                     layout: request.layout,
                     sidecar: request.sidecar,
                 },
+                lane: None,
             })
             .collect();
         let count = self.db.enqueue(&transfers)?.len();

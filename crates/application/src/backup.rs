@@ -72,8 +72,13 @@ impl Hub {
             let rule = rule.clone();
             tokio::task::spawn_blocking(move || media_engine::scan(&rule.folder, rule.recursive, &rule.filter, || true))
         };
-        let scan = scan.await.map_err(|_| HubError::Refused("internal"))?;
-        let pending = self.db.pending_upload_paths(&rule.account)?;
+        let mut scan = scan.await.map_err(|_| HubError::Refused("internal"))?;
+        // Later runs continue the same lane, after what still waits in it.
+        let lane = rule.order.map(|_| format!("rule-{}", rule.id));
+        if let Some(order) = rule.order {
+            media_engine::sort_files(&mut scan.files, order);
+        }
+        let pending = self.db.pending_upload_paths(&rule.account, lane.as_deref())?;
         let mut outcome = BackupOutcome { found: scan.files.len(), unreadable: scan.unreadable, ..Default::default() };
         let (batch, mut transfers) = (new_batch(), Vec::new());
         for file in scan.files {
@@ -83,7 +88,7 @@ impl Hub {
                 outcome.unchanged += 1;
                 continue;
             }
-            let album = rule.album_per_folder.then(|| file.path.parent().map(file_label)).flatten();
+            let album = rule.album.title(&file.path, &rule.folder);
             transfers.push(NewTransfer {
                 account: rule.account.clone(),
                 batch: batch.clone(),
@@ -91,6 +96,7 @@ impl Hub {
                 size: file.size,
                 priority: -1,
                 payload: TransferPayload::Upload { path: file.path, mode, album },
+                lane: lane.clone(),
             });
         }
         outcome.queued = self.db.enqueue(&transfers)?.len();
@@ -215,7 +221,8 @@ mod tests {
             account: AccountId::from_stored("a"),
             folder: "x".into(),
             recursive: true,
-            album_per_folder: false,
+            album: Default::default(),
+            order: None,
             filter: Default::default(),
             schedule,
             enabled: true,

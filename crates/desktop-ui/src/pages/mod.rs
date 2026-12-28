@@ -117,3 +117,19 @@ fn build_for(destination: Destination, account: AccountId, window: &mut Window, 
         _ => return None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Destination;
+    use gpui_kit::AssetSource;
+
+    /// The default bundle of the kit holds only some icons and draws nothing
+    /// for the others.
+    #[test]
+    fn every_page_has_an_icon() {
+        for destination in Destination::ALL {
+            let path = destination.icon().path();
+            assert!(gpui_kit::assets::AllAssets.load(&path).is_ok_and(|icon| icon.is_some()), "{path}");
+        }
+    }
+}

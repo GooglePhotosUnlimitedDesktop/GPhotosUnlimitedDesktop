@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// How uploads are declared to the server.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -224,6 +224,51 @@ pub enum Schedule {
     DailyAt(u16),
 }
 
+/// Uploads one file at a time in this order, so each one arrives after the
+/// one before it. Without an order, files go in parallel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadOrder {
+    /// By folder and name, with numbers in their natural order.
+    Name,
+    /// By the date the file was last changed.
+    OldestFirst,
+}
+
+/// The album an uploaded file goes to. Albums are created when missing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlbumChoice {
+    #[default]
+    None,
+    /// Named after the file's folder.
+    Folder,
+    /// Named after the whole way from the chosen folder, such as
+    /// "Trip / Day 1", because the service has no albums inside albums.
+    Path,
+    /// One album for everything.
+    Named(String),
+}
+
+impl AlbumChoice {
+    /// `root` is the folder the user chose.
+    pub fn title(&self, file: &Path, root: &Path) -> Option<String> {
+        let name = |path: &Path| path.file_name().map(|name| name.to_string_lossy().into_owned());
+        let title = match self {
+            Self::None => None,
+            Self::Folder => file.parent().and_then(name),
+            Self::Path => {
+                let below = file.parent()?.strip_prefix(root).ok();
+                let below = below.into_iter().flat_map(|path| path.iter().map(|part| part.to_string_lossy().into_owned()));
+                let first = if file.starts_with(root) && file != root { name(root) } else { file.parent().and_then(name) };
+                Some(first.into_iter().chain(below).collect::<Vec<_>>().join(" / "))
+            }
+            Self::Named(title) => Some(title.trim().to_owned()),
+        };
+        title.filter(|title| !title.is_empty())
+    }
+}
+
 /// A folder backed up to one account.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupRule {
@@ -231,7 +276,10 @@ pub struct BackupRule {
     pub account: crate::AccountId,
     pub folder: PathBuf,
     pub recursive: bool,
-    pub album_per_folder: bool,
+    #[serde(default)]
+    pub album: AlbumChoice,
+    #[serde(default)]
+    pub order: Option<UploadOrder>,
     pub filter: BackupFilter,
     pub schedule: Schedule,
     pub enabled: bool,
@@ -308,5 +356,18 @@ mod tests {
         assert_eq!(SpaceReserve::Automatic.bytes(100 << 30), 5 << 30);
         assert_eq!(SpaceReserve::Automatic.bytes(4 << 40), 20 << 30);
         assert_eq!(SpaceReserve::Custom(0).bytes(4 << 40), 0);
+    }
+
+    #[test]
+    fn albums_are_named_after_folders() {
+        let title = |choice: AlbumChoice, file: &str, root: &str| choice.title(Path::new(file), Path::new(root));
+        assert_eq!(title(AlbumChoice::None, "p/Trip/1.jpg", "p/Trip"), None);
+        assert_eq!(title(AlbumChoice::Folder, "p/Trip/Day 1/1.jpg", "p/Trip").unwrap(), "Day 1");
+        assert_eq!(title(AlbumChoice::Path, "p/Trip/Day 1/1.jpg", "p/Trip").unwrap(), "Trip / Day 1");
+        assert_eq!(title(AlbumChoice::Path, "p/Trip/1.jpg", "p/Trip").unwrap(), "Trip");
+        // A single file was chosen, not a folder.
+        assert_eq!(title(AlbumChoice::Path, "p/Trip/1.jpg", "p/Trip/1.jpg").unwrap(), "Trip");
+        assert_eq!(title(AlbumChoice::Named("  ".into()), "p/1.jpg", "p"), None);
+        assert_eq!(title(AlbumChoice::Named(" Best ".into()), "p/1.jpg", "p").unwrap(), "Best");
     }
 }

@@ -19,7 +19,7 @@ const PLACES: [&str; 6] = ["Praia do Rosa", "Birthday", "Serra trip", "Garden", 
 fn fill(server: &fake::Server, seed: u64, items: u64) {
     for index in 0..items {
         let mix = (index + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(17) ^ seed;
-        let video = mix % 7 == 0;
+        let video = mix.is_multiple_of(7);
         let name = if video { format!("VID_{index:05}.mp4") } else { format!("IMG_{index:05}.jpg") };
         let mut content = jpeg((mix >> 8) as u8);
         // Told apart by what follows the picture.
@@ -32,8 +32,8 @@ fn fill(server: &fake::Server, seed: u64, items: u64) {
             item.height = Some(3024);
             item.camera_make = Some("Example".into());
             item.camera_model = Some(["One", "Two", "Three"][(mix % 3) as usize].into());
-            item.is_favorite = mix % 11 == 0;
-            item.caption = (mix % 5 == 0).then(|| PLACES[(mix % 6) as usize].into());
+            item.is_favorite = mix.is_multiple_of(11);
+            item.caption = (mix.is_multiple_of(5)).then(|| PLACES[(mix % 6) as usize].into());
             if video {
                 item.duration_ms = Some((mix % 300_000) as _);
             }
@@ -70,13 +70,15 @@ async fn prepare(world: &World) {
     let photos: Vec<_> = (0..60).map(|index| world.file(&format!("Camera/DSC_{index:04}.jpg"), &jpeg(200 - index))).collect();
     world.file("Camera/copy of DSC_0001.jpg", &jpeg(199));
     world.file("Camera/notes.txt", b"not a photo");
-    let _ = hub.upload(photos[..30].to_vec(), std::slice::from_ref(&world.a), StorageMode::Original, Some("Camera".into())).await;
+    let camera = application::UploadOptions { album: domain::AlbumChoice::Named("Camera".into()), ..Default::default() };
+    let _ = hub.upload(photos[..30].to_vec(), std::slice::from_ref(&world.a), &camera).await;
     let rule = domain::BackupRule {
         id: 0,
         account: world.a.clone(),
         folder: world.dir.path().join("files").join("Camera"),
         recursive: true,
-        album_per_folder: true,
+        album: domain::AlbumChoice::Folder,
+        order: None,
         filter: Default::default(),
         schedule: domain::Schedule::DailyAt(150),
         enabled: true,
@@ -112,15 +114,18 @@ fn main() {
             settings.experimental_enabled = !has("stable");
         })
         .unwrap();
+    // Opens without taking the keyboard, to capture pages while working.
+    let behind = has("behind");
     let (hub, handle) = (world.hub.clone(), runtime.handle().clone());
-    gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(move |cx| {
+    gpui_kit::application().with_assets(gpui_kit::assets::AllAssets).run(move |cx| {
         gpui_kit::init(cx);
         text::set_language(language);
         theme::apply(look, None, cx);
         services::install(hub, handle, cx);
         Session::install(cx);
         shell::bind_keys(cx);
-        gpui_kit::open_window(shell::window_options(cx), cx, move |window, cx| {
+        let options = gpui_kit::WindowOptions { focus: !behind, ..shell::window_options(cx) };
+        gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| {
                 let mut shell = Shell::new(window, cx);
                 shell.go(page, cx);
@@ -128,6 +133,8 @@ fn main() {
             })
         })
         .detach_and_log_err(cx);
-        cx.activate(true);
+        if !behind {
+            cx.activate(true);
+        }
     });
 }

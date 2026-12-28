@@ -76,7 +76,7 @@ fn main() {
         hub.start();
     }
     let (closing, handle) = (hub.clone(), runtime.handle().clone());
-    gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(move |cx| {
+    gpui_kit::application().with_assets(gpui_kit::assets::AllAssets).run(move |cx| {
         gpui_kit::init(cx);
         let settings = hub.settings();
         text::set_language(settings.language);

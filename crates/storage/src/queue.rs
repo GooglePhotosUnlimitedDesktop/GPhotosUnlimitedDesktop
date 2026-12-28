@@ -13,6 +13,8 @@ pub struct NewTransfer {
     pub size: u64,
     pub priority: i64,
     pub payload: TransferPayload,
+    /// Runs after the earlier transfers of the same lane.
+    pub lane: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -138,6 +140,7 @@ impl Db {
                     size: item.original.size_bytes,
                     priority: if first == Some(item.original.media_key.as_str()) { 1000 } else { 0 },
                     payload: TransferPayload::Recovery { item_id },
+                    lane: None,
                 },
             )?);
         }
@@ -182,10 +185,15 @@ impl Db {
     }
 
     /// Next queued transfers of one account and kind, in priority order.
+    /// Ready to start, in order. In a lane only the first unfinished transfer
+    /// is ready; a failed one holds the lane until it is retried or cancelled.
     pub fn next_queued(&self, account: &AccountId, kind: TransferKind, limit: usize) -> Result<Vec<TransferRecord>> {
         let sql = format!(
-            "SELECT {TRANSFER} FROM transfers WHERE state = 'queued' AND account_id = ?1 AND kind = ?2
-             AND not_before <= ?4 ORDER BY priority DESC, id LIMIT ?3"
+            "SELECT {TRANSFER} FROM transfers AS t WHERE state = 'queued' AND account_id = ?1 AND kind = ?2 AND not_before <= ?4
+             AND (lane IS NULL OR NOT EXISTS (
+                SELECT 1 FROM transfers AS e WHERE e.account_id = t.account_id AND e.lane = t.lane AND e.id < t.id
+                AND e.lane IS NOT NULL AND e.state NOT IN ('completed', 'skipped', 'cancelled')))
+             ORDER BY priority DESC, id LIMIT ?3"
         );
         let db = self.lock();
         let mut statement = db.prepare_cached(&sql)?;
@@ -212,14 +220,16 @@ impl Db {
         Ok(out)
     }
 
-    /// Paths that already wait or run for this account.
-    pub fn pending_upload_paths(&self, account: &AccountId) -> Result<HashSet<String>> {
+    /// Paths that already wait or run for this account, and those that hold
+    /// `lane` after failing.
+    pub fn pending_upload_paths(&self, account: &AccountId, lane: Option<&str>) -> Result<HashSet<String>> {
         let db = self.lock();
         let mut statement = db.prepare_cached(
             "SELECT json_extract(payload, '$.path') FROM transfers
-             WHERE account_id = ?1 AND kind = 'upload' AND state IN ('queued', 'running', 'paused')",
+             WHERE account_id = ?1 AND kind = 'upload' AND (state IN ('queued', 'running', 'paused')
+             OR (lane = ?2 AND state IN ('failed', 'needs_attention')))",
         )?;
-        let rows = statement.query_map([account.as_str()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let rows = statement.query_map(params![account.as_str(), lane], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
 
@@ -486,8 +496,8 @@ impl Db {
 fn insert_transfer(transaction: &rusqlite::Transaction<'_>, new: &NewTransfer) -> Result<i64> {
     transaction
         .prepare_cached(
-            "INSERT INTO transfers (account_id, batch, kind, name, size, payload, state, priority, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'queued', ?7, ?8, ?8)",
+            "INSERT INTO transfers (account_id, batch, kind, name, size, payload, state, priority, created_at, updated_at, lane)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'queued', ?7, ?8, ?8, ?9)",
         )?
         .execute(params![
             new.account.as_str(),
@@ -497,7 +507,8 @@ fn insert_transfer(transaction: &rusqlite::Transaction<'_>, new: &NewTransfer) -
             new.size as i64,
             serde_json::to_string(&new.payload)?,
             new.priority,
-            now_ms()
+            now_ms(),
+            new.lane
         ])?;
     Ok(transaction.last_insert_rowid())
 }
@@ -532,6 +543,7 @@ mod tests {
             size: 1,
             priority,
             payload: TransferPayload::Upload { path: "x".into(), mode: StorageMode::Original, album: None },
+            lane: None,
         }
     }
 
@@ -566,7 +578,7 @@ mod tests {
         let order = |account| db.next_queued(account, TransferKind::Upload, 9).unwrap().iter().map(|t| t.id).collect::<Vec<_>>();
         assert_eq!((order(&a), order(&b)), (vec![ids[2], ids[0]], vec![ids[1]]));
         assert_eq!(db.queued_kinds().unwrap().len(), 2);
-        assert_eq!(db.pending_upload_paths(&a).unwrap().len(), 1);
+        assert_eq!(db.pending_upload_paths(&a, None).unwrap().len(), 1);
         assert!(db.start_transfer(ids[0]).unwrap());
         assert!(!db.start_transfer(ids[0]).unwrap());
         assert_eq!(db.requeue_interrupted().unwrap(), 1);
@@ -626,5 +638,30 @@ mod tests {
         assert_eq!(list(Some(&a), &TransferState::ALL, 9), [ids[3], ids[1], ids[0]]);
         assert_eq!(list(None, &[TransferState::Queued], 2), [ids[2], ids[1]]);
         assert!(list(None, &[], 9).is_empty());
+    }
+
+    #[test]
+    fn a_lane_moves_one_by_one_and_waits_for_a_failure() {
+        let db = Db::in_memory().unwrap();
+        let account = db.add_profile("a@example.com").unwrap().id;
+        let other = db.add_profile("b@example.com").unwrap().id;
+        let in_lane = |account| NewTransfer { lane: Some("l".into()), ..upload(account, 0) };
+        // A higher priority does not jump the lane.
+        let last = NewTransfer { priority: 9, ..in_lane(&account) };
+        let ids = db.enqueue(&[in_lane(&account), in_lane(&account), last, upload(&account, 0), in_lane(&other)]).unwrap();
+        let next = |account| -> Vec<i64> {
+            db.next_queued(account, TransferKind::Upload, 9).unwrap().iter().map(|transfer| transfer.id).collect()
+        };
+        assert_eq!(next(&account), [ids[0], ids[3]]);
+        assert_eq!(next(&other), [ids[4]]);
+        db.set_transfer_state(ids[0], TransferState::Running, None).unwrap();
+        assert_eq!(next(&account), [ids[3]]);
+        db.set_transfer_state(ids[0], TransferState::Failed, Some("network")).unwrap();
+        assert_eq!(next(&account), [ids[3]]);
+        assert_eq!(db.pending_upload_paths(&account, Some("l")).unwrap().len(), 1);
+        db.set_transfer_state(ids[0], TransferState::Cancelled, None).unwrap();
+        assert_eq!(next(&account), [ids[1], ids[3]]);
+        db.set_transfer_state(ids[1], TransferState::Completed, None).unwrap();
+        assert_eq!(next(&account), [ids[2], ids[3]]);
     }
 }

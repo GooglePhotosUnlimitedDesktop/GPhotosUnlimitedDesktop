@@ -251,11 +251,44 @@ upload.album:
   en: "Album"
   pt-BR: "Álbum"
 upload.album_hint:
-  en: "Created when there is none with this name."
-  pt-BR: "Criado se não existir um com esse nome."
+  en: "Missing albums are created on their own."
+  pt-BR: "Os álbuns que faltarem são criados automaticamente."
 upload.album_placeholder:
+  en: "Album name"
+  pt-BR: "Nome do álbum"
+upload.album_none:
   en: "No album"
   pt-BR: "Nenhum álbum"
+upload.album_folder:
+  en: "One per folder"
+  pt-BR: "Um por pasta"
+upload.album_path:
+  en: "One per folder, with its path"
+  pt-BR: "Um por pasta, com o caminho"
+upload.album_path_hint:
+  en: "Google Photos has no albums inside albums, so subfolders become \"Trip / Day 1\"."
+  pt-BR: "O Google Fotos não tem álbuns dentro de álbuns; as subpastas viram \"Viagem / Dia 1\"."
+upload.album_named:
+  en: "One for everything"
+  pt-BR: "Um para tudo"
+upload.order:
+  en: "Upload order"
+  pt-BR: "Ordem de envio"
+upload.order_hint:
+  en: "Several files at a time, in no fixed order. This is the fastest."
+  pt-BR: "Vários arquivos ao mesmo tempo, sem ordem fixa. É o mais rápido."
+upload.order_on_hint:
+  en: "One file at a time. If one fails, the next ones wait until you retry or cancel it. Google Photos may still sort them by capture date."
+  pt-BR: "Um arquivo por vez. Se um falhar, os próximos esperam até você tentar de novo ou cancelar. O Google Fotos ainda pode exibi-los pela data de captura."
+upload.order_none:
+  en: "Any order"
+  pt-BR: "Sem ordem"
+upload.order_name:
+  en: "By name (01, 02, 03…)"
+  pt-BR: "Por nome (01, 02, 03…)"
+upload.order_oldest:
+  en: "Oldest first"
+  pt-BR: "Do mais antigo ao mais novo"
 upload.kept:
   en: "Your local files are only read, never changed or removed."
   pt-BR: "Seus arquivos locais são apenas lidos, nunca alterados nem removidos."
@@ -421,12 +454,6 @@ backup.folder:
 backup.recursive:
   en: "Include subfolders"
   pt-BR: "Incluir subpastas"
-backup.albums:
-  en: "One album per folder"
-  pt-BR: "Um álbum por pasta"
-backup.albums_hint:
-  en: "Files go to an album named after their folder."
-  pt-BR: "Os arquivos vão para um álbum com o nome da pasta."
 backup.kinds:
   en: "File types"
   pt-BR: "Tipos de arquivo"

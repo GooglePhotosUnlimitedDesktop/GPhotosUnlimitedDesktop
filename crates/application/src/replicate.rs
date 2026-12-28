@@ -56,6 +56,7 @@ impl Hub {
                     favorite: item.is_favorite,
                     archived: item.is_archived,
                 },
+                lane: None,
             });
         }
         let count = self.db.enqueue(&transfers)?.len();

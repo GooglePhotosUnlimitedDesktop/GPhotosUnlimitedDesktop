@@ -229,6 +229,10 @@ pub fn a_folder() -> PathPromptOptions {
     PathPromptOptions { files: false, directories: true, multiple: false, prompt: None }
 }
 
+pub fn some_folders() -> PathPromptOptions {
+    PathPromptOptions { multiple: true, ..a_folder() }
+}
+
 pub fn some_files() -> PathPromptOptions {
     PathPromptOptions { files: true, directories: false, multiple: true, prompt: None }
 }

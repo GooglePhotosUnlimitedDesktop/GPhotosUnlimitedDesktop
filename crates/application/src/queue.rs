@@ -61,10 +61,12 @@ impl Hub {
             let proven = kind != TransferKind::Recovery || self.is_validated(&account)?;
             let (running, target) = if proven { (running - parked, self.in_progress_target(&account, kind)) } else { (running, 1) };
             let room = target.saturating_sub(running).min(STARTS_PER_PASS);
-            for record in self.db.next_queued(&account, kind, room)? {
+            let ready = self.db.next_queued(&account, kind, room)?;
+            let more = ready.len() == STARTS_PER_PASS;
+            for record in ready {
                 self.start_one(record)?;
             }
-            if room == STARTS_PER_PASS {
+            if more {
                 self.wake.notify_one();
             }
         }
