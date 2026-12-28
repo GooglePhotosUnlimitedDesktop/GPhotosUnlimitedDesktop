@@ -158,8 +158,8 @@ impl Doctor {
         ];
         let code = group.code.clone();
         h_flex()
-            .py_3()
-            .gap_4()
+            .py(px(12.))
+            .gap(px(16.))
             .items_start()
             .border_b_1()
             .border_color(cx.theme().border)
@@ -167,7 +167,7 @@ impl Doctor {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap_1()
+                    .gap(px(4.))
                     .child(div().font_medium().child(text::code(&code)))
                     .child(div().child(text::advice(&code)))
                     .child(note(facts.join("  ·  "), cx)),
@@ -196,7 +196,7 @@ impl Doctor {
         let numbers = numbers.map(|(name, n)| figure(text::count(n as u64), text::dynamic("folder", name), cx));
         let excluded = folder.excluded_folders.iter().take(20).map(|path| note(path.display().to_string(), cx));
         v_flex()
-            .gap_2()
+            .gap(px(8.))
             .child(div().font_medium().child(folder.folder.display().to_string()))
             .child(figures().children(numbers))
             .when(!folder.excluded_folders.is_empty(), |this| {
@@ -207,7 +207,7 @@ impl Doctor {
 
 impl Render for Doctor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut body = v_flex().max_w(px(900.)).gap_6();
+        let mut body = v_flex().max_w(px(900.)).gap(px(24.));
         if let Some(report) = &self.report {
             let findings = report.findings.iter().map(|finding| {
                 let tone = match finding.severity {
@@ -222,12 +222,12 @@ impl Render for Doctor {
             body = body.child(
                 card(t!("doctor.failures"), cx)
                     .gap_0()
-                    .when(failures.is_empty(), |this| this.child(div().pt_2().child(note(t!("doctor.no_failures"), cx))))
+                    .when(failures.is_empty(), |this| this.child(div().pt(px(8.)).child(note(t!("doctor.no_failures"), cx))))
                     .children(failures),
             );
             let folders: Vec<_> = report.folders.iter().map(|folder| Self::folder(folder, cx)).collect();
             if !folders.is_empty() {
-                body = body.child(card(t!("doctor.folders"), cx).gap_6().children(folders));
+                body = body.child(card(t!("doctor.folders"), cx).gap(px(24.)).children(folders));
             }
         } else if self.checking {
             body = body.child(note(t!("doctor.checking"), cx));

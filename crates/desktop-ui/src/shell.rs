@@ -53,17 +53,23 @@ pub fn window_options(cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(1240.), px(800.)), cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(860.), px(560.))),
+        window_min_size: Some(size(px(600.), px(560.))),
         ..TitleBar::window_options()
     }
 }
+
+/// Where the large window class of Material 3 starts.
+const LARGE: Pixels = px(1200.);
 
 pub struct Shell {
     destination: Destination,
     /// Open pages. All of them belong to the current account: switching
     /// drops them, so a selection never acts on another account.
     open: HashMap<Destination, AnyView>,
-    collapsed: bool,
+    /// What the user chose. Unset, it follows the width of the window.
+    collapsed: Option<bool>,
+    /// Whether the window was in the large class when last drawn.
+    large: bool,
     look: (Language, ThemeChoice),
     focus: FocusHandle,
 }
@@ -98,7 +104,7 @@ impl Shell {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let destination = if session.read(cx).profiles.is_empty() { Destination::Accounts } else { Destination::Overview };
-        Self { destination, open: HashMap::new(), collapsed: false, look, focus }
+        Self { destination, open: HashMap::new(), collapsed: None, large: true, look, focus }
     }
 
     fn apply_look(&mut self, session: &Entity<Session>, window: &mut Window, cx: &mut Context<Self>) {
@@ -135,7 +141,7 @@ impl Shell {
                 .size_full()
                 .items_center()
                 .justify_center()
-                .gap_4()
+                .gap(px(16.))
                 .child(empty(IconName::CircleUserRound, t!("shell.no_account"), t!("shell.no_account_hint"), cx).h_auto())
                 .child(
                     Button::new("add-first-account")
@@ -143,22 +149,27 @@ impl Shell {
                         .label(t!("accounts.add").into_owned())
                         .on_click(cx.listener(|this, _, _, cx| this.go(Destination::Accounts, cx))),
                 )
-                .pb_12()
+                .pb(px(48.))
                 .into_any_element(),
         }
     }
 
-    fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let collapsed = self.collapsed;
+    /// Below the large window class of Material 3 the navigation shows only
+    /// icons, until the user says otherwise.
+    fn is_collapsed(&self, window: &Window) -> bool {
+        self.collapsed.unwrap_or_else(|| window.viewport_size().width < LARGE)
+    }
+
+    fn toggle_sidebar(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.collapsed = Some(!self.is_collapsed(window));
+        cx.notify();
+    }
+
+    fn sidebar(&self, collapsed: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let totals = session(cx).read(cx).totals;
         let open = totals.queued + totals.running;
-        let waiting = totals.awaiting_review + totals.needs_attention + totals.failed;
         let item = |destination: Destination, cx: &mut Context<Self>| {
-            let badge = match destination {
-                Destination::Transfers => open,
-                Destination::Doctor => waiting,
-                _ => 0,
-            };
+            let badge = if destination == Destination::Transfers { open } else { 0 };
             let shown = self.destination == destination;
             let icon = if shown { Icon::empty().path(destination.open_icon()) } else { Icon::new(destination.icon()) };
             material::Destination::new(
@@ -173,23 +184,53 @@ impl Shell {
         };
         let group = |title: String, items: &[Destination], cx: &mut Context<Self>| {
             let items: Vec<_> = items.iter().map(|destination| item(*destination, cx)).collect();
-            let title = div().px_4().pt_3().pb_1().text_sm().font_medium().text_color(cx.theme().muted_foreground).child(title);
-            v_flex().when(!collapsed, |this| this.child(title)).when(collapsed, |this| this.pt_2()).children(items)
+            let muted = cx.theme().muted_foreground;
+            let title = div().px(px(16.)).pt(px(12.)).pb(px(4.)).text_size(px(14.)).font_medium().text_color(muted).child(title);
+            v_flex().items_start().when(!collapsed, |this| this.child(title)).when(collapsed, |this| this.pt(px(8.))).children(items)
         };
         use Destination::*;
+        let upload = cx.listener(|this, _, _, cx| this.go(Upload, cx));
         div()
             .id("navigation")
             .flex_shrink_0()
             .h_full()
-            .w(px(if collapsed { 80. } else { 264. }))
-            .px_3()
-            .pb_2()
+            .w(px(if collapsed { 80. } else { 240. }))
+            .px(px(12.))
+            .pb(px(8.))
             .overflow_y_scroll()
-            .child(self.account_switch(cx))
+            .child(h_flex().pt(px(8.)).pb(px(8.)).child(material::main_action(
+                Upload.id(),
+                Upload.icon(),
+                Upload.title(),
+                !collapsed,
+                upload,
+            )))
             .child(group(t!("nav.group_library").into_owned(), &[Overview, Library, Transfers], cx))
-            .child(group(t!("nav.group_move").into_owned(), &[Upload, Backup, Downloads, Replicate], cx))
-            .child(group(t!("nav.group_tools").into_owned(), &[Recovery, Duplicates, Metadata, Doctor], cx))
-            .child(group(t!("nav.group_application").into_owned(), &[Accounts, Settings], cx))
+            .child(group(t!("nav.group_move").into_owned(), &[Backup, Downloads, Replicate], cx))
+            .child(group(t!("nav.group_tools").into_owned(), &[Recovery, Duplicates, Metadata], cx))
+    }
+
+    /// The account on one side, what needs attention and the settings on the
+    /// other.
+    fn top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let totals = session(cx).read(cx).totals;
+        let waiting = totals.awaiting_review + totals.needs_attention + totals.failed;
+        let place = |destination: Destination, cx: &mut Context<Self>| {
+            Button::new(destination.id())
+                .icon(destination.icon())
+                .tooltip(destination.title())
+                .on_click(cx.listener(move |this, _, _, cx| this.go(destination, cx)))
+        };
+        let doctor = div().relative().child(place(Destination::Doctor, cx)).when(waiting > 0, |this| {
+            this.child(div().absolute().top_0().right_0().child(material::count_badge(text::count(waiting), cx)))
+        });
+        h_flex()
+            .flex_shrink_0()
+            .px(px(16.))
+            .pt(px(8.))
+            .justify_between()
+            .child(self.account_switch(cx))
+            .child(h_flex().gap(px(8.)).child(doctor).child(place(Destination::Settings, cx)))
     }
 
     fn account_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -204,14 +245,10 @@ impl Shell {
             if alert { "!".into() } else { label.chars().next().map(|first| first.to_uppercase().to_string()).unwrap_or_default() };
         let (color, on_color) = if alert { (theme.danger, theme.danger_foreground) } else { (theme.primary, theme.primary_foreground) };
         let avatar = h_flex().size(px(32.)).flex_shrink_0().justify_center().rounded(px(16.)).bg(color).text_color(on_color).child(initial);
-        let button = KitButton::new("account").ghost().rounded(px(24.)).h(px(48.)).w_full().accessibility_label(label.clone());
-        let button = if self.collapsed {
-            button.tooltip(label).child(avatar)
-        } else {
-            let caret = Icon::new(IconName::ChevronDown).with_size(px(20.));
-            let name = div().flex_1().min_w_0().text_ellipsis().font_medium().child(label);
-            button.px_3().child(h_flex().w_full().gap_3().child(avatar).child(name).child(caret))
-        };
+        let button = KitButton::new("account").ghost().rounded(px(24.)).h(px(48.)).accessibility_label(label.clone());
+        let caret = Icon::new(IconName::ChevronDown).with_size(px(20.));
+        let name = div().max_w(px(260.)).truncate().font_medium().child(label);
+        let button = button.px(px(8.)).child(h_flex().gap(px(12.)).child(avatar).child(name).child(caret));
         button.dropdown_menu(move |menu, _, _| {
             let menu = profiles.iter().fold(menu.min_w(px(220.)), |menu, profile| {
                 let (id, session) = (profile.id.clone(), session.clone());
@@ -227,14 +264,14 @@ impl Shell {
         let session = session(cx);
         let state = session.read(cx);
         let muted = cx.theme().muted_foreground;
-        let part = |icon: IconName, text: String| h_flex().gap_1().child(Icon::new(icon).xsmall()).child(text);
+        let part = |icon: IconName, text: String| h_flex().gap(px(4.)).child(Icon::new(icon).xsmall()).child(text);
         let running = state.live.running.iter().filter(|r| !r.parked).count() as u64;
         h_flex()
             .h(px(26.))
             .flex_shrink_0()
-            .px_3()
-            .gap_4()
-            .text_xs()
+            .px(px(12.))
+            .gap(px(16.))
+            .text_size(px(12.))
             .text_color(muted)
             .bg(cx.theme().status_bar)
             .border_t_1()
@@ -287,6 +324,11 @@ impl Focusable for Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let large = window.viewport_size().width >= LARGE;
+        if large != self.large {
+            (self.large, self.collapsed) = (large, None);
+        }
+        let collapsed = self.is_collapsed(window);
         let page = self.page(window, cx);
         let go = |destination| move |this: &mut Self, cx: &mut Context<Self>| this.go(destination, cx);
         macro_rules! go_on {
@@ -294,46 +336,44 @@ impl Render for Shell {
                 $element$(.on_action(cx.listener(move |this, _: &$action, _, cx| go(Destination::$destination)(this, cx))))*
             };
         }
-        let root = v_flex().size_full().track_focus(&self.focus).bg(cx.theme().sidebar).text_color(cx.theme().foreground);
+        let root =
+            v_flex().size_full().track_focus(&self.focus).bg(cx.theme().sidebar).text_color(cx.theme().foreground).text_size(px(16.));
         let root = go_on!(root, GoOverview => Overview, GoUpload => Upload, GoDownloads => Downloads, GoLibrary => Library,
             GoTransfers => Transfers, GoSettings => Settings, GoAccounts => Accounts);
-        root.on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
-            this.collapsed = !this.collapsed;
-            cx.notify();
-        }))
-        .on_action(cx.listener(|_, _: &Refresh, window, cx| refresh(window, cx)))
-        .on_action(cx.listener(|_, _: &PauseAll, window, cx| services::act(cx, window, |hub| hub.pause_all(None))))
-        .on_action(cx.listener(|_, _: &ResumeAll, window, cx| services::act(cx, window, |hub| hub.resume_all(None))))
-        .child(
-            TitleBar::new().child(
-                h_flex()
-                    .gap_2()
-                    .child(
-                        Button::new("toggle-sidebar")
-                            .ghost()
-                            .small()
-                            .icon(Icon::new(IconName::PanelLeft))
-                            .tooltip(t!("shell.toggle_sidebar").into_owned())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.collapsed = !this.collapsed;
-                                cx.notify();
-                            })),
-                    )
-                    .child(div().text_sm().font_medium().child("Photon Harbor")),
-            ),
-        )
-        .child(
-            // The page is one rounded surface on top of the navigation.
-            h_flex().flex_1().min_h_0().items_stretch().child(self.sidebar(cx)).child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .pr_2()
-                    .child(div().size_full().rounded(cx.theme().radius_lg).overflow_hidden().bg(cx.theme().background).child(page)),
-            ),
-        )
-        .child(self.status_line(cx))
+        root.on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| this.toggle_sidebar(window, cx)))
+            .on_action(cx.listener(|_, _: &Refresh, window, cx| refresh(window, cx)))
+            .on_action(cx.listener(|_, _: &PauseAll, window, cx| services::act(cx, window, |hub| hub.pause_all(None))))
+            .on_action(cx.listener(|_, _: &ResumeAll, window, cx| services::act(cx, window, |hub| hub.resume_all(None))))
+            .child(
+                TitleBar::new().child(
+                    h_flex()
+                        .gap(px(8.))
+                        .child(
+                            Button::new("toggle-sidebar")
+                                .ghost()
+                                .small()
+                                .icon(IconName::PanelLeft)
+                                .tooltip(t!("shell.toggle_sidebar").into_owned())
+                                .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx))),
+                        )
+                        .child(div().text_size(px(14.)).font_medium().child("Photon Harbor")),
+                ),
+            )
+            .child(
+                // The page is one rounded surface on top of the navigation.
+                h_flex().flex_1().min_h_0().items_stretch().child(self.sidebar(collapsed, cx)).child(
+                    div().flex_1().min_w_0().h_full().pr(px(8.)).child(
+                        v_flex()
+                            .size_full()
+                            .rounded(cx.theme().radius_lg)
+                            .overflow_hidden()
+                            .bg(cx.theme().background)
+                            .child(self.top_bar(cx))
+                            .child(div().flex_1().min_h_0().child(page)),
+                    ),
+                ),
+            )
+            .child(self.status_line(cx))
     }
 }
 

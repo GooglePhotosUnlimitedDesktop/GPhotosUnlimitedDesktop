@@ -20,6 +20,8 @@ transfer-engine = { path = "crates/transfer-engine" }
 application = { path = "crates/application" }
 
 gpui-kit = "1.2.0"
+# Material 3 for the kit. Pinned: before 1.0 any release may change its look.
+gpui-kit-material = { version = "=0.7.1", default-features = false, features = ["buttons", "feedback", "inputs", "menus", "navigation", "progress", "selection"] }
 rust-i18n = "4.2"
 sys-locale = "0.3"
 

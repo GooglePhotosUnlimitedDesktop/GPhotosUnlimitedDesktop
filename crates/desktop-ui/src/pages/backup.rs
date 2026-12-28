@@ -9,11 +9,11 @@ use chrono::{Local, NaiveDate, NaiveTime, TimeZone as _, Timelike as _};
 use domain::{AccountId, BackupRule, FileKinds, Schedule, parse_bytes};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::InputState;
-use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{Icon, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use gpui_kit_material::components::MaterialMenuItem;
 use rust_i18n::t;
 use std::path::PathBuf;
 
@@ -110,7 +110,7 @@ impl Backup {
                 .title(dialog_title(title.clone()))
                 .w(px(640.))
                 .child(div().id("rule-form").max_h(px(460.)).overflow_y_scroll().child(form.clone()))
-                .footer(dialog_actions(t!("common.save").into_owned(), cx))
+                .footer(dialog_actions(t!("common.save").into_owned(), false))
                 .on_ok(move |_, window, cx| match saved.read(cx).result(cx) {
                     Ok(rules) => {
                         services::act(cx, window, move |hub| rules.iter().try_for_each(|rule| hub.save_backup_rule(rule).map(drop)));
@@ -189,28 +189,25 @@ impl Backup {
         let details = [schedule_text(rule.schedule), t!("backup.last", at = text::date_time_or_never(rule.last_run_ms)).into_owned()];
         let (switched, ran, menu_rule) = (rule.clone(), rule.clone(), rule.clone());
         let view = cx.entity().downgrade();
-        let more = Button::new(("rule-more", id))
-            .ghost()
-            .small()
-            .icon(Icon::new(IconName::Ellipsis))
-            .tooltip(t!("common.more").into_owned())
-            .dropdown_menu(move |menu, _, _| {
-                let act = |name: &str, act: fn(&mut Self, BackupRule, &mut Window, &mut Context<Self>)| {
-                    let (view, rule) = (view.clone(), menu_rule.clone());
-                    PopupMenuItem::new(text::dynamic("backup", name)).on_click(move |_, window, cx| {
-                        let rule = rule.clone();
-                        let _ = view.update(cx, |this, cx| act(this, rule, window, cx));
-                    })
-                };
-                let folder = menu_rule.folder.clone();
-                menu.item(act("edit", |this, rule, window, cx| this.edit(Some(rule), window, cx)))
-                    .item(PopupMenuItem::new(t!("common.open_folder").into_owned()).on_click(move |_, _, cx| cx.open_with_system(&folder)))
-                    .item(act("clean", |this, rule, window, cx| this.clean_up(rule, window, cx)))
-                    .separator()
-                    .item(act("remove", |this, rule, window, cx| this.remove(&rule, window, cx)).danger())
-            });
+        let more = Button::new(("rule-more", id)).ghost().small().icon(IconName::Ellipsis).tooltip(t!("common.more").into_owned()).menu({
+            let act = |name: &str, act: fn(&mut Self, BackupRule, &mut Window, &mut Context<Self>)| {
+                let (view, rule) = (view.clone(), menu_rule.clone());
+                MaterialMenuItem::new(text::dynamic("backup", name)).on_click(move |_, window, cx| {
+                    let rule = rule.clone();
+                    let _ = view.update(cx, |this, cx| act(this, rule, window, cx));
+                })
+            };
+            let folder = menu_rule.folder.clone();
+            let open = MaterialMenuItem::new(t!("common.open_folder").into_owned());
+            let everyday = vec![
+                act("edit", |this, rule, window, cx| this.edit(Some(rule), window, cx)),
+                open.on_click(move |_, _, cx| cx.open_with_system(&folder)),
+                act("clean", |this, rule, window, cx| this.clean_up(rule, window, cx)),
+            ];
+            [everyday, vec![act("remove", |this, rule, window, cx| this.remove(&rule, window, cx))]]
+        });
         h_flex()
-            .gap_4()
+            .gap(px(16.))
             .child(toggle(("rule-on", id), rule.enabled, move |on, window, cx| {
                 let rule = BackupRule { enabled: on, ..switched.clone() };
                 services::act(cx, window, move |hub| hub.save_backup_rule(&rule).map(drop));
@@ -245,7 +242,7 @@ impl Render for Backup {
             return Page::filled(title, empty(IconName::FolderSync, t!("backup.empty"), t!("backup.empty_hint"), cx)).action(add);
         }
         let rows: Vec<_> = self.rules.iter().map(|rule| self.row(rule, cx)).collect();
-        let body = v_flex().max_w(px(900.)).gap_4().child(list(rows, cx)).child(note(t!("backup.kept"), cx));
+        let body = v_flex().max_w(px(900.)).gap(px(16.)).child(list(rows, cx)).child(note(t!("backup.kept"), cx));
         Page::scrolling(title, body).action(add)
     }
 }
@@ -356,8 +353,8 @@ impl RuleForm {
     ) -> impl IntoElement + use<> {
         let mut rule = self.rule.clone();
         let rows = list(&mut rule).iter().enumerate().map(|(index, path)| {
-            h_flex().gap_2().child(div().flex_1().min_w_0().truncate().text_sm().child(path.display().to_string())).child(
-                Button::new((name, index)).ghost().small().icon(Icon::new(IconName::X)).tooltip(t!("common.remove").into_owned()).on_click(
+            h_flex().gap(px(8.)).child(div().flex_1().min_w_0().truncate().text_size(px(14.)).child(path.display().to_string())).child(
+                Button::new((name, index)).ghost().small().icon(IconName::X).tooltip(t!("common.remove").into_owned()).on_click(
                     cx.listener(move |this, _, _, cx| {
                         list(&mut this.rule).remove(index);
                         cx.notify();
@@ -412,15 +409,15 @@ impl Render for RuleForm {
         ];
         let small = |state: &Entity<InputState>| div().w(px(130.)).child(text_field(state));
         let when = h_flex()
-            .gap_2()
+            .gap(px(8.))
             .when(self.when == When::Every, |this| this.child(small(&self.every)).child(t!("backup.minutes").into_owned()))
             .when(self.when == When::Daily, |this| this.child(small(&self.at)))
             .child(choice("rule-when", &self.when, whens, move |when, _, cx| Self::change(&a, cx, |this| this.when = when)));
-        let range = |ends: &[Entity<InputState>; 2]| h_flex().gap_2().child(small(&ends[0])).child("–").child(small(&ends[1]));
+        let range = |ends: &[Entity<InputState>; 2]| h_flex().gap(px(8.)).child(small(&ends[0])).child("–").child(small(&ends[1]));
         let chosen =
             std::iter::once(&self.rule.folder).chain(&self.others).map(|path| path.display().to_string()).collect::<Vec<_>>().join("\n");
         v_flex()
-            .pr_3()
+            .pr(px(12.))
             .child(setting(t!("backup.folder"), chosen, folder, cx))
             .child(setting(t!("backup.when"), "", when, cx))
             .child(setting(
@@ -448,7 +445,7 @@ impl Render for RuleForm {
             .child(setting(t!("backup.dates"), t!("backup.dates_hint"), range(&self.dates), cx))
             .child(self.folders("allow", |rule| &mut rule.filter.allow_dirs, cx))
             .child(self.folders("block", |rule| &mut rule.filter.block_dirs, cx))
-            .when(self.when == When::Watch, |this| this.child(div().pt_2().child(notice(Tone::Plain, t!("backup.watch_hint"), cx))))
+            .when(self.when == When::Watch, |this| this.child(div().pt(px(8.)).child(notice(Tone::Plain, t!("backup.watch_hint"), cx))))
     }
 }
 

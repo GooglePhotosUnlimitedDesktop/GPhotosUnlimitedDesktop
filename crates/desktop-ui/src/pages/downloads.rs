@@ -177,7 +177,7 @@ impl Render for Downloads {
         ));
         let body = v_flex()
             .max_w(px(820.))
-            .gap_6()
+            .gap(px(24.))
             .child(what)
             .child(numbers)
             .child(card(t!("downloads.where"), cx).child(self.form.clone()))

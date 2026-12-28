@@ -3,7 +3,8 @@
 
 use std::path::PathBuf;
 
-/// Writes a lookup from the names of the kit to the files that replace them.
+/// Writes two lookups: from the names of GPUI Kit, and from the names of the
+/// Material Symbols that the Material kit asks for.
 fn icons() {
     println!("cargo:rerun-if-changed=assets/icons");
     let folder = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/icons");
@@ -14,6 +15,14 @@ fn icons() {
         let file = folder.join(format!("{}.svg", symbol.replace(":fill", "-fill")));
         assert!(file.is_file(), "{} is missing: run scripts/fetch-icons.ps1", file.display());
         code += &format!("        {name:?} => include_bytes!({:?}),\n", file.display().to_string());
+    }
+    code += "        _ => return None,\n    })\n}\n\nfn symbol(name: &str, filled: bool) -> Option<&'static [u8]> {\n    Some(match (name, filled) {\n";
+    let mut files: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().path()).collect();
+    files.sort();
+    for file in files.iter().filter(|file| file.extension().is_some_and(|kind| kind == "svg")) {
+        let stem = file.file_stem().unwrap().to_str().unwrap();
+        let (name, filled) = stem.strip_suffix("-fill").map_or((stem, false), |name| (name, true));
+        code += &format!("        ({name:?}, {filled}) => include_bytes!({:?}),\n", file.display().to_string());
     }
     code += "        _ => return None,\n    })\n}\n";
     std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("icons.rs"), code).unwrap();

@@ -26,10 +26,11 @@ fn fill(server: &fake::Server, seed: u64, items: u64) {
         content.extend((index + (seed << 32)).to_le_bytes());
         let item = server.add(&name, if video { mp4(index as u8, 4000 + index as usize) } else { content });
         server.edit(&item.media_key, |item| {
-            item.taken_at_ms = 1_798_000_000_000 - (mix % 220_000_000_000) as i64;
+            item.taken_at_ms = chrono::Utc::now().timestamp_millis() - (mix % 220_000_000_000) as i64;
             item.uploaded_at_ms = item.taken_at_ms + 3_600_000;
-            item.width = Some(4032);
-            item.height = Some(3024);
+            let (width, height) = [(4032, 3024), (3024, 4032), (4000, 2250), (3000, 3000)][(mix % 4) as usize];
+            item.width = Some(width);
+            item.height = Some(height);
             item.camera_make = Some("Example".into());
             item.camera_model = Some(["One", "Two", "Three"][(mix % 3) as usize].into());
             item.is_favorite = mix.is_multiple_of(11);
@@ -68,6 +69,10 @@ async fn prepare(world: &World) {
         domain::RecoveryOptions { mode: StorageMode::OriginalUnmetered, mark_copies: true, deep_verify: true, trash_authorized: false };
     let _ = hub.start_recovery(&world.a, &small, &options);
     let photos: Vec<_> = (0..60).map(|index| world.file(&format!("Camera/DSC_{index:04}.jpg"), &jpeg(200 - index))).collect();
+    for (index, photo) in (1_u64..).zip(&photos) {
+        let taken = std::time::SystemTime::now() - std::time::Duration::from_secs(index * 900_000);
+        std::fs::File::options().write(true).open(photo).and_then(|file| file.set_modified(taken)).unwrap();
+    }
     world.file("Camera/copy of DSC_0001.jpg", &jpeg(199));
     world.file("Camera/notes.txt", b"not a photo");
     let camera = application::UploadOptions { album: domain::AlbumChoice::Named("Camera".into()), ..Default::default() };
@@ -116,16 +121,22 @@ fn main() {
         .unwrap();
     // Opens without taking the keyboard, to capture pages while working.
     let behind = has("behind");
+    // The medium window class of Material 3.
+    let narrow = has("narrow");
     let (hub, handle) = (world.hub.clone(), runtime.handle().clone());
     gpui_kit::application().with_assets(desktop_ui::icons::Icons).run(move |cx| {
         gpui_kit::init(cx);
-        desktop_ui::material::install_fonts(cx);
+        desktop_ui::material::init(cx);
         text::set_language(language);
         theme::apply(look, None, cx);
         services::install(hub, handle, cx);
         Session::install(cx);
         shell::bind_keys(cx);
-        let options = gpui_kit::WindowOptions { focus: !behind, ..shell::window_options(cx) };
+        let mut options = gpui_kit::WindowOptions { focus: !behind, ..shell::window_options(cx) };
+        if narrow {
+            let bounds = Bounds::centered(None, size(px(700.), px(800.)), cx);
+            options.window_bounds = Some(WindowBounds::Windowed(bounds));
+        }
         gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| {
                 let mut shell = Shell::new(window, cx);

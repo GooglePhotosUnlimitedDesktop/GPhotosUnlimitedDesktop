@@ -68,7 +68,7 @@ fn view() -> View<LocalMetadata> {
         draw: Some(|row, column, _, cx| {
             let words = Some(issues(row)).filter(|words| column == 2 && !words.is_empty())?;
             let icon = Icon::new(Tone::Warning.icon()).small().text_color(Tone::Warning.color(cx));
-            Some(h_flex().gap_1().child(icon).child(div().truncate().child(words)).into_any_element())
+            Some(h_flex().gap(px(4.)).child(icon).child(div().truncate().child(words)).into_any_element())
         }),
     }
 }
@@ -132,12 +132,12 @@ impl Metadata {
                 .iter()
                 .take(200)
                 .map(|(path, code)| v_flex().child(div().truncate().child(path.display().to_string())).child(note(text::code(code), cx)));
-            let list = v_flex().id("refused").gap_2().max_h(px(360.)).overflow_y_scroll().children(rows);
+            let list = v_flex().id("refused").gap(px(8.)).max_h(px(360.)).overflow_y_scroll().children(rows);
             let summary = status(Tone::Warning, format!("{done} {}", t!("metadata.refused", n = text::count(refused.len() as u64))), cx);
             dialog_surface(dialog, cx)
                 .title(dialog_title(t!("metadata.result").into_owned()))
                 .w(px(560.))
-                .child(v_flex().gap_3().child(summary).child(list))
+                .child(v_flex().gap(px(12.)).child(summary).child(list))
         });
     }
 
@@ -180,7 +180,7 @@ impl Metadata {
                 .title(dialog_title(t!("metadata.share").into_owned()))
                 .w(px(560.))
                 .child(form.clone())
-                .footer(dialog_actions(t!("metadata.write").into_owned(), cx))
+                .footer(dialog_actions(t!("metadata.write").into_owned(), false))
                 .on_ok(move |_, window, cx| {
                     let privacy = chosen.read(cx).privacy;
                     let _ = view.update(cx, |this, cx| this.share(privacy, window, cx));
@@ -198,7 +198,7 @@ impl Metadata {
                 .title(dialog_title(t!("metadata.correct").into_owned()))
                 .w(px(560.))
                 .child(form.clone())
-                .footer(dialog_actions(t!("metadata.write").into_owned(), cx))
+                .footer(dialog_actions(t!("metadata.write").into_owned(), false))
                 .on_ok(move |_, window, cx| match chosen.read(cx).plan(cx) {
                     Ok(plan) => {
                         let _ = view.update(cx, |this, cx| this.write(plan, window, cx));
@@ -228,9 +228,9 @@ impl Render for Metadata {
             let (done, all) = progress.read();
             let stop = progress.clone();
             h_flex()
-                .px_6()
-                .py_4()
-                .gap_3()
+                .px(px(24.))
+                .py(px(16.))
+                .gap(px(12.))
                 .child(note(t!("duplicates.looking", done = text::count(done as u64), total = text::count(all as u64)), cx))
                 .child(Button::new("stop").small().label(t!("common.stop").into_owned()).on_click(move |_, _, _| stop.stop()))
                 .into_any_element()
@@ -239,9 +239,9 @@ impl Render for Metadata {
         } else {
             let button = |name: &'static str| Button::new(name).small().label(text::dynamic("metadata", name));
             let bar = h_flex()
-                .px_6()
-                .py_2()
-                .gap_2()
+                .px(px(24.))
+                .py(px(8.))
+                .gap(px(8.))
                 .child(
                     div()
                         .flex_1()
@@ -292,7 +292,7 @@ impl Render for ShareForm {
                 cx.notify();
             });
         });
-        v_flex().gap_2().child(setting(t!("metadata.remove"), "", privacy, cx)).child(note(t!("metadata.share_hint"), cx))
+        v_flex().gap(px(8.)).child(setting(t!("metadata.remove"), "", privacy, cx)).child(note(t!("metadata.share_hint"), cx))
     }
 }
 
@@ -370,7 +370,7 @@ impl Render for CorrectionForm {
         });
         let wide = |state: &Entity<InputState>| div().w(px(230.)).child(text_field(state));
         v_flex()
-            .gap_1()
+            .gap(px(4.))
             .child(setting(t!("metadata.source"), "", source, cx))
             .when(self.source == Source::Shift, |this| {
                 this.child(setting(t!("metadata.minutes"), t!("metadata.minutes_hint"), wide(&self.minutes), cx))

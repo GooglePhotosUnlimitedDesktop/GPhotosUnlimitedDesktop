@@ -117,7 +117,7 @@ impl Render for LimitsForm {
                 let _ = form.update(cx, |this, cx| this.set(window, cx, move |limits| *lane(limits) = picked));
             });
             let control = h_flex()
-                .gap_2()
+                .gap(px(8.))
                 .when(matches!(current, Concurrency::Custom(_)), |this| this.child(div().w(px(84.)).child(field.clone())))
                 .child(pick);
             setting(text::dynamic("settings", name), text::dynamic("settings", &format!("{name}_hint")), control, cx)
@@ -278,7 +278,7 @@ impl Render for Settings {
             ));
 
         let folder = h_flex()
-            .gap_2()
+            .gap(px(8.))
             .child(Button::new("cache-folder").label(t!("common.choose_folder").into_owned()).on_click(cx.listener(|_, _, window, cx| {
                 pick(a_folder(), window, cx, |_, mut paths, window, cx| {
                     let folder = paths.pop();
@@ -362,7 +362,7 @@ impl Render for Settings {
 
         let body = v_flex()
             .max_w(px(820.))
-            .gap_4()
+            .gap(px(16.))
             .child(appearance)
             .child(behavior)
             .child(card(label("limits"), cx).gap_0().child(note(label("limits_hint"), cx)).child(self.limits.clone()))

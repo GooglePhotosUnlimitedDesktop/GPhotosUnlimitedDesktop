@@ -1,15 +1,14 @@
 use crate::grid::{Grid, Order, View, table};
-use crate::material::{Button, Tabs};
+use crate::material::{Button, Tabs, checkbox};
 use crate::services;
 use crate::session::session;
 use crate::text;
 use crate::widgets::{Page, Question, Tone, a_folder, ask, empty, note, pick, status, toggle};
 use application::{Discard, Progress, RemoteDuplicate};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::table::{Column, TableState};
-use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use media_engine::{DuplicateGroup, DuplicateKind};
@@ -203,7 +202,7 @@ impl Duplicates {
     }
 
     fn line(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
-        let row = h_flex().h(px(36.)).px_6().gap_3().border_b_1().border_color(cx.theme().border);
+        let row = h_flex().h(px(36.)).px(px(24.)).gap(px(12.)).border_b_1().border_color(cx.theme().border);
         match self.lines[index] {
             Line::Heading(group) => {
                 let found = &self.groups[group];
@@ -215,12 +214,15 @@ impl Duplicates {
                 let (path, open, reveal) = (image.path.display().to_string(), image.path.clone(), image.path.clone());
                 let marked = self.marked.contains(&(group, file));
                 let id = index;
-                row.child(Checkbox::new(("discard", id)).checked(marked).accessibility_label(path.clone()).on_change(cx.listener(
-                    move |this, on: &bool, _, cx| {
+                row.child(checkbox(
+                    ("discard", id),
+                    marked,
+                    path.clone(),
+                    cx.listener(move |this, on: &bool, _, cx| {
                         this.mark(group, file, *on);
                         cx.notify();
-                    },
-                )))
+                    }),
+                ))
                 .child(div().flex_1().min_w_0().truncate().when(marked, |this| this.line_through()).child(path))
                 .when(file == 0, |this| this.child(note(t!("duplicates.suggested"), cx)))
                 .child(div().w(px(80.)).text_right().child(text::bytes(image.size)))
@@ -228,7 +230,7 @@ impl Duplicates {
                     Button::new(("open", id))
                         .ghost()
                         .small()
-                        .icon(Icon::new(IconName::Eye))
+                        .icon(IconName::Eye)
                         .tooltip(t!("common.open").into_owned())
                         .on_click(move |_, _, cx| cx.open_with_system(&open)),
                 )
@@ -236,7 +238,7 @@ impl Duplicates {
                     Button::new(("reveal", id))
                         .ghost()
                         .small()
-                        .icon(Icon::new(IconName::FolderOpen))
+                        .icon(IconName::FolderOpen)
                         .tooltip(t!("common.open_folder").into_owned())
                         .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
                 )
@@ -249,9 +251,9 @@ impl Duplicates {
         let view = cx.entity().downgrade();
         let folder = self.folder.as_ref().map_or_else(|| t!("duplicates.choose").into_owned(), |folder| folder.display().to_string());
         let bar = h_flex()
-            .px_6()
-            .py_4()
-            .gap_3()
+            .px(px(24.))
+            .py(px(16.))
+            .gap(px(12.))
             .child(Button::new("folder").label(t!("common.choose_folder").into_owned()).disabled(self.looking.is_some()).on_click(
                 cx.listener(|_, _, window, cx| {
                     pick(a_folder(), window, cx, |this, mut paths, window, cx| {
@@ -276,8 +278,8 @@ impl Duplicates {
             let (done, total) = progress.read();
             let stop = progress.clone();
             h_flex()
-                .px_6()
-                .gap_3()
+                .px(px(24.))
+                .gap(px(12.))
                 .child(note(t!("duplicates.looking", done = text::count(done as u64), total = text::count(total as u64)), cx))
                 .child(Button::new("stop").small().label(t!("common.stop").into_owned()).on_click(move |_, _, _| stop.stop()))
                 .into_any_element()
@@ -296,9 +298,9 @@ impl Duplicates {
                 size = text::bytes(self.marked_size())
             );
             let bar = h_flex()
-                .px_6()
-                .pb_2()
-                .gap_2()
+                .px(px(24.))
+                .pb(px(8.))
+                .gap(px(8.))
                 .child(div().flex_1().child(note(summary, cx)))
                 .child(Button::new("mark-exact").small().label(t!("duplicates.mark_exact").into_owned()).on_click(cx.listener(
                     |this, _, _, cx| {
@@ -325,7 +327,7 @@ impl Duplicates {
             .size_full()
             .child(bar)
             .when(self.similar, |this| {
-                this.child(div().px_6().pb_3().child(status(Tone::Plain, t!("duplicates.similar_hint"), cx).text_sm()))
+                this.child(div().px(px(24.)).pb(px(12.)).child(status(Tone::Plain, t!("duplicates.similar_hint"), cx).text_size(px(14.))))
             })
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element()
@@ -364,13 +366,13 @@ impl Render for Duplicates {
         let content = if self.accounts {
             v_flex()
                 .size_full()
-                .child(div().px_6().py_4().child(note(t!("duplicates.between_hint"), cx)))
+                .child(div().px(px(24.)).py(px(16.)).child(note(t!("duplicates.between_hint"), cx)))
                 .child(div().flex_1().min_h_0().child(table(&self.remote)))
                 .into_any_element()
         } else {
             self.local(cx)
         };
-        let body = v_flex().size_full().child(div().px_6().pt_2().child(tabs)).child(div().flex_1().min_h_0().child(content));
+        let body = v_flex().size_full().child(div().px(px(24.)).pt(px(8.)).child(tabs)).child(div().flex_1().min_h_0().child(content));
         let page = Page::filled(t!("nav.duplicates"), body);
         if self.accounts {
             return page;

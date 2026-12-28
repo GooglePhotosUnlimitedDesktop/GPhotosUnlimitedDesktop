@@ -78,7 +78,7 @@ fn main() {
     let (closing, handle) = (hub.clone(), runtime.handle().clone());
     gpui_kit::application().with_assets(desktop_ui::icons::Icons).run(move |cx| {
         gpui_kit::init(cx);
-        desktop_ui::material::install_fonts(cx);
+        desktop_ui::material::init(cx);
         let settings = hub.settings();
         text::set_language(settings.language);
         theme::apply(settings.theme, None, cx);

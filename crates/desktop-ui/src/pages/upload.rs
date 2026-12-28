@@ -1,4 +1,4 @@
-use crate::material::{Button, text_field};
+use crate::material::{Button, checkbox, text_field};
 use crate::pages::accounts::storage_modes;
 use crate::services;
 use crate::session::session;
@@ -7,10 +7,9 @@ use crate::widgets::{Page, Tone, card, choice, note, notice, pick, setting, some
 use application::UploadOptions;
 use domain::{AccountId, AlbumChoice, StorageMode, UploadOrder};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -84,8 +83,8 @@ impl Upload {
         v_flex()
             .id("drop-area")
             .w_full()
-            .py_8()
-            .gap_3()
+            .py(px(32.))
+            .gap(px(12.))
             .items_center()
             .rounded(cx.theme().radius_lg)
             .border_1()
@@ -97,7 +96,7 @@ impl Upload {
             .child(div().font_medium().child(t!("upload.drop").into_owned()))
             .child(
                 h_flex()
-                    .gap_2()
+                    .gap(px(8.))
                     .child(Button::new("add-files").label(t!("upload.add_files").into_owned()).on_click(cx.listener(|_, _, window, cx| {
                         pick(some_files(), window, cx, |this, paths, _, cx| this.add(paths, cx));
                     })))
@@ -112,14 +111,14 @@ impl Upload {
     fn list(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let rows = self.paths.iter().take(SHOWN).enumerate().map(|(index, path)| {
             h_flex()
-                .gap_2()
+                .gap(px(8.))
                 .child(Icon::new(if path.is_dir() { IconName::Folder } else { IconName::File }).small())
                 .child(div().flex_1().min_w_0().truncate().child(path.display().to_string()))
                 .child(
                     Button::new(("remove-path", index))
                         .ghost()
                         .small()
-                        .icon(Icon::new(IconName::X))
+                        .icon(IconName::X)
                         .tooltip(t!("common.remove").into_owned())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if index < this.paths.len() {
@@ -137,7 +136,7 @@ impl Upload {
             }));
         let more = self.paths.len().saturating_sub(SHOWN);
         v_flex()
-            .gap_1()
+            .gap(px(4.))
             .child(h_flex().justify_between().child(note(t!("upload.chosen", n = text::count(self.paths.len() as u64)), cx)).child(clear))
             .children(rows)
             .when(more > 0, |this| this.child(note(t!("upload.more", n = text::count(more as u64)), cx)))
@@ -195,7 +194,7 @@ impl Render for Placement {
         };
         let album = v_flex()
             .items_end()
-            .gap_2()
+            .gap(px(8.))
             .child(choice("album-choice", &self.album, albums, move |album, _, cx| {
                 let _ = a.update(cx, |this, cx| {
                     this.album = album;
@@ -230,17 +229,16 @@ impl Render for Upload {
         self.accounts.retain(|account| profiles.iter().any(|p| p.id == *account));
         let boxes = profiles.iter().map(|profile| {
             let id = profile.id.clone();
-            Checkbox::new(ElementId::Name(format!("to-{}", id.as_str()).into()))
-                .label(profile.display_name.clone())
-                .checked(self.accounts.contains(&id))
-                .disabled(profile.needs_sign_in)
-                .on_change(cx.listener(move |this, on: &bool, _, cx| {
-                    this.accounts.retain(|account| *account != id);
-                    if *on {
-                        this.accounts.push(id.clone());
-                    }
-                    cx.notify();
-                }))
+            let key = ElementId::Name(format!("to-{}", id.as_str()).into());
+            let on = self.accounts.contains(&id);
+            let change = cx.listener(move |this, on: &bool, _, cx| {
+                this.accounts.retain(|account| *account != id);
+                if *on {
+                    this.accounts.push(id.clone());
+                }
+                cx.notify();
+            });
+            checkbox(key, on, profile.display_name.clone(), change).show_label(true).disabled(profile.needs_sign_in)
         });
         let boxes: Vec<_> = boxes.collect();
         let view = cx.entity().downgrade();
@@ -253,13 +251,13 @@ impl Render for Upload {
         let ready = !self.paths.is_empty() && !self.accounts.is_empty() && !self.starting;
         let options = card(t!("upload.options"), cx)
             .gap_0()
-            .child(setting(t!("upload.accounts"), t!("upload.accounts_hint"), v_flex().gap_1().children(boxes), cx))
+            .child(setting(t!("upload.accounts"), t!("upload.accounts_hint"), v_flex().gap(px(4.)).children(boxes), cx))
             .child(setting(t!("accounts.mode"), "", mode, cx))
             .children(mode_notice(self.mode, cx))
             .child(self.placement.clone());
         let body = v_flex()
             .max_w(px(820.))
-            .gap_6()
+            .gap(px(24.))
             .child(self.drop_area(cx))
             .when(!self.paths.is_empty(), |this| this.child(self.list(cx)))
             .child(options)

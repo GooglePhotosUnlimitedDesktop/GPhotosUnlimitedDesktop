@@ -74,3 +74,5 @@ stethoscope-fill stethoscope:fill
 tags-fill sell:fill
 upload-fill upload:fill
 users-round-fill group:fill
+arrow-drop-down arrow_drop_down
+arrow-right-small arrow_right

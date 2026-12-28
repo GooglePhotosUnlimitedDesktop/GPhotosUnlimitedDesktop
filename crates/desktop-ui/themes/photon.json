@@ -6,7 +6,7 @@
       "mode": "light",
       "radius": 16,
       "radius.lg": 20,
-      "font.size": 16,
+      "font.size": 14,
       "font.family": "Roboto",
       "colors": {
         "primary.background": "#6750a4",
@@ -157,7 +157,7 @@
       "mode": "dark",
       "radius": 16,
       "radius.lg": 20,
-      "font.size": 16,
+      "font.size": 14,
       "font.family": "Roboto",
       "colors": {
         "primary.background": "#d0bcff",
@@ -308,7 +308,7 @@
       "mode": "dark",
       "radius": 16,
       "radius.lg": 20,
-      "font.size": 16,
+      "font.size": 14,
       "font.family": "Roboto",
       "colors": {
         "primary.background": "#d0bcff",

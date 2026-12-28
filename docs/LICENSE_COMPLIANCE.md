@@ -16,9 +16,10 @@ Photon Harbor is licensed under Apache-2.0.
   `Cargo.lock`.
 - **Material Design** (Apache-2.0): the interface icons are Material Symbols,
   fetched by `scripts/fetch-icons.ps1`; the font is Roboto, with its license in
-  `crates/desktop-ui/assets/fonts`. Colors are the Material 3 baseline scheme,
-  and measures were read from m3.material.io, Material Web and Compose
-  Material 3. The components are written here, on GPUI Kit; no code was copied.
+  `crates/desktop-ui/assets/fonts`. Colors are the Material 3 baseline scheme.
+- **gpui-kit-material** 0.7.1 (MIT AND Apache-2.0): the Material 3 components,
+  used as an unmodified dependency. It is pinned, since it is not stable yet.
+  Its 51 MB of embedded icon fonts are left out; the icons above serve it.
 - **Brand**: the name and the program icon are original. No Google logo is
   used. "Google Photos" only names the service the program works with.
 

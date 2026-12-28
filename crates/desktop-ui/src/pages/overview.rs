@@ -136,10 +136,14 @@ impl Overview {
         let rows = groups.iter().take(GROUPS).map(|group| {
             let label = if kinds { text::dynamic("kind", &group.label) } else { group.label.clone() };
             h_flex()
-                .gap_4()
-                .py_1()
-                .child(div().w(px(180.)).truncate().child(label))
-                .child(div().flex_1().child(progress(text::percent(group.bytes, most), cx)))
+                .gap(px(16.))
+                .py(px(4.))
+                .child(div().w(px(180.)).truncate().child(label.clone()))
+                .child(div().flex_1().child(progress(
+                    ElementId::Name(format!("part-{label}").into()),
+                    text::percent(group.bytes, most),
+                    label.clone(),
+                )))
                 .child(div().w(px(90.)).text_right().text_color(cx.theme().muted_foreground).child(text::count(group.items)))
                 .child(div().w(px(90.)).text_right().child(text::bytes(group.bytes)))
         });
@@ -184,7 +188,7 @@ impl Overview {
                     Some(at) => t!("overview.read_at", name = name, at = text::date_time(*at)),
                     None => t!("overview.never_read", name = name),
                 };
-                status(if at.is_some() { Tone::Plain } else { Tone::Warning }, line, cx).text_sm()
+                status(if at.is_some() { Tone::Plain } else { Tone::Warning }, line, cx).text_size(px(14.))
             })
             .collect();
         let measured = card(t!("overview.usage"), cx)
@@ -193,14 +197,17 @@ impl Overview {
                 this.child(note(t!("overview.in_trash", size = text::bytes(report.trashed_charged_bytes)), cx))
             })
             .when(report.unknown_items > 0, |this| {
-                this.child(status(Tone::Warning, t!("overview.unknown_hint", size = text::bytes(report.unknown_file_bytes)), cx).text_sm())
+                this.child(
+                    status(Tone::Warning, t!("overview.unknown_hint", size = text::bytes(report.unknown_file_bytes)), cx)
+                        .text_size(px(14.)),
+                )
             })
             .child(note(t!("overview.source"), cx))
             .children(read);
         let largest = audit.largest.iter().map(|(account, item)| {
             h_flex()
-                .gap_4()
-                .py_1()
+                .gap(px(16.))
+                .py(px(4.))
                 .child(div().flex_1().truncate().child(item.file_name.clone()))
                 .when(self.all, |this| {
                     this.child(
@@ -221,8 +228,8 @@ impl Overview {
             .iter()
             .map(|entry| {
                 h_flex()
-                    .gap_4()
-                    .py_1()
+                    .gap(px(16.))
+                    .py(px(4.))
                     .child(div().w(px(150.)).text_color(cx.theme().muted_foreground).child(text::date_time(entry.at_ms)))
                     .child(div().w(px(230.)).truncate().child(text::dynamic("history", &entry.event)))
                     .child(div().flex_1().truncate().child(entry.subject.clone()))
@@ -231,7 +238,7 @@ impl Overview {
             .collect();
         v_flex()
             .max_w(px(1000.))
-            .gap_4()
+            .gap(px(16.))
             .when(several, |this| this.child(h_flex().child(scope)))
             .child(measured)
             .child(self.breakdown(report, cx))

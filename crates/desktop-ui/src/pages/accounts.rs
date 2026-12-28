@@ -159,12 +159,12 @@ impl Accounts {
         let step = |number: usize, text: String| {
             h_flex()
                 .items_start()
-                .gap_2()
+                .gap(px(8.))
                 .child(div().w(px(18.)).flex_shrink_0().child(format!("{number}.")))
                 .child(div().flex_1().child(text))
         };
         section(t!("accounts.add"))
-            .p_4()
+            .p(px(16.))
             .rounded(cx.theme().radius_lg)
             .border_1()
             .border_color(cx.theme().border)
@@ -177,7 +177,7 @@ impl Accounts {
             .child(step(3, t!("accounts.step_cookie").into_owned()))
             .child(step(4, t!("accounts.step_paste").into_owned()))
             .child(
-                h_flex().pl(px(26.)).gap_2().child(div().flex_1().child(text_field(&self.token))).child(
+                h_flex().pl(px(26.)).gap(px(8.)).child(div().flex_1().child(text_field(&self.token))).child(
                     Button::new("sign-in")
                         .primary()
                         .label(t!("accounts.sign_in").into_owned())
@@ -206,7 +206,7 @@ impl Accounts {
                 .on_click(cx.listener(move |_, _, window, cx| Self::remove(&profile, window, cx)))
         };
         v_flex()
-            .pt_3()
+            .pt(px(12.))
             .child(setting(t!("accounts.name"), "", div().w(px(220.)).child(details.name.clone()), cx))
             .child(setting(t!("accounts.mode"), t!("accounts.mode_hint"), mode, cx))
             .child(setting(t!("accounts.cache"), t!("accounts.cache_hint"), div().w(px(140.)).child(details.cache.clone()), cx))
@@ -221,7 +221,7 @@ impl Accounts {
         let (edit, make_default) = (profile.id.clone(), profile.id.clone());
         let open = details.is_some();
         let actions = h_flex()
-            .gap_2()
+            .gap(px(8.))
             .when(!profile.is_default, |this| {
                 this.child(Button::new(id("default")).ghost().small().label(t!("accounts.make_default").into_owned()).on_click(
                     move |_, window, cx| {
@@ -250,13 +250,13 @@ impl Accounts {
                     })),
             );
         let title = h_flex()
-            .gap_2()
+            .gap(px(8.))
             .child(div().font_medium().child(profile.display_name.clone()))
             .when(profile.is_default, |this| this.child(Tag::secondary().small().child(t!("accounts.default").into_owned())));
         v_flex()
             .child(
                 h_flex()
-                    .gap_4()
+                    .gap(px(16.))
                     .justify_between()
                     .child(
                         v_flex()
@@ -281,7 +281,7 @@ impl Render for Accounts {
         let profiles = session(cx).read(cx).profiles.clone();
         let rows: Vec<_> = profiles.iter().map(|profile| self.row(profile, cx)).collect();
         let form = self.adding.then(|| self.sign_in_form(cx).into_any_element());
-        let body = v_flex().max_w(px(820.)).gap_4().children(form).child(list(rows, cx));
+        let body = v_flex().max_w(px(820.)).gap(px(16.)).children(form).child(list(rows, cx));
         let add = Button::new("add-account").primary().label(t!("accounts.add").into_owned()).disabled(self.adding).on_click(cx.listener(
             |this, _, _, cx| {
                 this.adding = true;

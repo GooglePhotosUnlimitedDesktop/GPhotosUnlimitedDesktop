@@ -13,6 +13,7 @@ use gpui_kit::component::table::{Column, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use gpui_kit_material::components::MaterialMenuItem;
 use rust_i18n::t;
 use std::collections::HashMap;
 
@@ -100,7 +101,7 @@ fn view() -> View<Row> {
                 let icon = Icon::new(tone.icon()).small().text_color(tone.color(cx));
                 Some(
                     h_flex()
-                        .gap_1()
+                        .gap(px(4.))
                         .when(tone != Tone::Plain, |this| this.child(icon))
                         .child(div().truncate().child(state_text(row)))
                         .into_any_element(),
@@ -108,9 +109,9 @@ fn view() -> View<Row> {
             }
             2 => {
                 let live = row.live.filter(|live| live.expected > 0)?;
-                let bar = progress(text::percent(live.done, live.expected), cx);
-                let done = div().w(px(64.)).text_right().text_xs().child(text::bytes(live.done));
-                Some(h_flex().w_full().gap_2().child(div().flex_1().child(bar)).child(done).into_any_element())
+                let bar = progress(("sent", row.record.id as u64), text::percent(live.done, live.expected), "");
+                let done = div().w(px(64.)).text_right().text_size(px(12.)).child(text::bytes(live.done));
+                Some(h_flex().w_full().gap(px(8.)).child(div().flex_1().child(bar)).child(done).into_any_element())
             }
             _ => None,
         }),
@@ -189,12 +190,12 @@ fn show_errors(id: i64, window: &mut Window, cx: &mut App) {
                     let rows = errors.iter().map(|(attempt, code, at)| {
                         let when = div().w(px(140.)).text_color(cx.theme().muted_foreground).child(text::date_time(*at));
                         h_flex()
-                            .gap_3()
+                            .gap(px(12.))
                             .child(div().w(px(24.)).child(attempt.to_string()))
                             .child(when)
                             .child(div().flex_1().child(text::code(code)))
                     });
-                    let body = if errors.is_empty() { note(t!("transfers.no_errors"), cx) } else { v_flex().gap_2().children(rows) };
+                    let body = if errors.is_empty() { note(t!("transfers.no_errors"), cx) } else { v_flex().gap(px(8.)).children(rows) };
                     dialog_surface(dialog, cx).title(dialog_title(t!("transfers.attempts_list").into_owned())).w(px(560.)).child(body)
                 });
             });
@@ -253,21 +254,20 @@ impl Transfers {
 
     fn more(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (only, view) = (self.only.clone(), cx.entity().downgrade());
-        Button::new("more").icon(Icon::new(IconName::Ellipsis)).tooltip(t!("common.more").into_owned()).dropdown_menu(move |menu, _, _| {
-            let (retry, clear, cancel, view) = (only.clone(), only.clone(), only.clone(), view.clone());
-            menu.item(PopupMenuItem::new(t!("transfers.retry_failed").into_owned()).on_click(move |_, window, cx| {
+        Button::new("more").icon(IconName::Ellipsis).tooltip(t!("common.more").into_owned()).menu({
+            let (retry, clear, cancel) = (only.clone(), only.clone(), only);
+            let retry_all = MaterialMenuItem::new(t!("transfers.retry_failed").into_owned()).on_click(move |_, window, cx| {
                 let only = retry.clone();
                 services::act(cx, window, move |hub| hub.retry_failed(only.as_ref()));
-            }))
-            .item(PopupMenuItem::new(t!("transfers.clear_finished").into_owned()).on_click(move |_, window, cx| {
+            });
+            let clear_all = MaterialMenuItem::new(t!("transfers.clear_finished").into_owned()).on_click(move |_, window, cx| {
                 let only = clear.clone();
                 services::act(cx, window, move |hub| hub.clear_finished(only.as_ref()));
-            }))
-            .item(PopupMenuItem::new(t!("transfers.export").into_owned()).on_click(move |_, window, cx| {
+            });
+            let export = MaterialMenuItem::new(t!("transfers.export").into_owned()).on_click(move |_, window, cx| {
                 let _ = view.update(cx, |this, cx| this.export(window, cx));
-            }))
-            .separator()
-            .item(PopupMenuItem::new(t!("transfers.cancel_all").into_owned()).danger().on_click(move |_, window, cx| {
+            });
+            let cancel_all = MaterialMenuItem::new(t!("transfers.cancel_all").into_owned()).on_click(move |_, window, cx| {
                 let only = cancel.clone();
                 let question = Question {
                     title: t!("transfers.cancel_all_title").into_owned(),
@@ -279,7 +279,8 @@ impl Transfers {
                     let only = only.clone();
                     services::act(cx, window, move |hub| hub.cancel_all(only.as_ref(), None));
                 });
-            }))
+            });
+            [vec![retry_all, clear_all, export], vec![cancel_all]]
         })
     }
 }
@@ -340,29 +341,31 @@ impl Render for Transfers {
                 .on_click(move |_, window, cx| act.run(ids.clone(), window, cx))
         });
         let selection = h_flex()
-            .px_6()
-            .py_2()
-            .gap_2()
+            .px(px(24.))
+            .py(px(8.))
+            .gap(px(8.))
             .child(note(t!("common.selected", n = text::count(checked.len() as u64)), cx))
             .children(acts.collect::<Vec<_>>())
             .child(div().flex_1())
-            .when(full, |this| this.child(status(Tone::Plain, t!("transfers.first_rows", n = text::count(LIMIT as u64)), cx).text_sm()));
+            .when(full, |this| {
+                this.child(status(Tone::Plain, t!("transfers.first_rows", n = text::count(LIMIT as u64)), cx).text_size(px(14.)))
+            });
         let only = self.only.clone();
         let (pause, resume) = (only.clone(), only);
         let body = v_flex()
             .size_full()
-            .child(div().px_6().py_4().child(numbers))
-            .child(h_flex().px_6().justify_between().child(tabs).when(several, |this| this.child(scope)))
+            .child(div().px(px(24.)).py(px(16.)).child(numbers))
+            .child(h_flex().px(px(24.)).justify_between().child(tabs).when(several, |this| this.child(scope)))
             .child(selection)
             .child(div().flex_1().min_h_0().child(table(&self.grid)));
         Page::filled(t!("nav.transfers"), body)
-            .action(Button::new("pause-all").icon(Icon::new(IconName::Pause)).label(t!("transfers.pause_all").into_owned()).on_click(
+            .action(Button::new("pause-all").icon(IconName::Pause).label(t!("transfers.pause_all").into_owned()).on_click(
                 move |_, window, cx| {
                     let only = pause.clone();
                     services::act(cx, window, move |hub| hub.pause_all(only.as_ref()));
                 },
             ))
-            .action(Button::new("resume-all").icon(Icon::new(IconName::Play)).label(t!("transfers.resume_all").into_owned()).on_click(
+            .action(Button::new("resume-all").icon(IconName::Play).label(t!("transfers.resume_all").into_owned()).on_click(
                 move |_, window, cx| {
                     let only = resume.clone();
                     services::act(cx, window, move |hub| hub.resume_all(only.as_ref()));

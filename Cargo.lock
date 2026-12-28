@@ -1721,6 +1721,7 @@ dependencies = [
  "embed-resource",
  "futures-util",
  "gpui-kit",
+ "gpui-kit-material",
  "image",
  "media-engine",
  "photos-client",
@@ -3200,6 +3201,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpui-kit-material"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46c83e17a6a1137f942c8e812ef52457b10a2709fdf56bd4d058ab6ede5e593d"
+dependencies = [
+ "gpui-base",
+ "gpui-kit",
+ "gpui-kit-material-color",
+ "gpui-material-symbols",
+ "log",
+ "web-time",
+]
+
+[[package]]
+name = "gpui-kit-material-color"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94c4246166376753d28ba209629c4176839820bb8ca4c946dd9c0c2eee565cfc"
+
+[[package]]
 name = "gpui-macros"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3209,6 +3230,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "gpui-material-symbols"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d0ebc802734f0115acf99ae7cc97696f43ace80b701489d874c6309deed0a33"
+dependencies = [
+ "anyhow",
+ "gpui-kit",
+ "ttf-parser",
 ]
 
 [[package]]

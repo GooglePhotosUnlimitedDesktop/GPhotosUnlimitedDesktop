@@ -134,10 +134,10 @@ impl Render for Replicate {
         let chosen = rows.checked_count();
         let options = v_flex()
             .max_w(px(820.))
-            .mx_6()
-            .my_4()
-            .px_4()
-            .py_2()
+            .mx(px(24.))
+            .my(px(16.))
+            .px(px(16.))
+            .py(px(8.))
             .rounded(px(12.))
             .bg(cx.theme().group_box)
             .child(setting(t!("replicate.target"), "", target, cx))
@@ -148,11 +148,11 @@ impl Render for Replicate {
             let summary = t!("replicate.missing", n = text::count(missing), size = text::bytes(size), chosen = text::count(chosen as u64));
             v_flex()
                 .size_full()
-                .child(div().px_6().pb_2().child(note(summary, cx)))
+                .child(div().px(px(24.)).pb(px(8.)).child(note(summary, cx)))
                 .child(div().flex_1().min_h_0().child(table(&self.missing)))
                 .into_any_element()
         } else {
-            div().px_6().child(note(t!("replicate.compare_first"), cx)).into_any_element()
+            div().px(px(24.)).child(note(t!("replicate.compare_first"), cx)).into_any_element()
         };
         Page::filled(title, v_flex().size_full().child(options).child(div().flex_1().min_h_0().child(result)))
             .hint(hint)

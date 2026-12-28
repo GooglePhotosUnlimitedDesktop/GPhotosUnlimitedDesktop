@@ -215,6 +215,21 @@ fn dropped_files_reach_the_account(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_choice_does_not_move_the_options(cx: &mut TestAppContext) {
+    let screen = Screen::open(cx, some_photos);
+    screen.go(cx, Destination::Overview);
+    let option = ElementId::from;
+    screen.wait(cx, "the options", |window, _| window.try_find(option("1")).is_some());
+    screen.settle(cx);
+    let places = |cx: &mut TestAppContext| screen.update(cx, |window, _| ["0", "1"].map(|value| window.find(option(value)).bounds()));
+    let before = places(cx);
+    screen.click(cx, option("1"));
+    screen.settle(cx);
+    assert_eq!(places(cx), before);
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
 fn a_dialog_is_accepted_with_its_button(cx: &mut TestAppContext) {
     let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);

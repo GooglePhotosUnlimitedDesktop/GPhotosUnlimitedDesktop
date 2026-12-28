@@ -132,7 +132,7 @@ fn jobs_view() -> View<Job> {
     let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width)).sortable();
     fn drawn(tone: Tone, words: String, cx: &App) -> AnyElement {
         let icon = Icon::new(tone.icon()).small().text_color(tone.color(cx));
-        h_flex().gap_1().when(tone != Tone::Plain, |this| this.child(icon)).child(div().truncate().child(words)).into_any_element()
+        h_flex().gap(px(4.)).when(tone != Tone::Plain, |this| this.child(icon)).child(div().truncate().child(words)).into_any_element()
     }
     View {
         columns: vec![
@@ -309,7 +309,7 @@ impl Recovery {
         let settings = session(cx).read(cx).settings.clone();
         if !settings.experimental_enabled {
             return h_flex()
-                .gap_3()
+                .gap(px(12.))
                 .child(div().flex_1().child(notice(Tone::Warning, t!("recovery.disabled"), cx)))
                 .child(
                     Button::new("open-settings")
@@ -321,7 +321,7 @@ impl Recovery {
         let Some(state) = &self.status else { return Empty.into_any_element() };
         if let Some(cause) = &state.suspended {
             return h_flex()
-                .gap_3()
+                .gap(px(12.))
                 .child(div().flex_1().child(notice(Tone::Problem, t!("recovery.suspended", cause = text::code(cause)), cx)))
                 .child(
                     Button::new("lift")
@@ -343,23 +343,23 @@ impl Recovery {
             (None, Some(item)) => status(Tone::Warning, t!("recovery.trial_running", item = item), cx),
             (None, None) => status(Tone::Plain, t!("recovery.trial_needed"), cx),
         };
-        v_flex().gap_1().child(line).child(note(t!("recovery.watch"), cx).pl(px(24.))).into_any_element()
+        v_flex().gap(px(4.)).child(line).child(note(t!("recovery.watch"), cx).pl(px(24.))).into_any_element()
     }
 
     fn find(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(plan) = &self.plan else {
             let explain = v_flex()
-                .px_6()
-                .py_4()
+                .px(px(24.))
+                .py(px(16.))
                 .max_w(px(720.))
-                .gap_3()
+                .gap(px(12.))
                 .child(div().font_medium().child(t!("recovery.how").into_owned()))
                 .children((1..=5).map(|step| {
                     h_flex()
                         .items_start()
-                        .gap_2()
+                        .gap(px(8.))
                         .child(div().w(px(18.)).flex_shrink_0().child(format!("{step}.")))
-                        .child(div().flex_1().child(text::dynamic("recovery", &format!("step_{step}"))))
+                        .child(div().flex_1().min_w_0().child(text::dynamic("recovery", &format!("step_{step}"))))
                 }))
                 .child(note(t!("recovery.read_only"), cx));
             return explain.into_any_element();
@@ -419,22 +419,22 @@ impl Recovery {
             .w(px(340.))
             .h_full()
             .flex_shrink_0()
-            .px_6()
-            .py_4()
-            .gap_4()
+            .px(px(24.))
+            .py(px(16.))
+            .gap(px(16.))
             .overflow_y_scroll()
             .border_l_1()
             .border_color(cx.theme().border)
             .child(options)
             .when(!excluded.is_empty(), |this| {
-                this.child(v_flex().gap_1().child(div().font_medium().child(t!("recovery.left_out").into_owned())).children(excluded))
+                this.child(v_flex().gap(px(4.)).child(div().font_medium().child(t!("recovery.left_out").into_owned())).children(excluded))
             })
             .when(plan.unknown > 0, |this| {
-                this.child(status(Tone::Warning, t!("recovery.unknown", n = text::count(plan.unknown)), cx).text_sm())
+                this.child(status(Tone::Warning, t!("recovery.unknown", n = text::count(plan.unknown)), cx).text_size(px(14.)))
             });
         v_flex()
             .size_full()
-            .child(div().px_6().py_4().child(numbers))
+            .child(div().px(px(24.)).py(px(16.)).child(numbers))
             .child(
                 h_flex().flex_1().min_h_0().items_stretch().child(div().flex_1().min_w_0().h_full().child(table(&self.items))).child(side),
             )
@@ -446,9 +446,9 @@ impl Recovery {
         let ready = rows.rows().iter().filter(|job| job.awaits_review()).count();
         let chosen = rows.checked_rows().filter(|job| job.awaits_review()).count();
         let bar = h_flex()
-            .px_6()
-            .py_4()
-            .gap_2()
+            .px(px(24.))
+            .py(px(16.))
+            .gap(px(8.))
             .child(div().flex_1().child(note(t!("recovery.ready", n = text::count(ready as u64)), cx)))
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
                 |this, _, _, cx| {
@@ -487,8 +487,8 @@ impl Render for Recovery {
         let content = if self.progress { self.jobs(cx) } else { self.find(cx) };
         let body = v_flex()
             .size_full()
-            .child(div().px_6().py_4().child(self.safety(cx)))
-            .child(div().px_6().child(tabs))
+            .child(div().px(px(24.)).py(px(16.)).child(self.safety(cx)))
+            .child(div().px(px(24.)).child(tabs))
             .child(div().flex_1().min_h_0().child(content));
         let blocked = !session(cx).read(cx).settings.experimental_enabled || self.status.as_ref().is_none_or(|s| s.suspended.is_some());
         let chosen = self.items.read(cx).delegate().checked_count();

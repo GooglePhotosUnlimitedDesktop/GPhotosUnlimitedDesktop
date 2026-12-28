@@ -17,6 +17,7 @@ application = { workspace = true }
 chrono = { workspace = true }
 domain = { workspace = true }
 gpui-kit = { workspace = true }
+gpui-kit-material = { workspace = true }
 media-engine = { workspace = true }
 photos-client = { workspace = true }
 rust-i18n = { workspace = true }

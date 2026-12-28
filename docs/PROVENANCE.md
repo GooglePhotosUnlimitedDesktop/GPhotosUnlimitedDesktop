@@ -15,8 +15,10 @@ Where knowledge about the unofficial protocol came from, and how sure it is.
 The look follows public Material 3 values: colors from Material Web's baseline
 tokens (v0_192), measures from m3.material.io and Compose Material 3. Success
 and warning have no Material role and are this project's own, as is the pure
-black variant, which darkens the baseline surfaces. The navigation items are 40
-pixels high instead of 56, so that all 13 pages fit.
+black variant, which darkens the baseline surfaces. The components come from
+`gpui-kit-material`; the navigation, the lists on cards and the dialog surface
+are built here. The navigation shrinks to icons below 1200 pixels, where the
+large window class starts.
 
 Rules followed:
 

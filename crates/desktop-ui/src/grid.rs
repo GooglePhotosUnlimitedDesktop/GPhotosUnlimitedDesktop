@@ -1,6 +1,6 @@
 //! A virtualized table of any kind of row, with sorting and check boxes.
 
-use gpui_kit::component::checkbox::Checkbox;
+use crate::material::checkbox;
 use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex};
@@ -148,11 +148,7 @@ impl<R: 'static> TableDelegate for Grid<R> {
             state.delegate_mut().check_where(|_| on);
             cx.notify();
         });
-        Checkbox::new("check-all")
-            .checked(all)
-            .accessibility_label(t!("common.select_all").into_owned())
-            .on_change(toggle)
-            .into_any_element()
+        checkbox("check-all", all, t!("common.select_all").into_owned(), toggle).into_any_element()
     }
 
     fn render_td(&mut self, row: usize, column: usize, window: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
@@ -168,7 +164,7 @@ impl<R: 'static> TableDelegate for Grid<R> {
             state.delegate_mut().set_checked(key.clone(), *on);
             cx.notify();
         });
-        Checkbox::new(id).checked(on).accessibility_label((self.view.text)(item, 0)).on_change(toggle).into_any_element()
+        checkbox(id, on, (self.view.text)(item, 0), toggle).into_any_element()
     }
 
     fn cell_text(&self, row: usize, column: usize, _: &App) -> String {
@@ -194,6 +190,11 @@ impl<R: 'static> TableDelegate for Grid<R> {
 
     fn render_empty(&mut self, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
         let hint = (!self.empty.is_empty()).then(|| self.empty.clone());
-        h_flex().size_full().justify_center().p_6().text_color(cx.theme().muted_foreground).when_some(hint, |this, hint| this.child(hint))
+        h_flex()
+            .size_full()
+            .justify_center()
+            .p(px(24.))
+            .text_color(cx.theme().muted_foreground)
+            .when_some(hint, |this, hint| this.child(hint))
     }
 }

@@ -19,7 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Notification area, system notifications and optional start with the system.
 - Uploads in order, by name or by date, and albums created from folders.
 - Material 3 interface: baseline colors in light, dark and pure black, Roboto,
-  Material Symbols and its buttons, switches, chips, lists and dialogs.
+  Material Symbols and the components of `gpui-kit-material`.
+- Library grid that keeps the shape of each photo, and a navigation that
+  shrinks to icons in narrow windows.
 - Scripts, portable package, installer and continuous integration.
 
 ### Fixed

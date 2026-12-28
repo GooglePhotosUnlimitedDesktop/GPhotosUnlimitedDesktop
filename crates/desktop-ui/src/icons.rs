@@ -4,8 +4,18 @@ use gpui_kit::assets::AllAssets;
 use gpui_kit::{AssetSource, Result, SharedString};
 use std::borrow::Cow;
 
-// `fn material(name: &str) -> Option<&'static [u8]>`, from assets/icons/map.txt.
+// `material(name)`, from assets/icons/map.txt, and `symbol(name, filled)`.
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
+
+/// The Material kit asks for `material-symbols/<style>/<name>/<fill>/...`.
+fn from_path(path: &str) -> Option<&'static [u8]> {
+    if let Some(symbol_path) = path.strip_prefix("material-symbols/") {
+        let mut parts = symbol_path.split('/').skip(1);
+        let (name, fill) = (parts.next()?, parts.next()?);
+        return symbol(name, fill == "1").or_else(|| symbol(name, false));
+    }
+    material(path.strip_prefix("icons/")?.strip_suffix(".svg")?)
+}
 
 /// Answers for the icons listed in `assets/icons/map.txt`, wherever the kit
 /// or the pages use them, and leaves the others to the kit.
@@ -13,8 +23,7 @@ pub struct Icons;
 
 impl AssetSource for Icons {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        let name = path.strip_prefix("icons/").and_then(|name| name.strip_suffix(".svg"));
-        match name.and_then(material) {
+        match from_path(path) {
             Some(icon) => Ok(Some(Cow::Borrowed(icon))),
             None => AllAssets.load(path),
         }
@@ -22,5 +31,20 @@ impl AssetSource for Icons {
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         AllAssets.list(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit_material::icons::{IconName, Symbol};
+
+    #[test]
+    fn the_material_kit_finds_its_icons() {
+        let named = ["search", "arrow_drop_down", "arrow_right"].map(|name| Symbol::named(name).unwrap());
+        for symbol in IconName::ALL.iter().map(|icon| icon.symbol()).chain(named) {
+            let path = symbol.icon().asset_path();
+            assert!(from_path(&path).is_some(), "{path} is missing from map.txt");
+        }
     }
 }
