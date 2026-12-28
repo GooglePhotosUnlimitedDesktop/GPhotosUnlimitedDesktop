@@ -1,0 +1,28 @@
+[package]
+name = "media-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Local media: hashing, formats, metadata, duplicates."
+
+[dependencies]
+chrono = { workspace = true }
+csv = { workspace = true }
+domain = { workspace = true }
+image = { workspace = true }
+kamadak-exif = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha1 = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+walkdir = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
