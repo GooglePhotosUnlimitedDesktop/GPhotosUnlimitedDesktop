@@ -59,6 +59,20 @@ async fn setup_token_becomes_a_credential() {
 }
 
 #[tokio::test]
+async fn a_refused_setup_token_says_why() {
+    for (status, body, reason) in [
+        (403, "Error=BadAuthentication\n", ApiError::Auth(AuthError::InvalidToken)),
+        (400, "Error=MissingDroidguard\n", ApiError::Auth(AuthError::DeviceRejected)),
+        (400, "", ApiError::Http(400)),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(path(paths::AUTH)).respond_with(ResponseTemplate::new(status).set_body_string(body)).mount(&server).await;
+        let refused = exchange_setup_token("oauth2_4/abcdefghijklmnop", &options(&server)).await;
+        assert_eq!(refused.unwrap_err(), reason);
+    }
+}
+
+#[tokio::test]
 async fn refused_sign_in_is_not_retried() {
     let server = MockServer::start().await;
     Mock::given(path(paths::AUTH))

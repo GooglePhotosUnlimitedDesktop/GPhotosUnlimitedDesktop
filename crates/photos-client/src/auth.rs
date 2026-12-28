@@ -104,13 +104,17 @@ async fn post_auth(client: &Client, url: String, agent: &str, form: &BTreeMap<St
         .await
         .map_err(|error| ApiError::from_reqwest(&error))?;
     let status = response.status();
-    // Refusals arrive as 403 with an `Error=` line.
-    if status.is_success() || status.as_u16() == 403 || status.as_u16() == 401 {
+    // Refusals arrive as 400 or 403 with an `Error=` line.
+    if status.is_success() || matches!(status.as_u16(), 400 | 401 | 403) {
         let answer = parse_answer(&read_limited(response, 64 * 1024).await?);
         if let Some(code) = answer.get("Error") {
             return Err(refusal(code));
         }
-        return if status.is_success() { Ok(answer) } else { Err(AuthError::Rejected.into()) };
+        return match status.as_u16() {
+            200..=299 => Ok(answer),
+            400 => Err(ApiError::Http(400)),
+            _ => Err(AuthError::Rejected.into()),
+        };
     }
     check_status(response).map(|_| BTreeMap::new())
 }
@@ -147,7 +151,11 @@ pub async fn exchange_setup_token(token: &str, options: &HttpOptions) -> Result<
     ];
     let form = form.into_iter().map(|(key, value)| (key.to_owned(), value.to_owned())).collect();
     let url = format!("{}{AUTH}", options.endpoints.setup_auth);
-    let answer = post_auth(&options.client()?, url, "GoogleAuth/1.4", &form).await?;
+    let answer = post_auth(&options.client()?, url, "GoogleAuth/1.4", &form).await.map_err(|error| match error {
+        // No account is signed in yet, so it is the pasted value that is wrong or used.
+        ApiError::Auth(AuthError::Rejected) => AuthError::InvalidToken.into(),
+        other => other,
+    })?;
     let field = |key: &str| answer.get(key).filter(|value| !value.is_empty()).cloned().ok_or(AuthError::Unexpected);
     let email = field("Email")?;
     if !email.contains('@') {
