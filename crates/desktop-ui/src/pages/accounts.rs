@@ -1,15 +1,15 @@
 use crate::field::Field;
+use crate::material::{Button, list, text_field};
 use crate::pages::settings::{LimitsForm, size_field};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{Page, Question, Tone, ask, choice, note, notice, section, setting, status, toggle};
 use domain::{AccountId, AccountSettings, Profile, StorageMode};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -157,7 +157,11 @@ impl Accounts {
     fn sign_in_form(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ready = !self.token.read(cx).value().trim().is_empty() && !self.signing_in;
         let step = |number: usize, text: String| {
-            h_flex().items_start().gap_2().child(div().w(px(18.)).child(format!("{number}."))).child(div().flex_1().child(text))
+            h_flex()
+                .items_start()
+                .gap_2()
+                .child(div().w(px(18.)).flex_shrink_0().child(format!("{number}.")))
+                .child(div().flex_1().child(text))
         };
         section(t!("accounts.add"))
             .p_4()
@@ -173,7 +177,7 @@ impl Accounts {
             .child(step(3, t!("accounts.step_cookie").into_owned()))
             .child(step(4, t!("accounts.step_paste").into_owned()))
             .child(
-                h_flex().pl(px(26.)).gap_2().child(div().flex_1().child(Input::new(&self.token))).child(
+                h_flex().pl(px(26.)).gap_2().child(div().flex_1().child(text_field(&self.token))).child(
                     Button::new("sign-in")
                         .primary()
                         .label(t!("accounts.sign_in").into_owned())
@@ -211,7 +215,7 @@ impl Accounts {
             .child(setting(t!("accounts.remove"), t!("accounts.remove_hint"), remove, cx))
     }
 
-    fn row(&self, profile: &Profile, cx: &mut Context<Self>) -> impl IntoElement {
+    fn row(&self, profile: &Profile, cx: &mut Context<Self>) -> Div {
         let details = self.details.as_ref().filter(|d| d.account == profile.id);
         let id = |name: &str| ElementId::Name(format!("{name}-{}", profile.id.as_str()).into());
         let (edit, make_default) = (profile.id.clone(), profile.id.clone());
@@ -236,7 +240,6 @@ impl Accounts {
             })
             .child(
                 Button::new(id("edit"))
-                    .outline()
                     .small()
                     .label(if open { t!("common.close") } else { t!("accounts.settings") }.into_owned())
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -251,9 +254,6 @@ impl Accounts {
             .child(div().font_medium().child(profile.display_name.clone()))
             .when(profile.is_default, |this| this.child(Tag::secondary().small().child(t!("accounts.default").into_owned())));
         v_flex()
-            .py_3()
-            .border_b_1()
-            .border_color(cx.theme().border)
             .child(
                 h_flex()
                     .gap_4()
@@ -279,9 +279,9 @@ fn save(account: &AccountId, window: &mut Window, cx: &mut App, change: impl FnO
 impl Render for Accounts {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let profiles = session(cx).read(cx).profiles.clone();
-        let rows: Vec<_> = profiles.iter().map(|profile| self.row(profile, cx).into_any_element()).collect();
+        let rows: Vec<_> = profiles.iter().map(|profile| self.row(profile, cx)).collect();
         let form = self.adding.then(|| self.sign_in_form(cx).into_any_element());
-        let body = v_flex().max_w(px(820.)).gap_4().children(form).children(rows);
+        let body = v_flex().max_w(px(820.)).gap_4().children(form).child(list(rows, cx));
         let add = Button::new("add-account").primary().label(t!("accounts.add").into_owned()).disabled(self.adding).on_click(cx.listener(
             |this, _, _, cx| {
                 this.adding = true;

@@ -12,6 +12,12 @@ Where knowledge about the unofficial protocol came from, and how sure it is.
 | Album privacy flag (2.14.1) | gpmc and inference | Any value other than the known one is treated as shared |
 | Server deduplicates by SHA-1 | gotohp, gpmc, public reports | Consistent across sources |
 
+The look follows public Material 3 values: colors from Material Web's baseline
+tokens (v0_192), measures from m3.material.io and Compose Material 3. Success
+and warning have no Material role and are this project's own, as is the pure
+black variant, which darkens the baseline surfaces. The navigation items are 40
+pixels high instead of 56, so that all 13 pages fit.
+
 Rules followed:
 
 - No endpoint, field or behavior is invented. What is not known is reported as

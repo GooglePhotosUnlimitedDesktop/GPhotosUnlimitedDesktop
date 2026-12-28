@@ -90,6 +90,11 @@ impl Destination {
             Self::Settings => IconName::Settings,
         }
     }
+
+    /// The filled form, for the page that is open.
+    pub fn open_icon(self) -> SharedString {
+        self.icon().path().replace(".svg", "-fill.svg").into()
+    }
 }
 
 /// Opens a page. `None` when it needs an account and there is none.
@@ -121,15 +126,16 @@ fn build_for(destination: Destination, account: AccountId, window: &mut Window, 
 #[cfg(test)]
 mod tests {
     use super::Destination;
+    use crate::icons::Icons;
     use gpui_kit::AssetSource;
 
-    /// The default bundle of the kit holds only some icons and draws nothing
-    /// for the others.
+    /// A missing icon draws nothing and reports nothing.
     #[test]
-    fn every_page_has_an_icon() {
+    fn every_page_has_its_icons() {
         for destination in Destination::ALL {
-            let path = destination.icon().path();
-            assert!(gpui_kit::assets::AllAssets.load(&path).is_ok_and(|icon| icon.is_some()), "{path}");
+            for path in [destination.icon().path(), destination.open_icon()] {
+                assert!(Icons.load(&path).is_ok_and(|icon| icon.is_some()), "{path}");
+            }
         }
     }
 }

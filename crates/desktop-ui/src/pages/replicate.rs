@@ -1,4 +1,5 @@
 use crate::grid::{Grid, Order, View, table};
+use crate::material::Button;
 use crate::pages::accounts::storage_modes;
 use crate::pages::upload::mode_notice;
 use crate::services;
@@ -7,10 +8,9 @@ use crate::text;
 use crate::widgets::{Page, choice, empty, note, setting, toggle};
 use domain::{AccountId, MediaItem, StorageMode};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::table::{Column, TableState};
-use gpui_kit::component::{Disableable as _, WindowExt as _, v_flex};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _, v_flex};
 use gpui_kit::*;
 use rust_i18n::t;
 
@@ -134,7 +134,12 @@ impl Render for Replicate {
         let chosen = rows.checked_count();
         let options = v_flex()
             .max_w(px(820.))
-            .p_4()
+            .mx_6()
+            .my_4()
+            .px_4()
+            .py_2()
+            .rounded(px(12.))
+            .bg(cx.theme().group_box)
             .child(setting(t!("replicate.target"), "", target, cx))
             .child(setting(t!("accounts.mode"), "", mode, cx))
             .children(mode_notice(self.mode, cx))
@@ -143,11 +148,11 @@ impl Render for Replicate {
             let summary = t!("replicate.missing", n = text::count(missing), size = text::bytes(size), chosen = text::count(chosen as u64));
             v_flex()
                 .size_full()
-                .child(div().px_4().pb_2().child(note(summary, cx)))
+                .child(div().px_6().pb_2().child(note(summary, cx)))
                 .child(div().flex_1().min_h_0().child(table(&self.missing)))
                 .into_any_element()
         } else {
-            div().px_4().child(note(t!("replicate.compare_first"), cx)).into_any_element()
+            div().px_6().child(note(t!("replicate.compare_first"), cx)).into_any_element()
         };
         Page::filled(title, v_flex().size_full().child(options).child(div().flex_1().min_h_0().child(result)))
             .hint(hint)

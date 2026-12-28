@@ -101,9 +101,11 @@ impl Screen {
         self.wait(cx, &format!("{id:?}"), |window, _| window.try_find(id.clone()).is_some_and(|found| found.disabled() != Some(true)));
         // What is further down the page is scrolled to, as a user would.
         self.wait(cx, &format!("{id:?} in view"), |window, cx| {
-            let visible = window.find(id.clone()).visible();
+            // Half behind the status line is not in view: the click would land there.
+            let found = window.find(id.clone());
+            let visible = found.visible() && found.bounds().bottom() < px(864.);
             if !visible {
-                let position = point(px(800.), px(600.));
+                let position = point(found.bounds().center().x, px(600.));
                 let delta = ScrollDelta::Pixels(point(px(0.), px(-200.)));
                 window.dispatch_event(PlatformInput::Scroll(ScrollEvent { position, delta, ..Default::default() }), cx);
             }
@@ -209,6 +211,20 @@ fn dropped_files_reach_the_account(cx: &mut TestAppContext) {
     screen.wait(cx, "the upload", |_, _| server.active().len() == 1);
     assert!(screen.world.server_b.active().is_empty());
     assert!(file.exists());
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn a_dialog_is_accepted_with_its_button(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    screen.go(cx, Destination::Library);
+    screen.click(cx, "select-all");
+    screen.click(cx, "add_to_album");
+    cx.simulate_input(screen.window, "Trip");
+    screen.click(cx, "ok");
+    let server = screen.world.server_a.clone();
+    screen.wait(cx, "the album", |_, _| server.state().albums.iter().any(|album| album.title == "Trip"));
     screen.close(cx);
 }
 

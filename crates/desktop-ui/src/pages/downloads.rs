@@ -1,12 +1,12 @@
+use crate::material::Button;
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, a_folder, choice, figure, figures, note, pick, section, setting, toggle};
+use crate::widgets::{Page, a_folder, card, choice, figure, figures, note, pick, setting, toggle};
 use application::DownloadRequest;
 use domain::{AccountId, Album, MediaKind, OutputLayout};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{Disableable as _, WindowExt as _, v_flex};
+use gpui_kit::component::{WindowExt as _, v_flex};
 use gpui_kit::*;
 use rust_i18n::t;
 use storage::MediaFilter;
@@ -163,7 +163,7 @@ impl Render for Downloads {
             Self::change(&favorites_view, window, cx, |f| f.favorites = on)
         });
         let (items, size) = self.matching;
-        let what = section(t!("downloads.what"))
+        let what = card(t!("downloads.what"), cx)
             .gap_0()
             .child(setting(t!("downloads.kind"), "", kind, cx))
             .child(setting(t!("downloads.year_filter"), "", year, cx))
@@ -180,7 +180,7 @@ impl Render for Downloads {
             .gap_6()
             .child(what)
             .child(numbers)
-            .child(section(t!("downloads.where")).child(self.form.clone()))
+            .child(card(t!("downloads.where"), cx).child(self.form.clone()))
             .child(note(t!("downloads.checked"), cx));
         let destination = self.form.read(cx).request.destination.clone();
         Page::scrolling(t!("nav.downloads"), body)

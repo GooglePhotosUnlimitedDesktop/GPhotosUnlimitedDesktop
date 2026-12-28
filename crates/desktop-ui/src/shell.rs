@@ -1,5 +1,6 @@
 //! The window: navigation, account switch, status line and the open page.
 
+use crate::material::{self, Button};
 use crate::pages::{self, Destination};
 use crate::session::{Changed, Session, session};
 use crate::widgets::empty;
@@ -7,10 +8,9 @@ use crate::{services, text, theme};
 use application::Notice;
 use domain::{Language, ThemeChoice};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button as KitButton, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::notification::{Notification, NotificationType};
-use gpui_kit::component::sidebar::{Sidebar, SidebarCollapsible, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, TitleBar, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -159,23 +159,33 @@ impl Shell {
                 Destination::Doctor => waiting,
                 _ => 0,
             };
-            SidebarMenuItem::new(destination.title())
-                .id(destination.id())
-                .icon(Icon::new(destination.icon()))
-                .active(self.destination == destination)
-                .when(badge > 0, |this| this.suffix(move |_, _| div().text_xs().child(text::count(badge))))
-                .on_click(cx.listener(move |this, _, _, cx| this.go(destination, cx)))
+            let shown = self.destination == destination;
+            let icon = if shown { Icon::empty().path(destination.open_icon()) } else { Icon::new(destination.icon()) };
+            material::Destination::new(
+                destination.id(),
+                icon,
+                destination.title(),
+                cx.listener(move |this, _, _, cx| this.go(destination, cx)),
+            )
+            .open(shown)
+            .collapsed(collapsed)
+            .badge((badge > 0).then(|| text::count(badge)))
         };
         let group = |title: String, items: &[Destination], cx: &mut Context<Self>| {
             let items: Vec<_> = items.iter().map(|destination| item(*destination, cx)).collect();
-            SidebarGroup::new(title).child(SidebarMenu::new().children(items))
+            let title = div().px_4().pt_3().pb_1().text_sm().font_medium().text_color(cx.theme().muted_foreground).child(title);
+            v_flex().when(!collapsed, |this| this.child(title)).when(collapsed, |this| this.pt_2()).children(items)
         };
         use Destination::*;
-        Sidebar::new("navigation")
-            .collapsible(SidebarCollapsible::Icon)
-            .collapsed(collapsed)
-            .w(px(228.))
-            .header(SidebarHeader::new().child(self.account_switch(cx)))
+        div()
+            .id("navigation")
+            .flex_shrink_0()
+            .h_full()
+            .w(px(if collapsed { 80. } else { 264. }))
+            .px_3()
+            .pb_2()
+            .overflow_y_scroll()
+            .child(self.account_switch(cx))
             .child(group(t!("nav.group_library").into_owned(), &[Overview, Library, Transfers], cx))
             .child(group(t!("nav.group_move").into_owned(), &[Upload, Backup, Downloads, Replicate], cx))
             .child(group(t!("nav.group_tools").into_owned(), &[Recovery, Duplicates, Metadata, Doctor], cx))
@@ -189,12 +199,19 @@ impl Shell {
         let profiles = state.profiles.clone();
         let label = current.as_ref().map_or_else(|| t!("shell.no_account").into_owned(), |p| p.display_name.clone());
         let alert = current.as_ref().is_some_and(|p| p.needs_sign_in);
-        let button = Button::new("account").ghost().w_full().icon(Icon::new(if alert {
-            IconName::TriangleAlert
+        let theme = cx.theme();
+        let initial =
+            if alert { "!".into() } else { label.chars().next().map(|first| first.to_uppercase().to_string()).unwrap_or_default() };
+        let (color, on_color) = if alert { (theme.danger, theme.danger_foreground) } else { (theme.primary, theme.primary_foreground) };
+        let avatar = h_flex().size(px(32.)).flex_shrink_0().justify_center().rounded(px(16.)).bg(color).text_color(on_color).child(initial);
+        let button = KitButton::new("account").ghost().rounded(px(24.)).h(px(48.)).w_full().accessibility_label(label.clone());
+        let button = if self.collapsed {
+            button.tooltip(label).child(avatar)
         } else {
-            IconName::CircleUserRound
-        }));
-        let button = if self.collapsed { button.tooltip(label) } else { button.label(label).dropdown_caret(true) };
+            let caret = Icon::new(IconName::ChevronDown).with_size(px(20.));
+            let name = div().flex_1().min_w_0().text_ellipsis().font_medium().child(label);
+            button.px_3().child(h_flex().w_full().gap_3().child(avatar).child(name).child(caret))
+        };
         button.dropdown_menu(move |menu, _, _| {
             let menu = profiles.iter().fold(menu.min_w(px(220.)), |menu, profile| {
                 let (id, session) = (profile.id.clone(), session.clone());
@@ -232,7 +249,7 @@ impl Shell {
             .child(div().flex_1())
             .when_some(state.update.clone(), |this, update| {
                 let label = t!("settings.update_title", version = update.version).into_owned();
-                this.child(Button::new("update").link().xsmall().label(label).on_click(move |_, _, cx| cx.open_url(&update.page)))
+                this.child(KitButton::new("update").link().xsmall().label(label).on_click(move |_, _, cx| cx.open_url(&update.page)))
             })
             .child(t!("shell.unofficial").into_owned())
     }
@@ -277,7 +294,7 @@ impl Render for Shell {
                 $element$(.on_action(cx.listener(move |this, _: &$action, _, cx| go(Destination::$destination)(this, cx))))*
             };
         }
-        let root = v_flex().size_full().track_focus(&self.focus).bg(cx.theme().background).text_color(cx.theme().foreground);
+        let root = v_flex().size_full().track_focus(&self.focus).bg(cx.theme().sidebar).text_color(cx.theme().foreground);
         let root = go_on!(root, GoOverview => Overview, GoUpload => Upload, GoDownloads => Downloads, GoLibrary => Library,
             GoTransfers => Transfers, GoSettings => Settings, GoAccounts => Accounts);
         root.on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
@@ -294,7 +311,7 @@ impl Render for Shell {
                     .child(
                         Button::new("toggle-sidebar")
                             .ghost()
-                            .xsmall()
+                            .small()
                             .icon(Icon::new(IconName::PanelLeft))
                             .tooltip(t!("shell.toggle_sidebar").into_owned())
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -305,7 +322,17 @@ impl Render for Shell {
                     .child(div().text_sm().font_medium().child("Photon Harbor")),
             ),
         )
-        .child(h_flex().flex_1().min_h_0().items_stretch().child(self.sidebar(cx)).child(div().flex_1().min_w_0().h_full().child(page)))
+        .child(
+            // The page is one rounded surface on top of the navigation.
+            h_flex().flex_1().min_h_0().items_stretch().child(self.sidebar(cx)).child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .pr_2()
+                    .child(div().size_full().rounded(cx.theme().radius_lg).overflow_hidden().bg(cx.theme().background).child(page)),
+            ),
+        )
         .child(self.status_line(cx))
     }
 }

@@ -1,4 +1,5 @@
 use crate::grid::{Grid, Order, View, table};
+use crate::material::{Button, dialog_actions, dialog_surface, dialog_title, text_field};
 use crate::pages::duplicates::follow;
 use crate::services;
 use crate::text;
@@ -6,12 +7,10 @@ use crate::widgets::{Page, Tone, a_folder, choice, empty, note, pick, save_as, s
 use application::{CorrectionPlan, HubError, Progress};
 use chrono::NaiveDateTime;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::DialogButtonProps;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::table::{Column, TableState};
-use gpui_kit::component::{Disableable as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use media_engine::{Correction, LocalMetadata, Privacy, audit};
@@ -68,7 +67,7 @@ fn view() -> View<LocalMetadata> {
         },
         draw: Some(|row, column, _, cx| {
             let words = Some(issues(row)).filter(|words| column == 2 && !words.is_empty())?;
-            let icon = Icon::new(Tone::Warning.icon()).xsmall().text_color(Tone::Warning.color(cx));
+            let icon = Icon::new(Tone::Warning.icon()).small().text_color(Tone::Warning.color(cx));
             Some(h_flex().gap_1().child(icon).child(div().truncate().child(words)).into_any_element())
         }),
     }
@@ -135,7 +134,10 @@ impl Metadata {
                 .map(|(path, code)| v_flex().child(div().truncate().child(path.display().to_string())).child(note(text::code(code), cx)));
             let list = v_flex().id("refused").gap_2().max_h(px(360.)).overflow_y_scroll().children(rows);
             let summary = status(Tone::Warning, format!("{done} {}", t!("metadata.refused", n = text::count(refused.len() as u64))), cx);
-            dialog.title(t!("metadata.result").into_owned()).w(px(560.)).child(v_flex().gap_3().child(summary).child(list))
+            dialog_surface(dialog, cx)
+                .title(dialog_title(t!("metadata.result").into_owned()))
+                .w(px(560.))
+                .child(v_flex().gap_3().child(summary).child(list))
         });
     }
 
@@ -172,18 +174,13 @@ impl Metadata {
     fn ask_share(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let form = cx.new(|_| ShareForm { privacy: Privacy::default() });
         let view = cx.entity().downgrade();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let (chosen, view) = (form.clone(), view.clone());
-            dialog
-                .title(t!("metadata.share").into_owned())
+            dialog_surface(dialog, cx)
+                .title(dialog_title(t!("metadata.share").into_owned()))
                 .w(px(560.))
                 .child(form.clone())
-                .button_props(
-                    DialogButtonProps::default()
-                        .ok_text(t!("metadata.write").into_owned())
-                        .cancel_text(t!("common.cancel").into_owned())
-                        .show_cancel(true),
-                )
+                .footer(dialog_actions(t!("metadata.write").into_owned(), cx))
                 .on_ok(move |_, window, cx| {
                     let privacy = chosen.read(cx).privacy;
                     let _ = view.update(cx, |this, cx| this.share(privacy, window, cx));
@@ -195,18 +192,13 @@ impl Metadata {
     fn ask_correction(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let form = cx.new(|cx| CorrectionForm::new(window, cx));
         let view = cx.entity().downgrade();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let (chosen, view) = (form.clone(), view.clone());
-            dialog
-                .title(t!("metadata.correct").into_owned())
+            dialog_surface(dialog, cx)
+                .title(dialog_title(t!("metadata.correct").into_owned()))
                 .w(px(560.))
                 .child(form.clone())
-                .button_props(
-                    DialogButtonProps::default()
-                        .ok_text(t!("metadata.write").into_owned())
-                        .cancel_text(t!("common.cancel").into_owned())
-                        .show_cancel(true),
-                )
+                .footer(dialog_actions(t!("metadata.write").into_owned(), cx))
                 .on_ok(move |_, window, cx| match chosen.read(cx).plan(cx) {
                     Ok(plan) => {
                         let _ = view.update(cx, |this, cx| this.write(plan, window, cx));
@@ -236,7 +228,8 @@ impl Render for Metadata {
             let (done, all) = progress.read();
             let stop = progress.clone();
             h_flex()
-                .p_4()
+                .px_6()
+                .py_4()
                 .gap_3()
                 .child(note(t!("duplicates.looking", done = text::count(done as u64), total = text::count(all as u64)), cx))
                 .child(Button::new("stop").small().label(t!("common.stop").into_owned()).on_click(move |_, _, _| stop.stop()))
@@ -246,7 +239,7 @@ impl Render for Metadata {
         } else {
             let button = |name: &'static str| Button::new(name).small().label(text::dynamic("metadata", name));
             let bar = h_flex()
-                .px_4()
+                .px_6()
                 .py_2()
                 .gap_2()
                 .child(
@@ -375,7 +368,7 @@ impl Render for CorrectionForm {
                 cx.notify();
             });
         });
-        let wide = |state: &Entity<InputState>| div().w(px(230.)).child(Input::new(state));
+        let wide = |state: &Entity<InputState>| div().w(px(230.)).child(text_field(state));
         v_flex()
             .gap_1()
             .child(setting(t!("metadata.source"), "", source, cx))

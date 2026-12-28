@@ -27,6 +27,17 @@ starts nothing new when the system is short of memory.
 - **Errors**: temporary ones are retried later; the history of attempts is kept
   for Backup Doctor.
 
+## Order and albums
+
+By default several files go at once, in no fixed order. An upload or a backup
+folder can ask for an order, by name (`2` before `10`) or oldest first: its
+files then go one at a time, and a failed one holds those after it. Google
+Photos still sorts its timeline by capture date.
+
+Files can also go to an album, named by hand, after their folder or after the
+path from the chosen folder. Missing albums are created. Google Photos has no
+folders inside albums.
+
 ## Storage watchdog
 
 An upload in the experimental mode is read back from the library. If the server

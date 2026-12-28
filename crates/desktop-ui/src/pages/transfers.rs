@@ -1,4 +1,5 @@
 use crate::grid::{Grid, Order, View, table};
+use crate::material::{Button, Segments, Tabs, dialog_surface, dialog_title, progress};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
@@ -6,12 +7,10 @@ use crate::widgets::{Page, Question, Tone, ask, figure, figures, note, save_as, 
 use application::Running;
 use domain::{AccountId, TransferPayload, TransferRecord, TransferState};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::progress::Progress;
-use gpui_kit::component::tab::TabBar;
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+
 use gpui_kit::component::table::{Column, TableState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -98,7 +97,7 @@ fn view() -> View<Row> {
         draw: Some(|row, column, _, cx| match column {
             1 => {
                 let tone = state_tone(row.record.state);
-                let icon = Icon::new(tone.icon()).xsmall().text_color(tone.color(cx));
+                let icon = Icon::new(tone.icon()).small().text_color(tone.color(cx));
                 Some(
                     h_flex()
                         .gap_1()
@@ -109,7 +108,7 @@ fn view() -> View<Row> {
             }
             2 => {
                 let live = row.live.filter(|live| live.expected > 0)?;
-                let bar = Progress::new(("progress", row.record.id as usize)).value(text::percent(live.done, live.expected));
+                let bar = progress(text::percent(live.done, live.expected), cx);
                 let done = div().w(px(64.)).text_right().text_xs().child(text::bytes(live.done));
                 Some(h_flex().w_full().gap_2().child(div().flex_1().child(bar)).child(done).into_any_element())
             }
@@ -196,7 +195,7 @@ fn show_errors(id: i64, window: &mut Window, cx: &mut App) {
                             .child(div().flex_1().child(text::code(code)))
                     });
                     let body = if errors.is_empty() { note(t!("transfers.no_errors"), cx) } else { v_flex().gap_2().children(rows) };
-                    dialog.title(t!("transfers.attempts_list").into_owned()).w(px(560.)).child(body)
+                    dialog_surface(dialog, cx).title(dialog_title(t!("transfers.attempts_list").into_owned())).w(px(560.)).child(body)
                 });
             });
         })
@@ -306,29 +305,27 @@ impl Render for Transfers {
             if self.only.is_none() && index < 2 { format!("{name} ({})", text::count(count)) } else { name }
         });
         let view = cx.entity().downgrade();
-        let tabs = TabBar::new("groups").underline().children(tabs.collect::<Vec<_>>()).selected_index(self.group).on_click(
-            move |index, window, cx| {
-                let index = *index;
-                let _ = view.update(cx, |this, cx| {
-                    this.group = index;
-                    this.load(window, cx);
-                    cx.notify();
-                });
-            },
-        );
+        let tabs = Tabs::new("groups", tabs.collect(), self.group, move |index: usize, window, cx| {
+            let _ = view.update(cx, |this, cx| {
+                this.group = index;
+                this.load(window, cx);
+                cx.notify();
+            });
+        });
         let view = cx.entity().downgrade();
-        let scope = TabBar::new("scope")
-            .segmented()
-            .children([t!("common.all_accounts").into_owned(), t!("common.this_account").into_owned()])
-            .selected_index(usize::from(self.only.is_some()))
-            .on_click(move |index, window, cx| {
-                let only = current.clone().filter(|_| *index == 1);
+        let scope = Segments::new(
+            "scope",
+            vec![t!("common.all_accounts").into_owned(), t!("common.this_account").into_owned()],
+            usize::from(self.only.is_some()),
+            move |index: usize, window, cx| {
+                let only = current.clone().filter(|_| index == 1);
                 let _ = view.update(cx, |this, cx| {
                     this.only = only;
                     this.load(window, cx);
                     cx.notify();
                 });
-            });
+            },
+        );
         let rows = self.grid.read(cx).delegate();
         let checked: Vec<_> = rows.checked_rows().map(|row| (row.record.id, row.record.state)).collect();
         let full = rows.rows().len() == LIMIT;
@@ -343,7 +340,7 @@ impl Render for Transfers {
                 .on_click(move |_, window, cx| act.run(ids.clone(), window, cx))
         });
         let selection = h_flex()
-            .px_4()
+            .px_6()
             .py_2()
             .gap_2()
             .child(note(t!("common.selected", n = text::count(checked.len() as u64)), cx))
@@ -354,8 +351,8 @@ impl Render for Transfers {
         let (pause, resume) = (only.clone(), only);
         let body = v_flex()
             .size_full()
-            .child(div().p_4().child(numbers))
-            .child(h_flex().px_4().justify_between().child(tabs).when(several, |this| this.child(scope)))
+            .child(div().px_6().py_4().child(numbers))
+            .child(h_flex().px_6().justify_between().child(tabs).when(several, |this| this.child(scope)))
             .child(selection)
             .child(div().flex_1().min_h_0().child(table(&self.grid)));
         Page::filled(t!("nav.transfers"), body)

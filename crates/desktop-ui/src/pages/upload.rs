@@ -1,14 +1,14 @@
+use crate::material::{Button, text_field};
 use crate::pages::accounts::storage_modes;
 use crate::services;
 use crate::session::session;
 use crate::text;
-use crate::widgets::{Page, Tone, choice, note, notice, pick, section, setting, some_files, some_folders};
+use crate::widgets::{Page, Tone, card, choice, note, notice, pick, setting, some_files, some_folders};
 use application::UploadOptions;
 use domain::{AccountId, AlbumChoice, StorageMode, UploadOrder};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -118,7 +118,7 @@ impl Upload {
                 .child(
                     Button::new(("remove-path", index))
                         .ghost()
-                        .xsmall()
+                        .small()
                         .icon(Icon::new(IconName::X))
                         .tooltip(t!("common.remove").into_owned())
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -202,7 +202,7 @@ impl Render for Placement {
                     cx.notify();
                 });
             }))
-            .when(named, |this| this.child(div().w(px(260.)).child(Input::new(&self.title))));
+            .when(named, |this| this.child(div().w(px(260.)).child(text_field(&self.title))));
         let order = choice("upload-order", &self.order, orders, move |order, _, cx| {
             let _ = b.update(cx, |this, cx| {
                 this.order = order;
@@ -251,7 +251,7 @@ impl Render for Upload {
             });
         });
         let ready = !self.paths.is_empty() && !self.accounts.is_empty() && !self.starting;
-        let options = section(t!("upload.options"))
+        let options = card(t!("upload.options"), cx)
             .gap_0()
             .child(setting(t!("upload.accounts"), t!("upload.accounts_hint"), v_flex().gap_1().children(boxes), cx))
             .child(setting(t!("accounts.mode"), "", mode, cx))

@@ -1,12 +1,12 @@
 use crate::background::{autostart, can_hide};
 use crate::field::Field;
+use crate::material::Button;
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, a_folder, ask, choice, note, notice, pick, section, setting, toggle};
+use crate::widgets::{Page, Question, Tone, a_folder, ask, card, choice, note, notice, pick, setting, toggle};
 use application::HubError;
 use domain::{Concurrency, GlobalSettings, Language, SpaceReserve, ThemeChoice, TransferLimits, parse_bytes};
-use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -229,7 +229,7 @@ impl Render for Settings {
             (ThemeChoice::Dark, label("dark")),
             (ThemeChoice::Black, label("black")),
         ];
-        let appearance = section(label("appearance"))
+        let appearance = card(label("appearance"), cx)
             .gap_0()
             .child(setting(
                 label("language"),
@@ -244,7 +244,7 @@ impl Render for Settings {
                 cx,
             ));
 
-        let behavior = section(label("behavior"))
+        let behavior = card(label("behavior"), cx)
             .gap_0()
             .when_some(self.autostart, |this, on| {
                 let view = cx.entity().downgrade();
@@ -293,7 +293,7 @@ impl Render for Settings {
                 )
             });
         let cache_dir = services::hub(cx).cache_dir().display().to_string();
-        let storage = section(label("temporary_files"))
+        let storage = card(label("temporary_files"), cx)
             .gap_0()
             .child(setting(label("cache_folder"), cache_dir, folder, cx))
             .child(setting(label("cache_limit"), label("cache_limit_hint"), field(&self.cache_limit), cx))
@@ -320,21 +320,21 @@ impl Render for Settings {
             };
             ask(question, window, cx, |window, cx| save(window, cx, |s| s.experimental_enabled = true));
         });
-        let unmetered = section(label("unmetered"))
+        let unmetered = card(label("unmetered"), cx)
             .gap_0()
             .child(notice(Tone::Warning, label("unmetered_warning"), cx))
             .child(setting(label("experimental"), label("experimental_hint"), experimental, cx))
             .child(setting(label("settle"), label("settle_hint"), field(&self.settle), cx))
             .child(setting(label("validation"), label("validation_hint"), field(&self.validation), cx));
 
-        let network = section(label("network")).gap_0().child(setting(
+        let network = card(label("network"), cx).gap_0().child(setting(
             label("proxy"),
             label("proxy_hint"),
             div().w(px(260.)).child(self.proxy.clone()),
             cx,
         ));
 
-        let about = section(label("about"))
+        let about = card(label("about"), cx)
             .gap_0()
             .child(setting(
                 format!("Photon Harbor {}", env!("CARGO_PKG_VERSION")),
@@ -362,10 +362,10 @@ impl Render for Settings {
 
         let body = v_flex()
             .max_w(px(820.))
-            .gap_8()
+            .gap_4()
             .child(appearance)
             .child(behavior)
-            .child(section(label("limits")).gap_0().child(note(label("limits_hint"), cx)).child(self.limits.clone()))
+            .child(card(label("limits"), cx).gap_0().child(note(label("limits_hint"), cx)).child(self.limits.clone()))
             .child(storage)
             .child(unmetered)
             .child(network)

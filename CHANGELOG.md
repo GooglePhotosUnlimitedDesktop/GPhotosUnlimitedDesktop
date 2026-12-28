@@ -17,4 +17,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Backup Doctor, storage audit, replication, duplicate finder, metadata studio
   and clean copies for sharing.
 - Notification area, system notifications and optional start with the system.
+- Uploads in order, by name or by date, and albums created from folders.
+- Material 3 interface: baseline colors in light, dark and pure black, Roboto,
+  Material Symbols and its buttons, switches, chips, lists and dialogs.
 - Scripts, portable package, installer and continuous integration.
+
+### Fixed
+
+- Dialogs that ask for options show their buttons again.
+- Transfers paused by an expired sign-in always say why.

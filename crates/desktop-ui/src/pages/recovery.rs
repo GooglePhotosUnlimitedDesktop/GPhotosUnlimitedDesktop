@@ -1,4 +1,5 @@
 use crate::grid::{Grid, Order, View, table};
+use crate::material::{Button, Tabs};
 use crate::pages::accounts::mode_name;
 use crate::services;
 use crate::session::{Changed, session};
@@ -9,11 +10,9 @@ use application::{RecoveryPlan, RecoveryStatus, plan_totals};
 use domain::{
     AccountId, Ineligible, MediaItem, QuotaCheck, RecoveryOptions, RecoveryState, StorageMode, TransferPayload, TransferState, Verdict,
 };
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::tab::TabBar;
 use gpui_kit::component::table::{Column, TableState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -132,7 +131,7 @@ fn items_view() -> View<MediaItem> {
 fn jobs_view() -> View<Job> {
     let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width)).sortable();
     fn drawn(tone: Tone, words: String, cx: &App) -> AnyElement {
-        let icon = Icon::new(tone.icon()).xsmall().text_color(tone.color(cx));
+        let icon = Icon::new(tone.icon()).small().text_color(tone.color(cx));
         h_flex().gap_1().when(tone != Tone::Plain, |this| this.child(icon)).child(div().truncate().child(words)).into_any_element()
     }
     View {
@@ -350,15 +349,16 @@ impl Recovery {
     fn find(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(plan) = &self.plan else {
             let explain = v_flex()
-                .p_4()
+                .px_6()
+                .py_4()
                 .max_w(px(720.))
                 .gap_3()
-                .child(div().font_semibold().child(t!("recovery.how").into_owned()))
+                .child(div().font_medium().child(t!("recovery.how").into_owned()))
                 .children((1..=5).map(|step| {
                     h_flex()
                         .items_start()
                         .gap_2()
-                        .child(div().w(px(18.)).child(format!("{step}.")))
+                        .child(div().w(px(18.)).flex_shrink_0().child(format!("{step}.")))
                         .child(div().flex_1().child(text::dynamic("recovery", &format!("step_{step}"))))
                 }))
                 .child(note(t!("recovery.read_only"), cx));
@@ -419,7 +419,8 @@ impl Recovery {
             .w(px(340.))
             .h_full()
             .flex_shrink_0()
-            .p_4()
+            .px_6()
+            .py_4()
             .gap_4()
             .overflow_y_scroll()
             .border_l_1()
@@ -433,7 +434,7 @@ impl Recovery {
             });
         v_flex()
             .size_full()
-            .child(div().p_4().child(numbers))
+            .child(div().px_6().py_4().child(numbers))
             .child(
                 h_flex().flex_1().min_h_0().items_stretch().child(div().flex_1().min_w_0().h_full().child(table(&self.items))).child(side),
             )
@@ -445,7 +446,8 @@ impl Recovery {
         let ready = rows.rows().iter().filter(|job| job.awaits_review()).count();
         let chosen = rows.checked_rows().filter(|job| job.awaits_review()).count();
         let bar = h_flex()
-            .p_4()
+            .px_6()
+            .py_4()
             .gap_2()
             .child(div().flex_1().child(note(t!("recovery.ready", n = text::count(ready as u64)), cx)))
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
@@ -470,22 +472,23 @@ impl Recovery {
 impl Render for Recovery {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().downgrade();
-        let tabs = TabBar::new("recovery-tabs")
-            .underline()
-            .children([t!("recovery.tab_find").into_owned(), t!("recovery.tab_progress").into_owned()])
-            .selected_index(usize::from(self.progress))
-            .on_click(move |index, _, cx| {
-                let progress = *index == 1;
+        let tabs = Tabs::new(
+            "recovery-tabs",
+            vec![t!("recovery.tab_find").into_owned(), t!("recovery.tab_progress").into_owned()],
+            usize::from(self.progress),
+            move |index: usize, _, cx| {
+                let progress = index == 1;
                 let _ = view.update(cx, |this, cx| {
                     this.progress = progress;
                     cx.notify();
                 });
-            });
+            },
+        );
         let content = if self.progress { self.jobs(cx) } else { self.find(cx) };
         let body = v_flex()
             .size_full()
-            .child(div().p_4().child(self.safety(cx)))
-            .child(div().px_4().child(tabs))
+            .child(div().px_6().py_4().child(self.safety(cx)))
+            .child(div().px_6().child(tabs))
             .child(div().flex_1().min_h_0().child(content));
         let blocked = !session(cx).read(cx).settings.experimental_enabled || self.status.as_ref().is_none_or(|s| s.suspended.is_some());
         let chosen = self.items.read(cx).delegate().checked_count();

@@ -1,11 +1,10 @@
+use crate::material::{Button, Segments, progress};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Tone, choice, figure, figures, note, save_as, section, status};
+use crate::widgets::{Page, Tone, card, choice, figure, figures, note, save_as, status};
 use domain::{AccountId, MediaItem};
-use gpui_kit::component::button::Button;
-use gpui_kit::component::progress::Progress;
-use gpui_kit::component::tab::TabBar;
+
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -134,18 +133,18 @@ impl Overview {
         });
         let most = groups.iter().map(|group| group.bytes).max().unwrap_or(0);
         let kinds = self.by == By::Kind;
-        let rows = groups.iter().take(GROUPS).enumerate().map(|(index, group)| {
+        let rows = groups.iter().take(GROUPS).map(|group| {
             let label = if kinds { text::dynamic("kind", &group.label) } else { group.label.clone() };
             h_flex()
                 .gap_4()
                 .py_1()
                 .child(div().w(px(180.)).truncate().child(label))
-                .child(div().flex_1().child(Progress::new(("share", index)).value(text::percent(group.bytes, most))))
+                .child(div().flex_1().child(progress(text::percent(group.bytes, most), cx)))
                 .child(div().w(px(90.)).text_right().text_color(cx.theme().muted_foreground).child(text::count(group.items)))
                 .child(div().w(px(90.)).text_right().child(text::bytes(group.bytes)))
         });
         let hidden = groups.len().saturating_sub(GROUPS);
-        section(t!("overview.where"))
+        card(t!("overview.where"), cx)
             .child(h_flex().justify_between().child(note(t!("overview.where_hint"), cx)).child(pick))
             .child(if groups.is_empty() { note(t!("overview.nothing_charged"), cx) } else { v_flex().children(rows) })
             .when(hidden > 0, |this| this.child(note(t!("overview.more_groups", n = text::count(hidden as u64)), cx)))
@@ -156,17 +155,18 @@ impl Overview {
         let session = session(cx);
         let several = session.read(cx).profiles.len() > 1;
         let view = cx.entity().downgrade();
-        let scope = TabBar::new("scope")
-            .segmented()
-            .children([t!("common.this_account").into_owned(), t!("common.all_accounts").into_owned()])
-            .selected_index(usize::from(self.all))
-            .on_click(move |index, window, cx| {
-                let all = *index == 1;
+        let scope = Segments::new(
+            "scope",
+            vec![t!("common.this_account").into_owned(), t!("common.all_accounts").into_owned()],
+            usize::from(self.all),
+            move |index: usize, window, cx| {
+                let all = index == 1;
                 let _ = view.update(cx, |this, cx| {
                     this.all = all;
                     this.load(window, cx);
                 });
-            });
+            },
+        );
         let numbers = figures()
             .child(figure(text::bytes(report.charged_bytes), t!("overview.charged"), cx))
             .child(figure(text::count(report.charged_items), t!("overview.charged_items"), cx))
@@ -187,7 +187,7 @@ impl Overview {
                 status(if at.is_some() { Tone::Plain } else { Tone::Warning }, line, cx).text_sm()
             })
             .collect();
-        let measured = section(t!("overview.usage"))
+        let measured = card(t!("overview.usage"), cx)
             .child(numbers)
             .when(report.trashed_charged_bytes > 0, |this| {
                 this.child(note(t!("overview.in_trash", size = text::bytes(report.trashed_charged_bytes)), cx))
@@ -231,12 +231,12 @@ impl Overview {
             .collect();
         v_flex()
             .max_w(px(1000.))
-            .gap_8()
+            .gap_4()
             .when(several, |this| this.child(h_flex().child(scope)))
             .child(measured)
             .child(self.breakdown(report, cx))
-            .when(!largest.is_empty(), |this| this.child(section(t!("overview.largest")).child(v_flex().children(largest))))
-            .when(!history.is_empty(), |this| this.child(section(t!("overview.history")).child(v_flex().children(history))))
+            .when(!largest.is_empty(), |this| this.child(card(t!("overview.largest"), cx).child(v_flex().children(largest))))
+            .when(!history.is_empty(), |this| this.child(card(t!("overview.history"), cx).child(v_flex().children(history))))
     }
 }
 

@@ -1,16 +1,15 @@
 use crate::grid::{Grid, Order, View, table};
+use crate::material::{Button, Tabs};
 use crate::services;
 use crate::session::session;
 use crate::text;
 use crate::widgets::{Page, Question, Tone, a_folder, ask, empty, note, pick, status, toggle};
 use application::{Discard, Progress, RemoteDuplicate};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::tab::TabBar;
 use gpui_kit::component::table::{Column, TableState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use media_engine::{DuplicateGroup, DuplicateKind};
@@ -204,7 +203,7 @@ impl Duplicates {
     }
 
     fn line(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
-        let row = h_flex().h(px(36.)).px_4().gap_3().border_b_1().border_color(cx.theme().border);
+        let row = h_flex().h(px(36.)).px_6().gap_3().border_b_1().border_color(cx.theme().border);
         match self.lines[index] {
             Line::Heading(group) => {
                 let found = &self.groups[group];
@@ -228,7 +227,7 @@ impl Duplicates {
                 .child(
                     Button::new(("open", id))
                         .ghost()
-                        .xsmall()
+                        .small()
                         .icon(Icon::new(IconName::Eye))
                         .tooltip(t!("common.open").into_owned())
                         .on_click(move |_, _, cx| cx.open_with_system(&open)),
@@ -236,7 +235,7 @@ impl Duplicates {
                 .child(
                     Button::new(("reveal", id))
                         .ghost()
-                        .xsmall()
+                        .small()
                         .icon(Icon::new(IconName::FolderOpen))
                         .tooltip(t!("common.open_folder").into_owned())
                         .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
@@ -250,7 +249,8 @@ impl Duplicates {
         let view = cx.entity().downgrade();
         let folder = self.folder.as_ref().map_or_else(|| t!("duplicates.choose").into_owned(), |folder| folder.display().to_string());
         let bar = h_flex()
-            .p_4()
+            .px_6()
+            .py_4()
             .gap_3()
             .child(Button::new("folder").label(t!("common.choose_folder").into_owned()).disabled(self.looking.is_some()).on_click(
                 cx.listener(|_, _, window, cx| {
@@ -276,7 +276,7 @@ impl Duplicates {
             let (done, total) = progress.read();
             let stop = progress.clone();
             h_flex()
-                .px_4()
+                .px_6()
                 .gap_3()
                 .child(note(t!("duplicates.looking", done = text::count(done as u64), total = text::count(total as u64)), cx))
                 .child(Button::new("stop").small().label(t!("common.stop").into_owned()).on_click(move |_, _, _| stop.stop()))
@@ -296,7 +296,7 @@ impl Duplicates {
                 size = text::bytes(self.marked_size())
             );
             let bar = h_flex()
-                .px_4()
+                .px_6()
                 .pb_2()
                 .gap_2()
                 .child(div().flex_1().child(note(summary, cx)))
@@ -325,7 +325,7 @@ impl Duplicates {
             .size_full()
             .child(bar)
             .when(self.similar, |this| {
-                this.child(div().px_4().pb_3().child(status(Tone::Plain, t!("duplicates.similar_hint"), cx).text_sm()))
+                this.child(div().px_6().pb_3().child(status(Tone::Plain, t!("duplicates.similar_hint"), cx).text_sm()))
             })
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element()
@@ -346,12 +346,12 @@ pub fn follow<V: 'static>(progress: &Arc<Progress>, window: &Window, cx: &mut Co
 impl Render for Duplicates {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().downgrade();
-        let tabs = TabBar::new("duplicate-tabs")
-            .underline()
-            .children([t!("duplicates.here").into_owned(), t!("duplicates.between").into_owned()])
-            .selected_index(usize::from(self.accounts))
-            .on_click(move |index, window, cx| {
-                let accounts = *index == 1;
+        let tabs = Tabs::new(
+            "duplicate-tabs",
+            vec![t!("duplicates.here").into_owned(), t!("duplicates.between").into_owned()],
+            usize::from(self.accounts),
+            move |index: usize, window, cx| {
+                let accounts = index == 1;
                 let _ = view.update(cx, |this, cx| {
                     this.accounts = accounts;
                     if accounts {
@@ -359,17 +359,18 @@ impl Render for Duplicates {
                     }
                     cx.notify();
                 });
-            });
+            },
+        );
         let content = if self.accounts {
             v_flex()
                 .size_full()
-                .child(div().p_4().child(note(t!("duplicates.between_hint"), cx)))
+                .child(div().px_6().py_4().child(note(t!("duplicates.between_hint"), cx)))
                 .child(div().flex_1().min_h_0().child(table(&self.remote)))
                 .into_any_element()
         } else {
             self.local(cx)
         };
-        let body = v_flex().size_full().child(div().px_4().pt_2().child(tabs)).child(div().flex_1().min_h_0().child(content));
+        let body = v_flex().size_full().child(div().px_6().pt_2().child(tabs)).child(div().flex_1().min_h_0().child(content));
         let page = Page::filled(t!("nav.duplicates"), body);
         if self.accounts {
             return page;

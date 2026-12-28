@@ -1,3 +1,4 @@
+use crate::material::{Button, dialog_actions, dialog_surface, dialog_title, list, text_field};
 use crate::pages::upload::Placement;
 use crate::services;
 use crate::session::{Changed, session};
@@ -7,12 +8,10 @@ use application::HubError;
 use chrono::{Local, NaiveDate, NaiveTime, TimeZone as _, Timelike as _};
 use domain::{AccountId, BackupRule, FileKinds, Schedule, parse_bytes};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::DialogButtonProps;
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::input::InputState;
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{Icon, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -105,18 +104,13 @@ impl Backup {
             last_run_ms: None,
         });
         let form = cx.new(|cx| RuleForm::new(rule, window, cx));
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let saved = form.clone();
-            dialog
-                .title(title.clone())
+            dialog_surface(dialog, cx)
+                .title(dialog_title(title.clone()))
                 .w(px(640.))
                 .child(div().id("rule-form").max_h(px(460.)).overflow_y_scroll().child(form.clone()))
-                .button_props(
-                    DialogButtonProps::default()
-                        .ok_text(t!("common.save").into_owned())
-                        .cancel_text(t!("common.cancel").into_owned())
-                        .show_cancel(true),
-                )
+                .footer(dialog_actions(t!("common.save").into_owned(), cx))
                 .on_ok(move |_, window, cx| match saved.read(cx).result(cx) {
                     Ok(rules) => {
                         services::act(cx, window, move |hub| rules.iter().try_for_each(|rule| hub.save_backup_rule(rule).map(drop)));
@@ -189,7 +183,7 @@ impl Backup {
         );
     }
 
-    fn row(&self, rule: &BackupRule, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn row(&self, rule: &BackupRule, cx: &mut Context<Self>) -> Div {
         let id = rule.id as usize;
         let running = self.running.contains(&rule.id);
         let details = [schedule_text(rule.schedule), t!("backup.last", at = text::date_time_or_never(rule.last_run_ms)).into_owned()];
@@ -216,10 +210,7 @@ impl Backup {
                     .item(act("remove", |this, rule, window, cx| this.remove(&rule, window, cx)).danger())
             });
         h_flex()
-            .py_3()
             .gap_4()
-            .border_b_1()
-            .border_color(cx.theme().border)
             .child(toggle(("rule-on", id), rule.enabled, move |on, window, cx| {
                 let rule = BackupRule { enabled: on, ..switched.clone() };
                 services::act(cx, window, move |hub| hub.save_backup_rule(&rule).map(drop));
@@ -254,7 +245,7 @@ impl Render for Backup {
             return Page::filled(title, empty(IconName::FolderSync, t!("backup.empty"), t!("backup.empty_hint"), cx)).action(add);
         }
         let rows: Vec<_> = self.rules.iter().map(|rule| self.row(rule, cx)).collect();
-        let body = v_flex().max_w(px(900.)).gap_4().child(v_flex().children(rows)).child(note(t!("backup.kept"), cx));
+        let body = v_flex().max_w(px(900.)).gap_4().child(list(rows, cx)).child(note(t!("backup.kept"), cx));
         Page::scrolling(title, body).action(add)
     }
 }
@@ -366,15 +357,12 @@ impl RuleForm {
         let mut rule = self.rule.clone();
         let rows = list(&mut rule).iter().enumerate().map(|(index, path)| {
             h_flex().gap_2().child(div().flex_1().min_w_0().truncate().text_sm().child(path.display().to_string())).child(
-                Button::new((name, index))
-                    .ghost()
-                    .xsmall()
-                    .icon(Icon::new(IconName::X))
-                    .tooltip(t!("common.remove").into_owned())
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                Button::new((name, index)).ghost().small().icon(Icon::new(IconName::X)).tooltip(t!("common.remove").into_owned()).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         list(&mut this.rule).remove(index);
                         cx.notify();
-                    })),
+                    }),
+                ),
             )
         });
         let rows: Vec<_> = rows.collect();
@@ -422,7 +410,7 @@ impl Render for RuleForm {
             (FileKinds::PhotosOnly, t!("common.photos").into_owned()),
             (FileKinds::VideosOnly, t!("common.videos").into_owned()),
         ];
-        let small = |state: &Entity<InputState>| div().w(px(130.)).child(Input::new(state));
+        let small = |state: &Entity<InputState>| div().w(px(130.)).child(text_field(state));
         let when = h_flex()
             .gap_2()
             .when(self.when == When::Every, |this| this.child(small(&self.every)).child(t!("backup.minutes").into_owned()))
@@ -453,7 +441,7 @@ impl Render for RuleForm {
             .child(setting(
                 t!("backup.extensions"),
                 t!("backup.extensions_hint"),
-                div().w(px(220.)).child(Input::new(&self.extensions)),
+                div().w(px(220.)).child(text_field(&self.extensions)),
                 cx,
             ))
             .child(setting(t!("backup.sizes"), t!("backup.sizes_hint"), range(&self.sizes), cx))

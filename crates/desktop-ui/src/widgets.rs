@@ -1,10 +1,10 @@
 //! Small building blocks shared by the pages.
 
+use crate::material::{self, Select, Switch};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariant};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::button::ButtonVariant;
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -23,7 +23,7 @@ pub struct Page {
 impl Page {
     /// The body scrolls as a whole.
     pub fn scrolling(title: impl Into<SharedString>, body: impl IntoElement) -> Self {
-        let body = div().id("page-body").size_full().overflow_y_scrollbar().child(div().p_4().child(body));
+        let body = div().id("page-body").size_full().overflow_y_scrollbar().child(div().px_6().pb_6().pt_2().child(body));
         Self::filled(title, body)
     }
 
@@ -48,16 +48,15 @@ impl RenderOnce for Page {
         let heading = v_flex()
             .min_w_0()
             .flex_1()
-            .child(div().text_lg().font_semibold().child(self.title))
+            .child(div().text_2xl().child(self.title))
             .when_some(self.hint, |this, hint| this.child(div().text_sm().text_color(cx.theme().muted_foreground).child(hint)));
         let header = h_flex()
             .flex_shrink_0()
-            .px_4()
-            .py_3()
+            .px_6()
+            .pt_5()
+            .pb_3()
             .gap_4()
             .justify_between()
-            .border_b_1()
-            .border_color(cx.theme().border)
             .child(heading)
             .child(h_flex().gap_2().flex_shrink_0().children(self.actions));
         v_flex().size_full().min_w_0().child(header).child(div().flex_1().min_h_0().w_full().child(self.body))
@@ -65,7 +64,7 @@ impl RenderOnce for Page {
 }
 
 pub fn section(title: impl Into<SharedString>) -> Div {
-    v_flex().w_full().gap_3().child(div().font_semibold().child(title.into()))
+    v_flex().w_full().gap_3().child(div().font_medium().child(title.into()))
 }
 
 /// Supporting text.
@@ -77,12 +76,17 @@ pub fn note(text: impl Into<SharedString>, cx: &App) -> Div {
 pub fn figure(value: impl Into<SharedString>, label: impl Into<SharedString>, cx: &App) -> Div {
     v_flex()
         .min_w(px(132.))
-        .child(div().text_xl().font_semibold().child(value.into()))
+        .child(div().text_2xl().child(value.into()))
         .child(div().text_sm().text_color(cx.theme().muted_foreground).child(label.into()))
 }
 
 pub fn figures() -> Div {
     h_flex().w_full().flex_wrap().items_start().gap_x_8().gap_y_4()
+}
+
+/// A titled group, on a card.
+pub fn card(title: impl Into<SharedString>, cx: &App) -> Div {
+    section(title).p_4().rounded(px(12.)).bg(cx.theme().group_box)
 }
 
 /// Name and explanation on the left, the control on the right.
@@ -98,7 +102,7 @@ pub fn setting(label: impl Into<SharedString>, hint: impl Into<SharedString>, co
 }
 
 pub fn toggle(id: impl Into<ElementId>, on: bool, change: impl Fn(bool, &mut Window, &mut App) + 'static) -> Switch {
-    Switch::new(id).checked(on).on_change(move |value, window, cx| change(*value, window, cx))
+    Switch::new(id, on, change)
 }
 
 /// A button that shows the current option and offers the others.
@@ -107,10 +111,10 @@ pub fn choice<T: Clone + PartialEq + 'static>(
     current: &T,
     options: Vec<(T, String)>,
     pick: impl Fn(T, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
+) -> Select {
     let label = options.iter().find(|(value, _)| value == current).map(|(_, label)| label.clone()).unwrap_or_default();
     let (current, pick) = (current.clone(), Rc::new(pick));
-    Button::new(id).outline().label(label).dropdown_caret(true).dropdown_menu(move |menu, _, _| {
+    Select::new(id, label, move |menu, _, _| {
         let menu = menu.scrollable(options.len() > 12).max_h(px(360.));
         options.iter().fold(menu, |menu, (value, label)| {
             let (picked, pick) = (value.clone(), pick.clone());
@@ -118,6 +122,17 @@ pub fn choice<T: Clone + PartialEq + 'static>(
             menu.item(item.on_click(move |_, window, cx| pick(picked.clone(), window, cx)))
         })
     })
+}
+
+/// A [`choice`] that narrows a list, unless it stands on the first option.
+pub fn filter_choice<T: Clone + PartialEq + 'static>(
+    id: impl Into<ElementId>,
+    current: &T,
+    options: Vec<(T, String)>,
+    pick: impl Fn(T, &mut Window, &mut App) + 'static,
+) -> Select {
+    let used = options.first().is_some_and(|(first, _)| first != current);
+    choice(id, current, options, pick).filter(used)
 }
 
 /// Fills an area that has nothing to show, and says what to do about it.
@@ -168,7 +183,7 @@ pub fn status(tone: Tone, text: impl Into<SharedString>, cx: &App) -> Div {
         .gap_2()
         .items_start()
         .min_w_0()
-        .child(div().pt(px(2.)).child(Icon::new(tone.icon()).small().text_color(tone.color(cx))))
+        .child(div().pt(px(4.)).child(Icon::new(tone.icon()).with_size(px(18.)).text_color(tone.color(cx))))
         .child(div().min_w_0().flex_1().child(text.into()))
 }
 
@@ -193,11 +208,11 @@ pub struct Question {
 
 pub fn ask(question: Question, window: &mut Window, cx: &mut App, accepted: impl Fn(&mut Window, &mut App) + 'static) {
     let (question, accepted) = (Rc::new(question), Rc::new(accepted));
-    window.open_alert_dialog(cx, move |dialog, _, _| {
+    window.open_alert_dialog(cx, move |dialog, _, cx| {
         let accepted = accepted.clone();
-        dialog
+        material::dialog_surface(dialog, cx)
             .confirm()
-            .title(question.title.clone())
+            .title(material::dialog_title(question.title.clone()))
             .description(question.text.clone())
             .ok_text(question.accept.clone())
             .ok_variant(if question.danger { ButtonVariant::Danger } else { ButtonVariant::Primary })

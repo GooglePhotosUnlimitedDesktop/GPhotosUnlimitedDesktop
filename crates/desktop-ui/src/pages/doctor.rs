@@ -1,12 +1,12 @@
+use crate::material::Button;
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, ask, figure, figures, note, section, setting, status};
+use crate::widgets::{Page, Question, Tone, ask, card, figure, figures, note, setting, status};
 use application::{DoctorReport, Finding, FolderReport, Severity};
 use domain::AccountId;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -217,17 +217,17 @@ impl Render for Doctor {
                 };
                 status(tone, finding_text(finding), cx)
             });
-            body = body.child(section(t!("doctor.checks")).children(findings));
+            body = body.child(card(t!("doctor.checks"), cx).children(findings));
             let failures: Vec<_> = report.failures.iter().map(|group| self.failure(group, cx)).collect();
             body = body.child(
-                section(t!("doctor.failures"))
+                card(t!("doctor.failures"), cx)
                     .gap_0()
                     .when(failures.is_empty(), |this| this.child(div().pt_2().child(note(t!("doctor.no_failures"), cx))))
                     .children(failures),
             );
             let folders: Vec<_> = report.folders.iter().map(|folder| Self::folder(folder, cx)).collect();
             if !folders.is_empty() {
-                body = body.child(section(t!("doctor.folders")).gap_6().children(folders));
+                body = body.child(card(t!("doctor.folders"), cx).gap_6().children(folders));
             }
         } else if self.checking {
             body = body.child(note(t!("doctor.checking"), cx));
@@ -241,7 +241,7 @@ impl Render for Doctor {
             .loading(self.rebuilding)
             .disabled(self.rebuilding)
             .on_click(cx.listener(|this, _, window, cx| this.rebuild(window, cx)));
-        let tools = section(t!("doctor.tools"))
+        let tools = card(t!("doctor.tools"), cx)
             .gap_0()
             .child(setting(t!("doctor.cache"), t!("doctor.cache_hint", size = text::bytes(self.orphaned)), clean, cx))
             .child(setting(t!("doctor.rebuild_name"), t!("doctor.rebuild_hint"), rebuild, cx));

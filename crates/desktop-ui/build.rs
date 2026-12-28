@@ -1,8 +1,26 @@
-//! Gives the Windows executable its icon and version information.
+//! Embeds the Material Symbols and gives the Windows executable its icon and
+//! version information.
 
 use std::path::PathBuf;
 
+/// Writes a lookup from the names of the kit to the files that replace them.
+fn icons() {
+    println!("cargo:rerun-if-changed=assets/icons");
+    let folder = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/icons");
+    let map = std::fs::read_to_string(folder.join("map.txt")).unwrap();
+    let mut code = String::from("fn material(name: &str) -> Option<&'static [u8]> {\n    Some(match name {\n");
+    for line in map.lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        let (name, symbol) = line.split_once(' ').unwrap();
+        let file = folder.join(format!("{}.svg", symbol.replace(":fill", "-fill")));
+        assert!(file.is_file(), "{} is missing: run scripts/fetch-icons.ps1", file.display());
+        code += &format!("        {name:?} => include_bytes!({:?}),\n", file.display().to_string());
+    }
+    code += "        _ => return None,\n    })\n}\n";
+    std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("icons.rs"), code).unwrap();
+}
+
 fn main() {
+    icons();
     println!("cargo:rerun-if-changed=assets/icon.ico");
     println!("cargo:rerun-if-changed=build.rs");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {

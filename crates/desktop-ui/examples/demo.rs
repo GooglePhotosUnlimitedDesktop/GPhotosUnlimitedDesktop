@@ -117,8 +117,9 @@ fn main() {
     // Opens without taking the keyboard, to capture pages while working.
     let behind = has("behind");
     let (hub, handle) = (world.hub.clone(), runtime.handle().clone());
-    gpui_kit::application().with_assets(gpui_kit::assets::AllAssets).run(move |cx| {
+    gpui_kit::application().with_assets(desktop_ui::icons::Icons).run(move |cx| {
         gpui_kit::init(cx);
+        desktop_ui::material::install_fonts(cx);
         text::set_language(language);
         theme::apply(look, None, cx);
         services::install(hub, handle, cx);

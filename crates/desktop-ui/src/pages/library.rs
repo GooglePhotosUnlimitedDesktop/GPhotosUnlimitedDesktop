@@ -1,20 +1,19 @@
 use crate::catalog::{Catalog, Thumbnail};
+use crate::material::{Button, Segments, dialog_actions, dialog_surface, dialog_title, search_field, text_field};
 use crate::pages::downloads::{DownloadForm, announce_queued};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, ask, choice, empty, note, save_as};
+use crate::widgets::{Page, Question, ask, empty, filter_choice, note, save_as};
 use application::{BatchOutcome, HubError};
 use domain::{AccountId, Album, MediaItem, MediaKind, QuotaState};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::tab::TabBar;
 use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableEvent, TableState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, ElementExt as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, ElementExt as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -317,18 +316,13 @@ impl Library {
 
     fn download(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (form, view) = (DownloadForm::new(cx), cx.entity().downgrade());
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let (request, view) = (form.clone(), view.clone());
-            dialog
-                .title(t!("library.download_title").into_owned())
+            dialog_surface(dialog, cx)
+                .title(dialog_title(t!("library.download_title").into_owned()))
                 .w(px(560.))
                 .child(form.clone())
-                .button_props(
-                    gpui_kit::component::dialog::DialogButtonProps::default()
-                        .ok_text(t!("downloads.start").into_owned())
-                        .cancel_text(t!("common.cancel").into_owned())
-                        .show_cancel(true),
-                )
+                .footer(dialog_actions(t!("downloads.start").into_owned(), cx))
                 .on_ok(move |_, window, cx| {
                     let request = request.read(cx).request.clone();
                     let _ = view.update(cx, |this, cx| {
@@ -355,16 +349,11 @@ impl Library {
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, _, cx| {
             let (title, view) = (name.clone(), view.clone());
-            dialog
-                .title(t!("library.album_title").into_owned())
+            dialog_surface(dialog, cx)
+                .title(dialog_title(t!("library.album_title").into_owned()))
                 .w(px(420.))
-                .child(v_flex().gap_2().child(Input::new(&name)).child(note(t!("library.album_hint"), cx)))
-                .button_props(
-                    gpui_kit::component::dialog::DialogButtonProps::default()
-                        .ok_text(t!("library.add_to_album").into_owned())
-                        .cancel_text(t!("common.cancel").into_owned())
-                        .show_cancel(true),
-                )
+                .child(v_flex().gap_2().child(text_field(&name)).child(note(t!("library.album_hint"), cx)))
+                .footer(dialog_actions(t!("library.add_to_album").into_owned(), cx))
                 .on_ok(move |_, window, cx| {
                     let title = title.read(cx).value().trim().to_owned();
                     if title.is_empty() {
@@ -456,9 +445,11 @@ impl Library {
         }
     }
 
-    fn picture(catalog: &Catalog, item: &MediaItem, cx: &App) -> AnyElement {
+    /// Images are not clipped by the corners of what holds them, so they take
+    /// the same `radius`.
+    fn picture(catalog: &Catalog, item: &MediaItem, radius: Pixels, cx: &App) -> AnyElement {
         match catalog.thumbnail(&item.media_key) {
-            Some(Thumbnail::Ready(image)) => img(image.clone()).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+            Some(Thumbnail::Ready(image)) => img(image.clone()).size_full().rounded(radius).object_fit(ObjectFit::Cover).into_any_element(),
             unready => {
                 let icon = match (unready, item.kind) {
                     (Some(Thumbnail::Unavailable), _) => IconName::ImageOff,
@@ -472,7 +463,7 @@ impl Library {
 
     fn tile(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let catalog = self.catalog.read(cx);
-        let frame = div().size(px(TILE)).flex_shrink_0().rounded(cx.theme().radius).bg(cx.theme().muted).overflow_hidden();
+        let frame = div().size(px(TILE)).flex_shrink_0().rounded(px(12.)).bg(cx.theme().muted).overflow_hidden();
         let Some(item) = catalog.item(index).cloned() else { return frame.into_any_element() };
         let selected = catalog.selected.contains_key(&item.media_key);
         let label = |words: String| div().px_1().rounded(px(3.)).bg(cx.theme().background.opacity(0.85)).text_xs().child(words);
@@ -491,12 +482,12 @@ impl Library {
             .relative()
             .border_2()
             .border_color(if selected { cx.theme().primary } else { cx.theme().transparent })
-            .child(Self::picture(catalog, &item, cx))
+            .child(Self::picture(catalog, &item, px(10.), cx))
             .child(
                 div()
                     .absolute()
-                    .top_1()
-                    .left_1()
+                    .top_2()
+                    .left_2()
                     .p(px(2.))
                     .rounded(px(4.))
                     .bg(cx.theme().background.opacity(0.85))
@@ -504,9 +495,9 @@ impl Library {
                     .child(check(&self.catalog, &item, cx)),
             )
             .when(item.is_favorite, |this| {
-                this.child(div().absolute().top_1().right_1().child(Icon::new(IconName::Star).small().text_color(cx.theme().warning)))
+                this.child(div().absolute().top_2().right_2().child(Icon::new(IconName::Star).small().text_color(cx.theme().warning)))
             })
-            .child(h_flex().absolute().bottom_1().right_1().gap_1().children(facts))
+            .child(h_flex().absolute().bottom_2().right_2().gap_1().children(facts))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 let choosing = !this.catalog.read(cx).selected.is_empty() || event.modifiers().secondary(cx);
                 if choosing {
@@ -521,14 +512,19 @@ impl Library {
 
     fn line(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let catalog = self.catalog.read(cx);
-        let row = h_flex().h(px(LINE)).px_4().gap_3().border_b_1().border_color(cx.theme().border);
+        let row = h_flex().h(px(LINE)).px_6().gap_3().border_b_1().border_color(cx.theme().border);
         let Some(item) = catalog.item(index).cloned() else { return row.into_any_element() };
         let muted = cx.theme().muted_foreground;
         let shown = item.clone();
         row.id(ElementId::Name(format!("line-{}", item.media_key).into()))
             .hover(|style| style.bg(cx.theme().list_hover))
             .child(check(&self.catalog, &item, cx))
-            .child(div().size(px(40.)).rounded(px(4.)).overflow_hidden().bg(cx.theme().muted).child(Self::picture(catalog, &item, cx)))
+            .child(div().size(px(40.)).rounded(px(8.)).overflow_hidden().bg(cx.theme().muted).child(Self::picture(
+                catalog,
+                &item,
+                px(8.),
+                cx,
+            )))
             .child(
                 v_flex()
                     .flex_1()
@@ -570,7 +566,7 @@ impl Library {
             .size_full()
             .into_any_element(),
             Layout::Grid => {
-                let columns = (((f32::from(self.width) - 32. + GAP) / (TILE + GAP)).floor() as usize).max(1);
+                let columns = (((f32::from(self.width) - 48. + GAP) / (TILE + GAP)).floor() as usize).max(1);
                 uniform_list(
                     ("library-grid", columns),
                     total.div_ceil(columns),
@@ -580,7 +576,7 @@ impl Library {
                             .map(|row| {
                                 let tiles: Vec<_> =
                                     (row * columns..((row + 1) * columns).min(total)).map(|index| this.tile(index, cx)).collect();
-                                h_flex().px_4().pb(px(GAP)).gap(px(GAP)).children(tiles)
+                                h_flex().px_6().pb(px(GAP)).gap(px(GAP)).children(tiles)
                             })
                             .collect::<Vec<_>>()
                     }),
@@ -617,30 +613,30 @@ impl Library {
         ];
         let (a, b, c, d, e, f) = (view(), view(), view(), view(), view(), view());
         h_flex()
-            .px_4()
+            .px_6()
             .py_2()
             .gap_2()
             .flex_wrap()
-            .child(div().w(px(220.)).child(Input::new(&self.search)))
-            .child(choice("show", &Show::of(&filter), shows, move |show: Show, window, cx| {
+            .child(div().w(px(280.)).child(search_field(&self.search, cx)))
+            .child(filter_choice("show", &Show::of(&filter), shows, move |show: Show, window, cx| {
                 Self::filter_from(&a, window, cx, |f| show.apply(f))
             }))
-            .child(choice("kind", &filter.kind, kinds, move |kind, window, cx| Self::filter_from(&b, window, cx, |f| f.kind = kind)))
-            .child(choice("year", &filter.year, years, move |year, window, cx| {
+            .child(filter_choice("kind", &filter.kind, kinds, move |kind, window, cx| Self::filter_from(&b, window, cx, |f| f.kind = kind)))
+            .child(filter_choice("year", &filter.year, years, move |year, window, cx| {
                 Self::filter_from(&c, window, cx, |f| {
                     f.year = year;
                     f.month = f.month.filter(|_| year.is_some());
                 });
             }))
             .when(filter.year.is_some(), |this| {
-                this.child(choice("month", &filter.month, months, move |month, window, cx| {
+                this.child(filter_choice("month", &filter.month, months, move |month, window, cx| {
                     Self::filter_from(&d, window, cx, |f| f.month = month)
                 }))
             })
-            .child(choice("album", &filter.collection_id, albums, move |album, window, cx| {
+            .child(filter_choice("album", &filter.collection_id, albums, move |album, window, cx| {
                 Self::filter_from(&e, window, cx, |f| f.collection_id = album)
             }))
-            .child(choice("sort", &filter.sort, sorts, move |sort, window, cx| Self::filter_from(&f, window, cx, |f| f.sort = sort)))
+            .child(filter_choice("sort", &filter.sort, sorts, move |sort, window, cx| Self::filter_from(&f, window, cx, |f| f.sort = sort)))
     }
 
     fn selection_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -676,7 +672,7 @@ impl Library {
                 )
             });
         h_flex()
-            .px_4()
+            .px_6()
             .pb_2()
             .gap_1()
             .child(div().pr_2().child(note(count, cx)))
@@ -708,17 +704,18 @@ impl Render for Library {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().downgrade();
         let layouts = [Layout::Grid, Layout::List, Layout::Table];
-        let layout = TabBar::new("layout")
-            .segmented()
-            .children([t!("library.grid").into_owned(), t!("library.list").into_owned(), t!("library.table").into_owned()])
-            .selected_index(layouts.iter().position(|l| *l == self.layout).unwrap_or(0))
-            .on_click(move |index, _, cx| {
-                let layout = layouts[*index];
+        let layout = Segments::new(
+            "layout",
+            vec![t!("library.grid").into_owned(), t!("library.list").into_owned(), t!("library.table").into_owned()],
+            layouts.iter().position(|l| *l == self.layout).unwrap_or(0),
+            move |index: usize, _, cx| {
+                let layout = layouts[index];
                 let _ = view.update(cx, |this, cx| {
                     this.layout = layout;
                     cx.notify();
                 });
-            });
+            },
+        );
         let view = cx.entity().downgrade();
         let area = div().flex_1().min_h_0().w_full().child(self.items(cx)).on_prepaint(move |bounds, window, cx| {
             let view = view.clone();
@@ -808,10 +805,11 @@ impl Render for Details {
             .child(div().w_full().h(px(240.)).rounded(cx.theme().radius).overflow_hidden().bg(cx.theme().muted).child(Library::picture(
                 self.catalog.read(cx),
                 item,
+                cx.theme().radius,
                 cx,
             )))
             .child(
-                v_flex().gap_2().child(t!("library.caption").into_owned()).child(Input::new(&self.caption)).child(
+                v_flex().gap_2().child(t!("library.caption").into_owned()).child(text_field(&self.caption)).child(
                     h_flex().child(
                         Button::new("save-caption")
                             .small()

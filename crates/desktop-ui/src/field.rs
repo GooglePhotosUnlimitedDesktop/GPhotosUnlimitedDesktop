@@ -1,6 +1,7 @@
 //! Text fields that report a value when the user is done with them.
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use crate::material::text_field;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
 /// Calls `commit` on Enter and when the focus leaves, if the text changed.
@@ -43,6 +44,6 @@ impl Field {
 
 impl Render for Field {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Input::new(&self.state)
+        text_field(&self.state)
     }
 }
