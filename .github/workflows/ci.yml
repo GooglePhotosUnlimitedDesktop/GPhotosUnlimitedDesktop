@@ -32,18 +32,25 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
 
-  # Everything but the window. The window is not announced for these systems.
-  core:
+  unix:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal --component clippy
       - uses: Swatinem/rust-cache@v2
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
-      - run: cargo clippy --workspace --exclude desktop-ui --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --exclude desktop-ui --locked
+        run: ./scripts/linux-deps.sh xvfb imagemagick mesa-vulkan-drivers
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      # Opens the real window with simulated accounts and keeps a picture.
+      - run: ./scripts/window-check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-${{ matrix.os }}
+          path: target/window.png
+          if-no-files-found: warn
