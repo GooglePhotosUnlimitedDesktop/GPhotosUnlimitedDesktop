@@ -18,7 +18,7 @@
 | Notification area | Implemented on Windows and macOS, tried by hand only on Windows; not on Linux, where closing the window quits |
 | Start with the system | Implemented, not tried after a real restart |
 | Command line | Planned |
-| Linux and macOS window | Planned |
+| Linux and macOS window | Built, tested and opened by CI on Ubuntu x64 and an Intel Mac; not used by hand yet. Apple silicon not tested yet |
 
 ## Known limitations
 

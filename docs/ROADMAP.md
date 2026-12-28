@@ -4,8 +4,9 @@ Nothing here is a promise.
 
 1. Validate the protocol on dedicated accounts and record the results in
    [PROVENANCE](PROVENANCE.md).
-2. Test the window on Linux and macOS, with their notification areas.
-3. Sign the Windows packages.
+2. Try the Linux and macOS packages by hand on real computers, and add a
+   notification area on Linux.
+3. Sign the Windows and macOS packages.
 4. A command line on top of `Hub`.
 5. Markers for WebP and Matroska, if they can be proven reversible.
 6. Clean copies of PNG, HEIC and video.
