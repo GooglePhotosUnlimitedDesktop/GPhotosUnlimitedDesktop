@@ -1,0 +1,34 @@
+# Transfer engine
+
+Uploads, downloads, replication and recovery share one queue on disk.
+
+## Limits
+
+| Setting | Automatic | Custom | Unlimited |
+| --- | --- | --- | --- |
+| Parallel downloads, uploads, operations | Starts from the hardware and grows while work succeeds | The user's number | No ceiling until the server refuses |
+| Download and upload speed | - | Bytes per second | Default |
+
+There is no built-in maximum. When the server answers with a rate limit the
+allowance is halved, also in *Unlimited*; the program does not try to work
+around limits set by the server. Changes apply while transfers run. The queue
+starts nothing new when the system is short of memory.
+
+## Guarantees
+
+- **Streaming**: files are never loaded whole, whatever their size.
+- **Resume**: downloads continue from the last byte when the server supports
+  ranges. Uploads start again, since no session resume is known.
+- **Integrity**: a download gets its final name only after its size and SHA-1
+  match. Files being changed by another program wait.
+- **Pause and cancel** act between chunks of 256 KiB.
+- **Restart**: interrupted transfers continue. An upload whose commit was
+  unclear is looked up by content before anything is sent again.
+- **Errors**: temporary ones are retried later; the history of attempts is kept
+  for Backup Doctor.
+
+## Storage watchdog
+
+An upload in the experimental mode is read back from the library. If the server
+charged it, the mode is suspended on that account and the user is told. An item
+without accounting information is reported as unknown, not as free.
