@@ -1,0 +1,42 @@
+[package]
+name = "application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Use cases: accounts, library, transfers, quota recovery, backup, diagnostics. No user interface."
+
+[dependencies]
+async-trait = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+domain = { workspace = true }
+fs4 = { workspace = true }
+futures-util = { workspace = true }
+hex = { workspace = true }
+media-engine = { workspace = true }
+notify = { workspace = true }
+photos-client = { workspace = true }
+photos-protocol = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+starship-battery = { workspace = true }
+storage = { workspace = true }
+sysinfo = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+transfer-engine = { workspace = true }
+trash = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

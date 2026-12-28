@@ -1,0 +1,282 @@
+use crate::error::{HubError, JobError};
+use crate::hub::{Event, Hub, RunningJob, locked};
+use crate::job::Job;
+use domain::{AccountId, TransferKind, TransferPayload, TransferRecord, TransferState};
+use std::sync::Arc;
+use std::time::Duration;
+use storage::now_ms;
+use transfer_engine::{Control, Halt};
+
+/// Result of a transfer that ran to its end.
+pub(crate) enum Finish {
+    Done,
+    /// The content was already there.
+    Skipped,
+    Review,
+}
+
+const MAX_ATTEMPTS: u32 = 6;
+/// Nothing new starts below this much free memory.
+const MEMORY_RESERVE: u64 = 512 << 20;
+/// Started per account, kind and pass, so one huge queue cannot delay others.
+const STARTS_PER_PASS: usize = 256;
+
+impl Hub {
+    /// Number of transfers of a kind worth having in progress. They wait for
+    /// the limiters inside; a few extra keep those busy.
+    fn in_progress_target(&self, account: &AccountId, kind: TransferKind) -> usize {
+        let lanes = self.lanes(account);
+        let (up, down) = (lanes.uploads.allowed(), lanes.downloads.allowed());
+        let allowed = match kind {
+            TransferKind::Upload => up,
+            TransferKind::Download => down,
+            TransferKind::Recovery | TransferKind::Replicate => up.zip(down).map(|(up, down)| up.max(down)),
+        };
+        allowed.map_or(usize::MAX, |allowed| allowed.saturating_add(2))
+    }
+
+    pub(crate) async fn run_queue(self: Arc<Self>) {
+        let mut system = sysinfo::System::new();
+        while !self.is_closing() {
+            system.refresh_memory();
+            let on_battery = self.settings().pause_on_battery && on_battery();
+            if system.available_memory() > MEMORY_RESERVE
+                && !on_battery
+                && let Err(error) = self.start_queued()
+            {
+                tracing::error!(code = error.code(), "queue");
+            }
+            let _ = tokio::time::timeout(Duration::from_secs(10), self.wake.notified()).await;
+        }
+    }
+
+    fn start_queued(self: &Arc<Self>) -> Result<(), HubError> {
+        for (account, kind) in self.db.queued_kinds()? {
+            let ours = |(owner, k, _): &&RunningJob| *owner == account && *k == kind;
+            let (running, parked) = {
+                let all = locked(&self.running);
+                (all.values().filter(ours).count(), all.values().filter(ours).filter(|(.., control)| control.is_parked()).count())
+            };
+            // Until one item proved that recovery works here, only one runs.
+            let proven = kind != TransferKind::Recovery || self.is_validated(&account)?;
+            let (running, target) = if proven { (running - parked, self.in_progress_target(&account, kind)) } else { (running, 1) };
+            let room = target.saturating_sub(running).min(STARTS_PER_PASS);
+            for record in self.db.next_queued(&account, kind, room)? {
+                self.start_one(record)?;
+            }
+            if room == STARTS_PER_PASS {
+                self.wake.notify_one();
+            }
+        }
+        Ok(())
+    }
+
+    fn start_one(self: &Arc<Self>, record: TransferRecord) -> Result<(), HubError> {
+        let control = Control::new(record.size);
+        {
+            // Under the lock, so a pause sees the transfer either queued or running.
+            let mut running = locked(&self.running);
+            if self.is_closing() || !self.db.start_transfer(record.id)? {
+                return Ok(());
+            }
+            running.insert(record.id, (record.account.clone(), record.payload.kind(), control.clone()));
+        }
+        self.emit(Event::Transfers);
+        let hub = self.clone();
+        tokio::spawn(async move {
+            let id = record.id;
+            // A panic must not leave the transfer "running" forever.
+            let work = tokio::spawn(hub.clone().run_one(record.clone(), control.clone()));
+            let (state, error) = match work.await {
+                Ok(outcome) => outcome,
+                Err(_) => (TransferState::NeedsAttention, Some("internal")),
+            };
+            let saved = error.map_or(Ok(()), |code| hub.db.record_transfer_error(id, code)).and_then(|()| match error {
+                Some(code) if state == TransferState::Queued => {
+                    let round = (record.attempts - record.round).min(16);
+                    let delay = hub.tuning.requeue * 2u32.pow(round);
+                    let waker = hub.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(delay).await;
+                        waker.wake.notify_one();
+                    });
+                    hub.db.requeue_at(id, code, now_ms() + delay.as_millis() as i64)
+                }
+                _ => hub.db.set_transfer_state(id, state, error),
+            });
+            if let Err(error) = saved {
+                tracing::error!(%error, "transfer state");
+            }
+            locked(&hub.running).remove(&id);
+            tracing::info!(id, account = %record.account, kind = record.payload.kind().as_str(), state = state.as_str(), error, "transfer");
+            hub.wake.notify_one();
+            hub.emit(Event::Transfers);
+        });
+        Ok(())
+    }
+
+    async fn run_one(self: Arc<Self>, record: TransferRecord, control: Arc<Control>) -> (TransferState, Option<&'static str>) {
+        let attempts = record.attempts + 1 - record.round;
+        let account = record.account.clone();
+        let result = match self.api(&account) {
+            Ok(api) => Job { hub: self.clone(), api, control: control.clone(), record }.run().await,
+            Err(HubError::Api(error)) => Err(error.into()),
+            Err(error) => Err(JobError::Blocked(error.code())),
+        };
+        let halted = || match control.halted() {
+            Some(Halt::Pause) => TransferState::Paused,
+            Some(Halt::Cancel) => TransferState::Cancelled,
+            Some(Halt::Shutdown) | None => TransferState::Queued,
+        };
+        match result {
+            Ok(Finish::Done) => (TransferState::Completed, None),
+            Ok(Finish::Skipped) => (TransferState::Skipped, None),
+            Ok(Finish::Review) => (TransferState::AwaitingReview, None),
+            Err(JobError::Halted) => (halted(), None),
+            Err(JobError::Attention(code)) => (TransferState::NeedsAttention, Some(code)),
+            Err(JobError::Failed(code)) => (TransferState::Failed, Some(code)),
+            Err(JobError::Transient(code)) if attempts >= MAX_ATTEMPTS => (TransferState::Failed, Some(code)),
+            Err(JobError::Transient(_)) if control.halted().is_some() => (halted(), None),
+            Err(JobError::Transient(code)) => (TransferState::Queued, Some(code)),
+            Err(JobError::Blocked(code)) => {
+                if code == "sign_in_required" {
+                    self.sign_in_expired(&account);
+                }
+                (TransferState::Paused, Some(code))
+            }
+        }
+    }
+
+    fn halt_where(&self, reason: Halt, matches: impl Fn(i64, &AccountId) -> bool) {
+        for (_, (_, _, control)) in locked(&self.running).iter().filter(|(id, (account, ..))| matches(**id, account)) {
+            control.halt(reason);
+        }
+    }
+
+    pub fn pause(&self, id: i64) -> Result<(), HubError> {
+        self.change(id, &[TransferState::Queued], TransferState::Paused)?;
+        self.halt_where(Halt::Pause, |running, _| running == id);
+        Ok(())
+    }
+
+    pub fn resume(&self, id: i64) -> Result<(), HubError> {
+        self.db.renew_attempts(id)?;
+        self.change(id, &[TransferState::Paused], TransferState::Queued)
+    }
+
+    /// Cancels a transfer. A recovery that may already have trashed its
+    /// original is left to finish its verification.
+    pub fn cancel(&self, id: i64) -> Result<(), HubError> {
+        let Some(record) = self.db.transfer(id)? else { return Ok(()) };
+        self.halt_where(Halt::Cancel, |running, _| running == id);
+        const STOPPABLE: &[TransferState] = &[
+            TransferState::Queued,
+            TransferState::Paused,
+            TransferState::AwaitingReview,
+            TransferState::Failed,
+            TransferState::NeedsAttention,
+        ];
+        if STOPPABLE.contains(&record.state) {
+            if let TransferPayload::Recovery { item_id } = record.payload {
+                self.cancel_recovery(item_id)?;
+            }
+            self.change(id, STOPPABLE, TransferState::Cancelled)?;
+        }
+        Ok(())
+    }
+
+    pub fn retry(&self, id: i64) -> Result<(), HubError> {
+        let Some(record) = self.db.transfer(id)? else { return Ok(()) };
+        if !matches!(record.state, TransferState::Failed | TransferState::NeedsAttention | TransferState::Cancelled) {
+            return Ok(());
+        }
+        if let TransferPayload::Recovery { item_id } = record.payload {
+            self.reset_recovery(item_id)?;
+        }
+        self.db.renew_attempts(id)?;
+        self.change(id, &[TransferState::Failed, TransferState::NeedsAttention, TransferState::Cancelled], TransferState::Queued)
+    }
+
+    pub fn set_priority(&self, id: i64, priority: i64) -> Result<(), HubError> {
+        self.db.set_priority(id, priority)?;
+        self.emit(Event::Transfers);
+        Ok(())
+    }
+
+    /// `None` acts on every account.
+    pub fn pause_all(&self, account: Option<&AccountId>) -> Result<(), HubError> {
+        self.db.move_transfers(&[TransferState::Queued], TransferState::Paused, account, None)?;
+        self.halt_where(Halt::Pause, |_, owner| account.is_none_or(|account| account == owner));
+        self.emit(Event::Transfers);
+        Ok(())
+    }
+
+    pub fn resume_all(&self, account: Option<&AccountId>) -> Result<(), HubError> {
+        self.db.move_transfers(&[TransferState::Paused], TransferState::Queued, account, None)?;
+        self.queue_changed();
+        Ok(())
+    }
+
+    pub fn retry_failed(&self, account: Option<&AccountId>) -> Result<(), HubError> {
+        for record in self.db.transfers(account, usize::MAX >> 1)?.into_iter().filter(|r| r.state == TransferState::Failed) {
+            self.retry(record.id)?;
+        }
+        Ok(())
+    }
+
+    /// Tries again everything that stopped for one reason. The record of what
+    /// went wrong is kept.
+    pub fn retry_cause(&self, account: &AccountId, code: &str) -> Result<usize, HubError> {
+        let mut count = 0;
+        for record in self.db.transfers(Some(account), usize::MAX >> 1)?.into_iter().filter(|r| r.error.as_deref() == Some(code)) {
+            match record.state {
+                TransferState::Failed | TransferState::NeedsAttention => self.retry(record.id)?,
+                TransferState::Paused | TransferState::Queued => {
+                    self.db.renew_attempts(record.id)?;
+                    self.change(record.id, &[TransferState::Paused], TransferState::Queued)?;
+                }
+                _ => continue,
+            }
+            count += 1;
+        }
+        Ok(count)
+    }
+
+    pub fn cancel_all(&self, account: Option<&AccountId>, batch: Option<&str>) -> Result<(), HubError> {
+        for record in self.db.transfers(account, usize::MAX >> 1)? {
+            if !record.state.is_finished() && batch.is_none_or(|batch| batch == record.batch) {
+                self.cancel(record.id)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn clear_finished(&self, account: Option<&AccountId>) -> Result<(), HubError> {
+        self.db.clear_finished(account)?;
+        self.emit(Event::Transfers);
+        Ok(())
+    }
+
+    pub(crate) fn change(&self, id: i64, from: &[TransferState], to: TransferState) -> Result<(), HubError> {
+        if self.db.transfer(id)?.is_some_and(|record| from.contains(&record.state)) {
+            self.db.set_transfer_state(id, to, None)?;
+        }
+        self.queue_changed();
+        Ok(())
+    }
+
+    pub(crate) fn queue_changed(&self) {
+        self.wake.notify_one();
+        self.emit(Event::Transfers);
+    }
+}
+
+fn on_battery() -> bool {
+    let batteries = starship_battery::Manager::new().and_then(|manager| manager.batteries());
+    batteries.is_ok_and(|mut all| all.any(|battery| battery.is_ok_and(|b| b.state() == starship_battery::State::Discharging)))
+}
+
+/// Identifies the transfers started together.
+pub(crate) fn new_batch() -> String {
+    hex::encode(rand::random::<[u8; 8]>())
+}

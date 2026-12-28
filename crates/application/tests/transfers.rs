@@ -1,0 +1,221 @@
+mod fake;
+
+use application::{DownloadRequest, Severity};
+use domain::{BackupFilter, BackupRule, Concurrency, OutputLayout, QuotaState, Schedule, StorageMode, TransferState as T};
+use fake::{World, jpeg, mp4, sha1, states};
+use std::time::Duration;
+
+fn request(world: &World) -> DownloadRequest {
+    DownloadRequest { destination: world.dir.path().join("out"), layout: OutputLayout::Flat, sidecar: true }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_go_to_several_accounts_and_only_once() {
+    let world = World::new().await;
+    let files = vec![world.file("a.jpg", &jpeg(1)), world.file("b.jpg", &jpeg(2))];
+    let accounts = [world.a.clone(), world.b.clone()];
+    let upload = async || world.hub.upload(files.clone(), &accounts, StorageMode::Original, Some("Trip".into())).await.unwrap();
+    assert_eq!(upload().await, 4);
+    for account in &accounts {
+        assert_eq!(states(&world.settled(account).await), [(T::Completed, None); 2]);
+    }
+    upload().await;
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(transfers.iter().filter(|t| t.state == T::Skipped).count(), 2);
+    assert_eq!((world.server_a.active().len(), world.server_b.active().len()), (2, 2));
+    assert_eq!(world.server_a.state().albums.len(), 1, "one album, not one per file");
+    assert!(files.iter().all(|file| file.exists()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn charged_unmetered_uploads_suspend_the_mode_on_that_account() {
+    let world = World::new().await;
+    world.server_a.state().new_quota = Some(500);
+    let files = vec![world.file("a.jpg", &jpeg(1))];
+    world.hub.upload(files.clone(), &[world.a.clone(), world.b.clone()], StorageMode::OriginalUnmetered, None).await.unwrap();
+    world.settled(&world.a).await;
+    world.settled(&world.b).await;
+    world.hub.refresh(&world.a).await.unwrap();
+    world.hub.refresh(&world.b).await.unwrap();
+    assert!(world.hub.account_settings(&world.a).unwrap().unmetered_suspended.is_some());
+    assert!(world.hub.account_settings(&world.b).unwrap().unmetered_suspended.is_none());
+    let again = world.hub.upload(files, std::slice::from_ref(&world.a), StorageMode::OriginalUnmetered, None).await;
+    assert_eq!(again.unwrap_err().code(), "unmetered_suspended");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cut_download_resumes_and_is_proven() {
+    let world = World::new().await;
+    let content = mp4(3, 50_000);
+    let item = world.server_a.add("../evil:clip.mp4", content.clone());
+    world.server_a.state().cut_downloads = (20_000, 1);
+    world.hub.refresh(&world.a).await.unwrap();
+    world.hub.download(&world.a, &[item], &request(&world)).unwrap();
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    let out = world.dir.path().join("out");
+    let files: Vec<_> = std::fs::read_dir(&out).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(files.len(), 2, "the file and its description: {files:?}");
+    let video = files.iter().find(|path| path.extension().is_some_and(|e| e == "mp4")).unwrap();
+    assert_eq!(sha1(&std::fs::read(video).unwrap()), sha1(&content));
+    assert_eq!(world.server_a.state().downloaded, content.len(), "nothing was fetched twice");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_corrupt_download_never_gets_its_final_name() {
+    let world = World::new().await;
+    let item = world.server_a.add("clip.mp4", mp4(3, 5_000));
+    world.server_a.state().corrupt_downloads = true;
+    world.hub.refresh(&world.a).await.unwrap();
+    world.hub.download(&world.a, &[item], &request(&world)).unwrap();
+    assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("hash_mismatch"))]);
+    assert_eq!(std::fs::read_dir(world.dir.path().join("out")).unwrap().count(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn uploads_and_downloads_run_side_by_side_within_their_limits() {
+    let world = World::new().await;
+    world.hub.update_settings(|settings| settings.limits.uploads = Concurrency::Custom(3)).unwrap();
+    world.server_a.state().upload_delay = Duration::from_millis(20);
+    let items: Vec<_> = (0..20).map(|n| world.server_a.add(&format!("{n}.mp4"), mp4(n, 3000))).collect();
+    let files = (100..120).map(|n| world.file(&format!("{n}.jpg"), &jpeg(n))).collect();
+    world.hub.refresh(&world.a).await.unwrap();
+    world.hub.download(&world.a, &items, &request(&world)).unwrap();
+    world.hub.upload(files, std::slice::from_ref(&world.a), StorageMode::Original, None).await.unwrap();
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(transfers.iter().filter(|t| t.state == T::Completed).count(), 40);
+    assert_eq!(world.server_a.state().most_uploads, 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_expired_session_pauses_only_its_account() {
+    let world = World::new().await;
+    world.server_a.state().expired = true;
+    let files = vec![world.file("a.jpg", &jpeg(1))];
+    world.hub.upload(files, &[world.a.clone(), world.b.clone()], StorageMode::Original, None).await.unwrap();
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Paused, Some("sign_in_required"))]);
+    assert_eq!(states(&world.settled(&world.b).await), [(T::Completed, None)]);
+    let needs = |id| world.hub.profiles().unwrap().into_iter().find(|p| p.id == id).unwrap().needs_sign_in;
+    assert!(needs(world.a.clone()) && !needs(world.b.clone()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_interrupted_upload_continues_after_a_restart() {
+    let mut world = World::new().await;
+    world.server_a.state().upload_delay = Duration::from_millis(300);
+    let files = vec![world.file("a.jpg", &jpeg(1))];
+    world.hub.upload(files, std::slice::from_ref(&world.a), StorageMode::Original, None).await.unwrap();
+    world.until(|| world.server_a.state().uploading == 1).await;
+    world.restart().await;
+    assert!(matches!(world.settled(&world.a).await[0].state, T::Completed | T::Skipped));
+    assert_eq!(world.server_a.active().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_partly_accepted_trash_is_reported_item_by_item() {
+    let world = World::new().await;
+    let items: Vec<_> = (0..4).map(|n| world.server_a.add("p.jpg", jpeg(n))).collect();
+    world.server_b.add("p.jpg", jpeg(0));
+    world.server_a.state().ignore_trash_of = vec![items[2].dedup_key.clone()];
+    let outcome = world.hub.trash(&world.a, &items).await.unwrap();
+    assert_eq!(outcome.done, 3);
+    assert_eq!(outcome.unconfirmed.iter().map(|item| &item.media_key).collect::<Vec<_>>(), [&items[2].media_key]);
+    assert_eq!(world.server_b.active().len(), 1, "the same photo on another account stays");
+    assert_eq!(world.hub.restore(&world.a, &items).await.unwrap().done, 4);
+    assert_eq!(world.hub.set_favorite(&world.a, &items, true).await.unwrap().done, 4);
+    assert_eq!(world.hub.set_archived(&world.a, &items, true).await.unwrap().done, 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn replication_copies_what_is_missing_and_deletes_nothing() {
+    let world = World::new().await;
+    let item = world.server_a.add("only-in-a.jpg", jpeg(1));
+    world.server_a.add("both.jpg", jpeg(2));
+    world.server_b.add("both.jpg", jpeg(2));
+    world.server_a.edit(&item.media_key, |item| item.is_favorite = true);
+    let plan = world.hub.compare_accounts(&world.a, &world.b).await.unwrap();
+    assert_eq!(plan.missing.len(), 1);
+    world.hub.replicate(&world.a, &world.b, &plan.missing, StorageMode::Original, true).unwrap();
+    assert_eq!(states(&world.settled(&world.b).await), [(T::Completed, None)]);
+    let copy = world.server_b.active().into_iter().find(|i| i.file_name == "only-in-a.jpg").unwrap();
+    assert!(copy.is_favorite && copy.dedup_key == item.dedup_key);
+    assert_eq!(world.server_a.active().len(), 2);
+}
+
+fn rule(world: &World) -> BackupRule {
+    BackupRule {
+        id: 0,
+        account: world.a.clone(),
+        folder: world.dir.path().join("files"),
+        recursive: true,
+        album_per_folder: false,
+        filter: BackupFilter::default(),
+        schedule: Schedule::Manual,
+        enabled: true,
+        last_run_ms: None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn backup_doctor_groups_problems_and_retries_a_cause() {
+    let world = World::new().await;
+    world.file("ok.jpg", &jpeg(1));
+    world.file("notes.txt", b"text");
+    let mut rule = rule(&world);
+    rule.id = world.hub.save_backup_rule(&rule).unwrap();
+    assert_eq!(world.hub.run_backup(&rule).await.unwrap().queued, 1);
+    world.settled(&world.a).await;
+    let gone = world.file("gone.jpg", &jpeg(2));
+    world.hub.pause_all(None).unwrap();
+    world.hub.upload(vec![gone.clone()], std::slice::from_ref(&world.a), StorageMode::Original, None).await.unwrap();
+    std::fs::remove_file(&gone).unwrap();
+    world.until(|| world.transfers(&world.a).iter().any(|t| t.state == T::Failed)).await;
+
+    let report = world.hub.diagnose(&world.a).await.unwrap();
+    assert_eq!(report.failures.iter().map(|group| (group.code.as_str(), group.items)).collect::<Vec<_>>(), [("file_missing", 1)]);
+    let folder = &report.folders[0];
+    assert_eq!((folder.files, folder.backed_up, folder.unsupported), (1, 1, 1));
+    assert!(report.findings.iter().any(|finding| finding.code == "transfers_failed" && finding.severity == Severity::Problem));
+
+    std::fs::write(&gone, jpeg(2)).unwrap();
+    assert_eq!(world.hub.retry_cause(&world.a, "file_missing").unwrap(), 1);
+    let transfers = world.settled(&world.a).await;
+    assert!(transfers.iter().all(|t| t.state == T::Completed), "{:?}", states(&transfers));
+    let retried = transfers.iter().find(|t| t.name == "gone.jpg").unwrap();
+    assert_eq!(world.hub.db().transfer_errors(retried.id).unwrap().len(), 1, "the history is kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_files_are_recycled_only_with_proof() {
+    let world = World::new().await;
+    let file = world.file("a.jpg", &jpeg(1));
+    let kept = world.hub.recycle_backed_up(&world.a, vec![file.clone()]).await.unwrap();
+    assert_eq!((kept.recycled, kept.kept), (0, 1));
+    // Also when the server only has it in the trash, or on another account.
+    let item = world.server_a.add("a.jpg", jpeg(1));
+    world.server_a.edit(&item.media_key, |item| item.trashed_at_ms = 1);
+    world.server_b.add("a.jpg", jpeg(1));
+    assert_eq!(world.hub.recycle_backed_up(&world.a, vec![file.clone()]).await.unwrap().kept, 1);
+    assert!(file.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disk_without_room_starts_nothing() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.hub.update_settings(|settings| settings.free_space_reserve = domain::SpaceReserve::Custom(u64::MAX)).unwrap();
+    world.recover(&world.a, &fake::authorized()).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Paused, Some("disk_full"))]);
+    let state = world.server_a.state();
+    assert_eq!((state.downloaded, state.commits), (0, 0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_an_account_leaves_the_other_and_the_server_alone() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.hub.refresh(&world.a).await.unwrap();
+    world.hub.remove_account(&world.a).await.unwrap();
+    assert_eq!(world.hub.profiles().unwrap().len(), 1);
+    assert!(world.hub.refresh(&world.a).await.is_err());
+    assert_eq!(world.server_a.active()[0].quota, QuotaState::Charged(jpeg(1).len() as u64));
+}

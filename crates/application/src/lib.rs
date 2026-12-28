@@ -1,0 +1,29 @@
+//! Use cases of the application, independent of any user interface.
+//!
+//! [`Hub`] is the single entry point. A desktop window, and later a command
+//! line, only call its methods and listen to its [`Event`]s.
+
+mod backup;
+mod doctor;
+mod error;
+mod governed;
+mod hub;
+mod job;
+mod library;
+mod queue;
+mod recovery;
+mod replicate;
+mod share;
+mod sync;
+mod transfer;
+mod updates;
+
+pub use backup::{BackupOutcome, CleanupOutcome};
+pub use doctor::{DoctorReport, Finding, FolderReport, Severity};
+pub use error::HubError;
+pub use hub::{Connector, Event, GoogleConnector, Hub, Live, Notice, Paths, Running, Tuning};
+pub use library::{BatchOutcome, DownloadRequest, RemoteDuplicate};
+pub use recovery::{RecoveryPlan, RecoveryStatus, plan_totals};
+pub use replicate::ReplicaPlan;
+pub use share::ShareOutcome;
+pub use updates::Update;

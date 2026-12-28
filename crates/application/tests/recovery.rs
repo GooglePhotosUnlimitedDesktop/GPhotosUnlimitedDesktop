@@ -1,0 +1,304 @@
+mod fake;
+
+use domain::{QuotaState, RecoveryOptions, RecoveryState, TransferState as T, Verdict};
+use fake::{World, authorized, jpeg, mp4, states};
+use std::time::Duration;
+
+fn temporary_files(world: &World) -> usize {
+    let folder = world.hub.cache_dir().join(world.a.as_str());
+    std::fs::read_dir(folder).into_iter().flatten().count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn charged_items_are_replaced_and_keep_their_metadata() {
+    let world = World::new().await;
+    let photo = world.server_a.add("photo.jpg", jpeg(1));
+    let video = world.server_a.add("video.mp4", mp4(2, 5000));
+    world.server_a.edit(&photo.media_key, |item| {
+        item.is_favorite = true;
+        item.is_archived = true;
+        item.caption = Some("Lisbon".into());
+    });
+    world.hub.add_to_album(&world.a, "Trip", std::slice::from_ref(&photo)).await.unwrap();
+
+    assert_eq!(world.recover(&world.a, &authorized()).await, 2);
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(states(&transfers), [(T::Completed, None); 2]);
+
+    let active = world.server_a.active();
+    assert_eq!(active.len(), 2);
+    assert!(active.iter().all(|item| item.quota == QuotaState::Free));
+    let new = active.iter().find(|item| item.file_name == "photo.jpg").unwrap();
+    assert!(new.is_favorite && new.is_archived);
+    assert_eq!((new.caption.as_deref(), new.taken_at_ms), (Some("Lisbon"), photo.taken_at_ms));
+    assert!(world.server_a.state().entries.iter().any(|entry| entry.dedup_key == new.dedup_key));
+    assert!(world.server_a.item(&video.media_key).is_trashed());
+    assert_eq!(temporary_files(&world), 0);
+
+    let done = world.hub.db().recovery_items(&world.a, 10).unwrap();
+    for item in &done {
+        let (first, second) = (item.item.first_check.unwrap(), item.item.second_check.unwrap());
+        assert_eq!((first.verdict, second.verdict), (Verdict::ConfirmedFree, Verdict::ConfirmedFree));
+        assert!(second.at_ms > first.at_ms);
+    }
+    assert!(world.hub.recovery_status(&world.a).unwrap().validation.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_charged_trial_stops_the_batch_and_only_that_account() {
+    let world = World::new().await;
+    for seed in 0..5 {
+        world.server_a.add("photo.jpg", jpeg(seed));
+    }
+    world.server_b.add("photo.jpg", jpeg(9));
+    world.server_a.state().new_quota = Some(700);
+    world.recover(&world.a, &authorized()).await;
+    world.recover(&world.b, &authorized()).await;
+
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(transfers.iter().filter(|t| t.error.as_deref() == Some("quota_charged")).count(), 1);
+    assert_eq!(transfers.iter().filter(|t| t.state == T::Paused).count(), 4);
+    assert_eq!(world.server_a.state().commits, 1, "only the trial was uploaded");
+    assert!(world.server_a.state().trash_requests.is_empty());
+    let status = world.hub.recovery_status(&world.a).unwrap();
+    assert_eq!((status.suspended.as_deref(), status.validation), (Some("quota_charged"), None));
+    assert_eq!(temporary_files(&world), 1, "the trial keeps its files");
+    let plan = world.hub.scan_recovery(&world.a).await.unwrap();
+    assert!(world.hub.start_recovery(&world.a, &plan.eligible, &authorized()).is_err());
+
+    assert_eq!(states(&world.settled(&world.b).await), [(T::Completed, None)]);
+    assert!(world.hub.recovery_status(&world.b).unwrap().suspended.is_none());
+
+    // After the user lifts it, a new trial decides.
+    world.server_a.state().new_quota = Some(0);
+    world.hub.lift_suspensions(&world.a).unwrap();
+    world.hub.resume_all(Some(&world.a)).unwrap();
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(transfers.iter().filter(|t| t.state == T::Completed).count(), 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_accounting_is_not_zero() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.server_a.state().new_quota = None;
+    world.recover(&world.a, &authorized()).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("quota_unknown"))]);
+    assert_eq!(world.hub.recovery_status(&world.a).unwrap().suspended.as_deref(), Some("quota_unknown"));
+    assert!(world.server_a.state().trash_requests.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_charge_between_the_checks_keeps_the_original() {
+    let world = World::new().await;
+    let original = world.server_a.add("photo.jpg", jpeg(1));
+    world.hub.update_settings(|settings| settings.settle_seconds = 1).unwrap();
+    world.recover(&world.a, &authorized()).await;
+    let first_done = || world.hub.db().recovery_items(&world.a, 1).unwrap()[0].state == RecoveryState::Stabilizing;
+    world.until(first_done).await;
+    world.server_a.state().charge_after_reads = Some((0, 900));
+    assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("quota_changed"))]);
+    assert!(world.server_a.state().trash_requests.is_empty());
+    assert!(!world.server_a.item(&original.media_key).is_trashed());
+    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replacement_charged_later_suspends_the_account() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &authorized()).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    world.server_a.state().charge_after_reads = Some((0, 900));
+    world.hub.refresh(&world.a).await.unwrap();
+    assert_eq!(world.hub.recovery_status(&world.a).unwrap().suspended.as_deref(), Some("quota_charged"));
+    // Reported once: lifting it is respected.
+    world.hub.lift_suspensions(&world.a).unwrap();
+    world.hub.refresh(&world.a).await.unwrap();
+    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_or_other_options_need_a_new_trial() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &authorized()).await;
+    world.settled(&world.a).await;
+    let valid = || world.hub.recovery_status(&world.a).unwrap().validation;
+    assert!(valid().is_some());
+    assert!(world.hub.recovery_status(&world.b).unwrap().validation.is_none(), "never shared between accounts");
+    world.hub.sign_in("a@example.com").await.unwrap();
+    assert!(valid().is_none());
+
+    world.server_a.add("photo2.jpg", jpeg(2));
+    world.recover(&world.a, &authorized()).await;
+    world.settled(&world.a).await;
+    assert!(valid().is_some());
+    world.hub.update_settings(|settings| settings.validation_minutes = 0).unwrap();
+    assert!(valid().is_none(), "expired");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_marked_copy_the_server_returns_the_same_item() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &RecoveryOptions { mark_copies: false, ..authorized() }).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("server_deduplicates"))]);
+    assert_eq!(world.server_a.state().commits, 0);
+    assert!(world.server_a.state().trash_requests.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unmarkable_format_does_not_condemn_the_batch() {
+    let world = World::new().await;
+    world.server_a.add("odd.webp", b"RIFF\0\0\0\0WEBPVP8 ".to_vec());
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &authorized()).await;
+    let transfers = world.settled(&world.a).await;
+    let state = |name: &str| states(&transfers)[transfers.iter().position(|t| t.name == name).unwrap()];
+    assert_eq!(state("odd.webp"), (T::NeedsAttention, Some("marker_unsupported")));
+    assert_eq!(state("photo.jpg"), (T::Completed, None));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn originals_wait_for_approval() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &RecoveryOptions { trash_authorized: false, ..authorized() }).await;
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(states(&transfers), [(T::AwaitingReview, None)]);
+    assert!(world.server_a.state().trash_requests.is_empty());
+    world.hub.approve_recoveries(&[transfers[0].id]).unwrap();
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert_eq!(world.server_a.state().trash_requests.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ignored_trash_request_is_never_repeated_alone() {
+    let mut world = World::new().await;
+    let original = world.server_a.add("photo.jpg", jpeg(1));
+    world.server_a.state().ignore_trash_of = vec![original.dedup_key.clone()];
+    world.recover(&world.a, &authorized()).await;
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(states(&transfers), [(T::NeedsAttention, Some("trash_unconfirmed"))]);
+    world.restart().await;
+    world.server_a.state().ignore_trash_of.clear();
+    world.hub.lift_suspensions(&world.a).unwrap();
+    world.hub.retry(transfers[0].id).unwrap();
+    assert_eq!(states(&world.settled(&world.a).await), [(T::AwaitingReview, None)]);
+    assert_eq!(world.server_a.state().trash_requests.len(), 1, "asks before sending it again");
+    assert_eq!(world.server_a.state().commits, 1, "the replacement is not uploaded twice");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crash_after_the_trash_request_is_reconciled() {
+    let mut world = World::new().await;
+    let original = world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &RecoveryOptions { trash_authorized: false, ..authorized() }).await;
+    let id = world.settled(&world.a).await[0].id;
+    world.hub.shutdown().await;
+    // What the database holds when the process dies right after the request.
+    let db = world.hub.db();
+    let mut item = db.recovery_items(&world.a, 1).unwrap().remove(0);
+    item.item.trash_requested = true;
+    db.advance_recovery(&mut item, RecoveryState::TrashRequested, None).unwrap();
+    db.set_transfer_state(id, T::Running, None).unwrap();
+    world.server_a.edit(&original.media_key, |item| item.trashed_at_ms = 5);
+    world.restart().await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert!(world.server_a.state().trash_requests.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_between_the_checks_continues() {
+    let mut world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.hub.update_settings(|settings| settings.settle_seconds = 1).unwrap();
+    world.recover(&world.a, &authorized()).await;
+    world.until(|| world.hub.db().recovery_items(&world.a, 1).unwrap()[0].state == RecoveryState::Stabilizing).await;
+    world.restart().await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert_eq!(world.server_a.state().commits, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_commit_answer_does_not_create_a_second_copy() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.server_a.state().lose_commit_answers = 1;
+    world.recover(&world.a, &authorized()).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert_eq!(world.server_a.state().commits, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_bytes_and_garbled_answers_stop_before_any_change() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.server_a.state().corrupt_downloads = true;
+    world.recover(&world.a, &authorized()).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("hash_mismatch"))]);
+    assert_eq!(world.server_a.state().commits, 0);
+
+    world.server_a.state().garbled = true;
+    assert!(world.hub.refresh(&world.a).await.is_err());
+    assert_eq!(world.hub.recovery_status(&world.a).unwrap().suspended.as_deref(), Some("incompatible_answer"));
+    assert!(world.hub.recovery_status(&world.b).unwrap().suspended.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_batch_larger_than_the_cache_flows_through_it() {
+    let world = World::new().await;
+    let size = 40_000;
+    for seed in 0..12 {
+        world.server_a.add(&format!("{seed}.mp4"), mp4(seed, size));
+    }
+    // Room for about two items at a time.
+    world.hub.update_settings(|settings| settings.cache_limit_bytes = Some(2 * (size as u64 + 5000))).unwrap();
+    world.recover(&world.a, &authorized()).await;
+    let peak = std::sync::atomic::AtomicU64::new(0);
+    world
+        .until(|| {
+            peak.fetch_max(world.hub.live().cache_in_use, std::sync::atomic::Ordering::Relaxed);
+            world.transfers(&world.a).iter().all(|t| t.state == T::Completed)
+        })
+        .await;
+    assert!(peak.into_inner() <= 2 * (size as u64 + 5000));
+    assert_eq!(world.server_a.active().iter().filter(|item| item.quota == QuotaState::Free).count(), 12);
+    assert_eq!((world.hub.live().cache_in_use, temporary_files(&world)), (0, 0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn more_than_fifty_items_run_without_a_limit() {
+    let world = World::new().await;
+    world
+        .hub
+        .update_settings(|settings| {
+            settings.limits.uploads = domain::Concurrency::Unlimited;
+            settings.limits.downloads = domain::Concurrency::Unlimited;
+            settings.cache_limit_bytes = None;
+        })
+        .unwrap();
+    for seed in 0..120 {
+        world.server_a.add(&format!("{seed}.jpg"), jpeg(seed));
+    }
+    world.server_a.state().gather = 80;
+    world.recover(&world.a, &authorized()).await;
+    let transfers = world.settled(&world.a).await;
+    assert!(transfers.iter().all(|t| t.state == T::Completed), "{:?}", states(&transfers));
+    assert!(world.server_a.state().most_uploads >= 80, "{}", world.server_a.state().most_uploads);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelling_leaves_the_library_alone() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.server_a.state().upload_delay = Duration::from_secs(60);
+    world.recover(&world.a, &authorized()).await;
+    world.until(|| world.server_a.state().uploading == 1).await;
+    let id = world.transfers(&world.a)[0].id;
+    world.hub.cancel(id).unwrap();
+    world.server_a.state().upload_delay = Duration::ZERO;
+    assert!(world.server_a.state().trash_requests.is_empty());
+    assert_eq!(world.server_a.state().commits, 0);
+}
