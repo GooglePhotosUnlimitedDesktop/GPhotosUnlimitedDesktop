@@ -74,7 +74,7 @@ pub fn install(sender: UnboundedSender<Request>, mut requests: UnboundedReceiver
         }
         // An open window shows its own.
         Changed::Notice(notice) if cx.windows().is_empty() && session.read(cx).settings.notifications => {
-            let title = notice.account.as_ref().map_or_else(|| "Photon Harbor".to_owned(), |account| session.read(cx).name_of(account));
+            let title = notice.account.as_ref().map_or_else(|| crate::NAME.to_owned(), |account| session.read(cx).name_of(account));
             let body = shell::notice_text(notice);
             cx.show_system_notification(SystemNotification {
                 tag: notice.code.into(),
@@ -108,10 +108,10 @@ pub fn install(sender: UnboundedSender<Request>, mut requests: UnboundedReceiver
 
 /// Starting with the system. The system's own record is the only one.
 pub mod autostart {
-    fn entry() -> Option<auto_launch::AutoLaunch> {
+    fn entry(name: &str) -> Option<auto_launch::AutoLaunch> {
         let program = std::env::current_exe().ok()?;
         let mut entry = auto_launch::AutoLaunchBuilder::new();
-        entry.set_app_name("Photon Harbor").set_app_path(program.to_str()?).set_args(&[super::BACKGROUND]);
+        entry.set_app_name(name).set_app_path(program.to_str()?).set_args(&[super::BACKGROUND]);
         #[cfg(windows)]
         entry.set_windows_enable_mode(auto_launch::WindowsEnableMode::CurrentUser);
         entry.build().ok()
@@ -119,11 +119,20 @@ pub mod autostart {
 
     /// `None` where the system offers no way this application supports.
     pub fn is_on() -> Option<bool> {
-        entry()?.is_enabled().ok()
+        entry(crate::NAME)?.is_enabled().ok()
     }
 
     pub fn set(on: bool) -> bool {
-        entry().is_some_and(|entry| if on { entry.enable() } else { entry.disable() }.is_ok())
+        entry(crate::NAME).is_some_and(|entry| if on { entry.enable() } else { entry.disable() }.is_ok())
+    }
+
+    /// Keeps the choice made under a former name, which points at a program
+    /// that is gone.
+    pub fn adopt(former: &str) {
+        let Some(former) = entry(former) else { return };
+        if former.is_enabled().unwrap_or(false) && set(true) {
+            let _ = former.disable();
+        }
     }
 }
 
@@ -169,7 +178,7 @@ impl Tray {
         let builder = builder.with_icon(Self::image(dark)?);
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(Self::image(dark)?);
-        let icon = builder.with_tooltip("Photon Harbor").with_menu(Box::new(menu)).with_menu_on_left_click(false).build()?;
+        let icon = builder.with_tooltip(crate::NAME).with_menu(Box::new(menu)).with_menu_on_left_click(false).build()?;
         let clicks = sender.clone();
         TrayIconEvent::set_event_handler(Some(move |event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {

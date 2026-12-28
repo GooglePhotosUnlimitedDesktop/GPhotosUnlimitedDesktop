@@ -53,12 +53,12 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "ProductName", "Photon Harbor"
-      VALUE "FileDescription", "Photon Harbor"
+      VALUE "ProductName", "GPhotosUnlimitedDesktop"
+      VALUE "FileDescription", "GPhotosUnlimitedDesktop"
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
       VALUE "LegalCopyright", "Apache-2.0"
-      VALUE "OriginalFilename", "photon-harbor.exe"
+      VALUE "OriginalFilename", "GPhotosUnlimitedDesktop.exe"
     END
   END
   BLOCK "VarFileInfo"
@@ -69,7 +69,7 @@ END
 "#,
         icon = icon.display().to_string().replace('\\', "/")
     );
-    let file = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("photon-harbor.rc");
+    let file = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("GPhotosUnlimitedDesktop.rc");
     std::fs::write(&file, resource).unwrap();
     embed_resource::compile(&file, embed_resource::NONE).manifest_optional().unwrap();
 }

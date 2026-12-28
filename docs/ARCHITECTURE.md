@@ -1,10 +1,10 @@
 # Architecture
 
-Photon Harbor is a Cargo workspace. Dependencies point downwards only; the
+GPhotosUnlimitedDesktop is a Cargo workspace. Dependencies point downwards only; the
 window is one possible front end and the core never depends on it.
 
 ```text
-desktop-ui        window, tray, localization            (binary photon-harbor)
+desktop-ui        window, tray, localization            (binary GPhotosUnlimitedDesktop)
     |
 application       use cases: Hub, queue, sync, recovery, backup, doctor
     |        \            \               \

@@ -1,8 +1,8 @@
 {
-  "name": "Photon Harbor",
+  "name": "GPhotosUnlimitedDesktop",
   "themes": [
     {
-      "name": "Photon Light",
+      "name": "Light",
       "mode": "light",
       "radius": 16,
       "radius.lg": 20,
@@ -153,7 +153,7 @@
       }
     },
     {
-      "name": "Photon Dark",
+      "name": "Dark",
       "mode": "dark",
       "radius": 16,
       "radius.lg": 20,
@@ -304,7 +304,7 @@
       }
     },
     {
-      "name": "Photon Black",
+      "name": "Black",
       "mode": "dark",
       "radius": 16,
       "radius.lg": 20,

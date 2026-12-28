@@ -133,7 +133,7 @@ impl Job {
         let target = claim_unique_path(&folder, &name)?;
         std::fs::rename(&part, &target)?;
         if sidecar {
-            let data = Sidecar { format: "photon-harbor-sidecar-1", sha1: sha1.map(hex::encode), albums, item: &item };
+            let data = Sidecar { format: "GPhotosUnlimitedDesktop-sidecar-1", sha1: sha1.map(hex::encode), albums, item: &item };
             let json = serde_json::to_vec_pretty(&data).map_err(|_| JobError::Attention("internal"))?;
             let file = format!("{}.json", target.file_name().unwrap_or_default().to_string_lossy());
             std::fs::write(claim_unique_path(&folder, &file)?, json)?;

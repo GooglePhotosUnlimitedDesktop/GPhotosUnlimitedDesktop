@@ -1,6 +1,6 @@
 # License compliance
 
-Photon Harbor is licensed under Apache-2.0.
+GPhotosUnlimitedDesktop is licensed under Apache-2.0.
 
 - **MIT projects** (gotohp, gpmc, Google-Photos-Toolkit, google-photos-backup):
   their notices are reproduced in
@@ -24,7 +24,7 @@ Photon Harbor is licensed under Apache-2.0.
   Google Photos logo (`assets/logo`, light and dark). That logo is a trademark
   of Google LLC; it is not covered by this project's license, and Google has
   not approved its use here. Whoever redistributes the program should replace
-  the icon files in `crates/desktop-ui/assets`. Photon Harbor is not made by,
+  the icon files in `crates/desktop-ui/assets`. GPhotosUnlimitedDesktop is not made by,
   affiliated with or endorsed by Google.
 
 A contribution that adapts GPL code cannot be accepted. See

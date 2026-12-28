@@ -5,7 +5,7 @@ use gpui_kit_material::color::themes::{Contrast, ThemeId, ThemeMode};
 use gpui_kit_material::color::{Color, ColorRole, Scheme};
 use std::rc::Rc;
 
-const THEMES: &str = include_str!("../themes/photon.json");
+const THEMES: &str = include_str!("../themes/material.json");
 
 fn configs() -> Vec<Rc<ThemeConfig>> {
     let set: ThemeSet = serde_json::from_str(THEMES).expect("the embedded themes are valid");

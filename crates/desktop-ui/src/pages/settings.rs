@@ -337,7 +337,7 @@ impl Render for Settings {
         let about = card(label("about"), cx)
             .gap_0()
             .child(setting(
-                format!("Photon Harbor {}", env!("CARGO_PKG_VERSION")),
+                format!("{} {}", crate::NAME, env!("CARGO_PKG_VERSION")),
                 label("about_hint"),
                 Button::new("check-updates")
                     .label(label("check_now"))

@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Photon Harbor
+Name=GPhotosUnlimitedDesktop
 Comment=Manage Google Photos libraries (unofficial)
 Comment[pt_BR]=Gerencie bibliotecas do Google Fotos (não oficial)
-Exec=photon-harbor
-Icon=photon-harbor
+Exec=GPhotosUnlimitedDesktop
+Icon=GPhotosUnlimitedDesktop
 Terminal=false
 Categories=Graphics;Photography;
-StartupWMClass=photon-harbor
+StartupWMClass=GPhotosUnlimitedDesktop

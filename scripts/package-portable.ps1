@@ -8,12 +8,12 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 $version = [regex]::Match((Get-Content -Raw (Join-Path $root 'Cargo.toml')), '(?m)^version = "([^"]+)"').Groups[1].Value
-$name = "photon-harbor-$version-windows-x64-portable"
+$name = "GPhotosUnlimitedDesktop-$version-windows-x64-portable"
 $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist $name
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
-Copy-Item (Join-Path $root 'target\release\photon-harbor.exe') $stage
+Copy-Item (Join-Path $root 'target\release\GPhotosUnlimitedDesktop.exe') $stage
 foreach ($file in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md') { Copy-Item (Join-Path $root $file) $stage }
 # Its presence makes the application use the folder "data" beside it.
 New-Item -ItemType File (Join-Path $stage 'portable') | Out-Null

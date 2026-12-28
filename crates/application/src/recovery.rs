@@ -663,7 +663,7 @@ fn expected_copy(stored: &StoredRecovery) -> Result<([u8; 20], u64), JobError> {
 /// `in_place` turns the temporary file itself into the copy.
 async fn mark(original: &Path, copy: &Path, in_place: bool, original_sha1: [u8; 20]) -> Result<(media_engine::Marker, [u8; 20]), JobError> {
     let (original, copy) = (original.to_owned(), copy.to_owned());
-    let tag = format!("photon-harbor:{}", hex::encode(rand::random::<[u8; 16]>()));
+    let tag = format!("GPhotosUnlimitedDesktop:{}", hex::encode(rand::random::<[u8; 16]>()));
     let work = move || {
         let marker = if in_place {
             std::fs::rename(&original, &copy)?;

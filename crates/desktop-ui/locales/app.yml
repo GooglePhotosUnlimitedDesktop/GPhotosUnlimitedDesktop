@@ -1911,8 +1911,8 @@ settings.logs_hint:
   pt-BR: "Ficam neste computador, sem tokens."
 
 tray.show:
-  en: "Open Photon Harbor"
-  pt-BR: "Abrir o Photon Harbor"
+  en: "Open GPhotosUnlimitedDesktop"
+  pt-BR: "Abrir o GPhotosUnlimitedDesktop"
 tray.pause:
   en: "Pause all transfers"
   pt-BR: "Pausar todas as transferências"
@@ -1923,11 +1923,11 @@ tray.quit:
   en: "Quit"
   pt-BR: "Sair"
 tray.idle:
-  en: "Photon Harbor: nothing running"
-  pt-BR: "Photon Harbor: nada em andamento"
+  en: "GPhotosUnlimitedDesktop: nothing running"
+  pt-BR: "GPhotosUnlimitedDesktop: nada em andamento"
 tray.busy:
-  en: "Photon Harbor: %{n} running, up %{up}, down %{down}"
-  pt-BR: "Photon Harbor: %{n} em andamento, envio %{up}, download %{down}"
+  en: "GPhotosUnlimitedDesktop: %{n} running, up %{up}, down %{down}"
+  pt-BR: "GPhotosUnlimitedDesktop: %{n} em andamento, envio %{up}, download %{down}"
 
 code.autostart_refused:
   en: "The system did not accept the change."

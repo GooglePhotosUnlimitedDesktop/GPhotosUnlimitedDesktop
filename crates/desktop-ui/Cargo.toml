@@ -6,10 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Photon Harbor: the desktop window, built with GPUI Kit."
+description = "GPhotosUnlimitedDesktop: the desktop window, built with GPUI Kit."
 
 [[bin]]
-name = "photon-harbor"
+name = "GPhotosUnlimitedDesktop"
 path = "src/main.rs"
 
 [dependencies]

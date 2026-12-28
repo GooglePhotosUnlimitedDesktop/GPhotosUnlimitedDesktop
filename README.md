@@ -3,13 +3,13 @@
   <img src="crates/desktop-ui/assets/logo-dark.svg" width="96" alt="">
 </picture></p>
 
-# Photon Harbor
+# GPhotosUnlimitedDesktop
 
 A native desktop program, written in Rust, to manage one or many Google Photos
 libraries: back up folders, download, organize, compare accounts and
 understand what uses storage.
 
-> **Unofficial and early.** Photon Harbor is not made, endorsed or supported by
+> **Unofficial and early.** GPhotosUnlimitedDesktop is not made, endorsed or supported by
 > Google. It uses an undocumented protocol that can change or stop working, and
 > using it may be against Google's terms. It is tested against a simulated
 > server; **on a live account only signing in and viewing the library were

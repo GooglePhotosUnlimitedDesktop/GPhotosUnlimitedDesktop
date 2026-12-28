@@ -56,7 +56,7 @@ pub fn window_options(cx: &App) -> WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(600.), px(560.))),
         // The name of the desktop entry, which gives the window its icon on Linux.
-        app_id: Some("photon-harbor".into()),
+        app_id: Some(crate::NAME.into()),
         ..TitleBar::window_options()
     }
 }
@@ -363,7 +363,7 @@ impl Render for Shell {
                                 .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx))),
                         )
                         .child(img(if cx.theme().is_dark() { LOGO_FOR_DARK } else { LOGO_FOR_LIGHT }).size(px(18.)).flex_shrink_0())
-                        .child(div().text_size(px(14.)).font_medium().child("Photon Harbor")),
+                        .child(div().text_size(px(14.)).font_medium().child(crate::NAME)),
                 ),
             )
             .child(

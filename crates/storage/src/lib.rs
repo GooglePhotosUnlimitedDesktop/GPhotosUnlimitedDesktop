@@ -10,7 +10,7 @@ mod vault;
 pub use db::{Db, StorageError};
 pub use library::{Breakdown, KnownUpload, MediaFilter, QuotaReport, SortBy, SyncState};
 pub use queue::{FailureGroup, HistoryEntry, NewTransfer, QueueTotals, StoredRecovery};
-pub use vault::{MemoryVault, SecretVault, SystemVault};
+pub use vault::{MemoryVault, MovedVault, SecretVault, SystemVault};
 
 pub type Result<T> = std::result::Result<T, StorageError>;
 

@@ -59,6 +59,42 @@ impl SecretVault for SystemVault {
     }
 }
 
+/// Reads what another vault still keeps and takes it over.
+pub struct MovedVault<N, F> {
+    now: N,
+    former: F,
+}
+
+impl<N: SecretVault, F: SecretVault> MovedVault<N, F> {
+    pub fn new(now: N, former: F) -> Self {
+        Self { now, former }
+    }
+}
+
+impl<N: SecretVault, F: SecretVault> SecretVault for MovedVault<N, F> {
+    fn store(&self, account: &AccountId, secret: &str) -> Result<()> {
+        self.now.store(account, secret)?;
+        self.former.delete(account)
+    }
+
+    fn load(&self, account: &AccountId) -> Result<Option<String>> {
+        if let Some(secret) = self.now.load(account)? {
+            return Ok(Some(secret));
+        }
+        let Some(secret) = self.former.load(account)? else { return Ok(None) };
+        self.now.store(account, &secret)?;
+        // The only other copy goes once the new one was read back.
+        if self.now.load(account)?.as_deref() == Some(secret.as_str()) {
+            self.former.delete(account)?;
+        }
+        Ok(Some(secret))
+    }
+
+    fn delete(&self, account: &AccountId) -> Result<()> {
+        self.now.delete(account).and(self.former.delete(account))
+    }
+}
+
 /// For tests.
 #[derive(Default)]
 pub struct MemoryVault(Mutex<HashMap<AccountId, String>>);
@@ -76,5 +112,27 @@ impl SecretVault for MemoryVault {
     fn delete(&self, account: &AccountId) -> Result<()> {
         self.0.lock().expect("vault lock").remove(account);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_secret_moves_when_it_is_read() {
+        let account = crate::Db::in_memory().unwrap().add_profile("a@example.com").unwrap().id;
+        let vault = MovedVault::new(MemoryVault::default(), MemoryVault::default());
+        assert_eq!(vault.load(&account).unwrap(), None);
+        vault.former.store(&account, "old").unwrap();
+        assert_eq!(vault.load(&account).unwrap().as_deref(), Some("old"));
+        assert_eq!(vault.former.load(&account).unwrap(), None);
+        assert_eq!(vault.now.load(&account).unwrap().as_deref(), Some("old"));
+        vault.former.store(&account, "stale").unwrap();
+        vault.store(&account, "new").unwrap();
+        assert_eq!(vault.load(&account).unwrap().as_deref(), Some("new"));
+        vault.former.store(&account, "stale").unwrap();
+        vault.delete(&account).unwrap();
+        assert_eq!(vault.load(&account).unwrap(), None);
     }
 }

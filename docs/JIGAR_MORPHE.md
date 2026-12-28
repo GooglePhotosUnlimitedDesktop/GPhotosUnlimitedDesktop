@@ -2,11 +2,11 @@
 
 [Jigar-Morphe](https://github.com/official-Arvind/Jigar-Morphe) v1.15.0
 (`c2d2d2672f3f`) is a set of patches that run inside the Android Google Photos
-application. Photon Harbor is a desktop program that talks to the server. Only
+application. GPhotosUnlimitedDesktop is a desktop program that talks to the server. Only
 behavior was studied: Jigar-Morphe is GPL-3.0 with additional terms, and none
 of its code, text or names is used here.
 
-| Feature | Photon Harbor | Jigar-Morphe | Its advantage | Its limitation | What was improved here |
+| Feature | GPhotosUnlimitedDesktop | Jigar-Morphe | Its advantage | Its limitation | What was improved here |
 | --- | --- | --- | --- | --- | --- |
 | Moving charged items to free copies | Persistent state machine per item, on the server's library | Copies files on the phone and lets the app upload them again | Uses the official app's own upload | Needs the phone and its media index | No device, no copy visible to the user |
 | Batch size | No fixed size; limited by the user's cache and concurrency settings | Fixed batches of 50 | Predictable | Slow for large libraries | Continuous flow: the next item starts when space is free |

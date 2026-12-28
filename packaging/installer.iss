@@ -1,26 +1,26 @@
 ; Installs for the current user, without administrator rights. The user's
-; data in %LOCALAPPDATA%\Photon Harbor is never touched, not even on removal.
+; data in %LOCALAPPDATA%\GPhotosUnlimitedDesktop is never touched, not even on removal.
 #ifndef AppVersion
   #error Give the version: ISCC /DAppVersion=1.2.3 installer.iss
 #endif
 
 [Setup]
 AppId={{6C1B0E5B-6C1D-4E0A-9B8D-2F3B7C0F51A7}
-AppName=Photon Harbor
+AppName=GPhotosUnlimitedDesktop
 AppVersion={#AppVersion}
-AppPublisher=Photon Harbor contributors
+AppPublisher=GPhotosUnlimitedDesktop contributors
 AppPublisherURL=https://github.com/GooglePhotosUnlimitedDesktop/GPhotosUnlimitedDesktop
-DefaultDirName={autopf}\Photon Harbor
-DefaultGroupName=Photon Harbor
+DefaultDirName={autopf}\GPhotosUnlimitedDesktop
+DefaultGroupName=GPhotosUnlimitedDesktop
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 LicenseFile=..\LICENSE
 SetupIconFile=..\crates\desktop-ui\assets\icon.ico
-UninstallDisplayIcon={app}\photon-harbor.exe
+UninstallDisplayIcon={app}\GPhotosUnlimitedDesktop.exe
 OutputDir=..\dist
-OutputBaseFilename=photon-harbor-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=GPhotosUnlimitedDesktop-{#AppVersion}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -34,17 +34,17 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
-Source: "..\target\release\photon-harbor.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\GPhotosUnlimitedDesktop.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Photon Harbor"; Filename: "{app}\photon-harbor.exe"
-Name: "{autodesktop}\Photon Harbor"; Filename: "{app}\photon-harbor.exe"; Tasks: desktopicon
+Name: "{group}\GPhotosUnlimitedDesktop"; Filename: "{app}\GPhotosUnlimitedDesktop.exe"
+Name: "{autodesktop}\GPhotosUnlimitedDesktop"; Filename: "{app}\GPhotosUnlimitedDesktop.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\photon-harbor.exe"; Description: "{cm:LaunchProgram,Photon Harbor}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\GPhotosUnlimitedDesktop.exe"; Description: "{cm:LaunchProgram,GPhotosUnlimitedDesktop}"; Flags: nowait postinstall skipifsilent
 
 [Registry]
 ; Written by the application when the user turns on "Start with the system".
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Photon Harbor"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "GPhotosUnlimitedDesktop"; Flags: uninsdeletevalue dontcreatekey

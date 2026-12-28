@@ -1,14 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// The program is named after its repository.
+#![allow(non_snake_case)]
 
 use application::{GoogleConnector, Hub, Paths, Tuning};
 use desktop_ui::background::{self, Request};
 use desktop_ui::session::Session;
-use desktop_ui::{instance, services, shell, text, theme};
+use desktop_ui::{NAME, former, instance, services, shell, text, theme};
 use std::path::PathBuf;
 use std::sync::Arc;
-use storage::SystemVault;
-
-const NAME: &str = "Photon Harbor";
+use storage::{MovedVault, SystemVault};
 
 /// Next to the executable when a `portable` file is there, otherwise the
 /// user's data folder.
@@ -18,13 +18,14 @@ fn data_folder() -> Option<PathBuf> {
         return Some(beside.join("data"));
     }
     let variable = |name| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
-    if cfg!(windows) {
-        variable("LOCALAPPDATA").map(|base| base.join(NAME))
+    let (base, former) = if cfg!(windows) {
+        (variable("LOCALAPPDATA")?, former::NAME)
     } else if cfg!(target_os = "macos") {
-        variable("HOME").map(|home| home.join("Library/Application Support").join(NAME))
+        (variable("HOME")?.join("Library/Application Support"), former::NAME)
     } else {
-        variable("XDG_DATA_HOME").or_else(|| Some(variable("HOME")?.join(".local/share"))).map(|base| base.join("photon-harbor"))
-    }
+        (variable("XDG_DATA_HOME").or_else(|| Some(variable("HOME")?.join(".local/share")))?, "photon-harbor")
+    };
+    Some(former::adopt(base.join(NAME), &base.join(former)))
 }
 
 fn main() {
@@ -50,7 +51,7 @@ fn main() {
     let paths = Paths { data };
     let log = tracing_appender::rolling::Builder::new()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
-        .filename_prefix("photon-harbor")
+        .filename_prefix(NAME)
         .filename_suffix("log")
         .max_log_files(7)
         .build(paths.logs());
@@ -62,8 +63,15 @@ fn main() {
         guard
     });
 
+    background::autostart::adopt(former::NAME);
+
     let runtime = tokio::runtime::Runtime::new().expect("the operating system can start threads");
-    let hub = match Hub::open(paths, Arc::new(SystemVault::new(NAME)), Arc::new(GoogleConnector), Tuning::default()) {
+    let hub = match Hub::open(
+        paths,
+        Arc::new(MovedVault::new(SystemVault::new(NAME), SystemVault::new(former::NAME))),
+        Arc::new(GoogleConnector),
+        Tuning::default(),
+    ) {
         Ok(hub) => hub,
         Err(error) => {
             tracing::error!(%error, "could not open the local data");

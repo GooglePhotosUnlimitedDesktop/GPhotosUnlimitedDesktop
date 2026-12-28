@@ -5,12 +5,12 @@ set -e
 cd "$(dirname "$0")/.."
 cargo build --release --locked -p desktop-ui
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-name="photon-harbor-$version-macos-$(uname -m)"
-app="dist/Photon Harbor.app"
+name="GPhotosUnlimitedDesktop-$version-macos-$(uname -m)"
+app="dist/GPhotosUnlimitedDesktop.app"
 icons="dist/icon.iconset"
 rm -rf "$app" "$icons"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons"
-cp target/release/photon-harbor "$app/Contents/MacOS/"
+cp target/release/GPhotosUnlimitedDesktop "$app/Contents/MacOS/"
 cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 for size in 16 32 128 256; do
     sips -z $size $size crates/desktop-ui/assets/icon.png --out "$icons/icon_${size}x${size}.png" >/dev/null
@@ -25,10 +25,10 @@ cat >"$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleExecutable</key><string>photon-harbor</string>
+    <key>CFBundleExecutable</key><string>GPhotosUnlimitedDesktop</string>
     <key>CFBundleIconFile</key><string>icon</string>
-    <key>CFBundleIdentifier</key><string>io.github.googlephotosunlimiteddesktop.photonharbor</string>
-    <key>CFBundleName</key><string>Photon Harbor</string>
+    <key>CFBundleIdentifier</key><string>io.github.googlephotosunlimiteddesktop.gphotosunlimiteddesktop</string>
+    <key>CFBundleName</key><string>GPhotosUnlimitedDesktop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
@@ -39,5 +39,5 @@ PLIST
 codesign --force --sign - "$app"
 cd dist
 rm -f "$name.zip"
-ditto -c -k --keepParent "Photon Harbor.app" "$name.zip"
+ditto -c -k --keepParent "GPhotosUnlimitedDesktop.app" "$name.zip"
 shasum -a 256 "$name.zip" | tee "$name.zip.sha256"

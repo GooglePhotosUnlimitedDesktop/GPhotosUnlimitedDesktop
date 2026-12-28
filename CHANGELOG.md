@@ -35,6 +35,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The program is called GPhotosUnlimitedDesktop, like its repository. The data,
+  sign-ins and settings kept under the former name move on the first start.
 - Jumping far into a large library is about 40 times faster.
 
 ### Fixed
