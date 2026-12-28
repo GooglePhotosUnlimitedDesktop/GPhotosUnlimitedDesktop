@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- Photon Harbor: light over calm water, inside a breakwater. Original artwork. -->
-  <rect x="8" y="8" width="240" height="240" rx="54" fill="#0b6475"/>
-  <circle cx="128" cy="92" r="34" fill="#ffd27a"/>
-  <path d="M52 112a76 76 0 0 0 152 0" fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
-  <path d="M84 216h88" fill="none" stroke="#8fd0db" stroke-width="16" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="56" fill="#fef7ff"/><g transform="translate(35.84 35.84) scale(0.74977)"><path d="M61.458,55.875c33.942,0 61.458,27.512 61.458,61.458l0,5.583l-117.333,0c-3.083,0 -5.583,-2.5 -5.583,-5.583c0,-33.946 27.517,-61.458 61.458,-61.458Z" style="fill:#181818;fill-rule:nonzero;"/><path d="M189.958,61.458c0,33.942 -27.513,61.458 -61.458,61.458l-5.583,0l0,-117.333c0,-3.083 2.5,-5.583 5.583,-5.583c33.946,0 61.458,27.517 61.458,61.458Z" style="fill:#454545;fill-rule:nonzero;"/><path d="M184.375,189.958c-33.942,0 -61.458,-27.513 -61.458,-61.458l0,-5.583l117.333,0c3.083,0 5.583,2.5 5.583,5.583c0,33.946 -27.517,61.458 -61.458,61.458Z" style="fill:#252525;fill-rule:nonzero;"/><path d="M55.875,184.375c0,-33.942 27.512,-61.458 61.458,-61.458l5.583,0l0,117.333c0,3.083 -2.5,5.583 -5.583,5.583c-33.946,0 -61.458,-27.517 -61.458,-61.458Z" style="fill:#363636;fill-rule:nonzero;"/></g></svg>

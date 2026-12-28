@@ -20,8 +20,12 @@ Photon Harbor is licensed under Apache-2.0.
 - **gpui-kit-material** 0.7.1 (MIT AND Apache-2.0): the Material 3 components,
   used as an unmodified dependency. It is pinned, since it is not stable yet.
   Its 51 MB of embedded icon fonts are left out; the icons above serve it.
-- **Brand**: the name and the program icon are original. No Google logo is
-  used. "Google Photos" only names the service the program works with.
+- **Brand**: the name is original. The program icon is a gray version of the
+  Google Photos logo (`assets/logo`), on a light tile. That logo is a trademark
+  of Google LLC; it is not covered by this project's license, and Google has
+  not approved its use here. Whoever redistributes the program should replace
+  the icon files in `crates/desktop-ui/assets`. Photon Harbor is not made by,
+  affiliated with or endorsed by Google.
 
 A contribution that adapts GPL code cannot be accepted. See
 [CONTRIBUTING](../CONTRIBUTING.md).
