@@ -1,0 +1,21 @@
+[package]
+name = "transfer-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Adaptive concurrency, bandwidth, pausing and temporary storage budget."
+
+[dependencies]
+async-trait = { workspace = true }
+domain = { workspace = true }
+photos-client = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true
