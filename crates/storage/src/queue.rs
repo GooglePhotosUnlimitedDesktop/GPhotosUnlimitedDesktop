@@ -1,0 +1,598 @@
+use crate::{Db, Result, StorageError, now_ms};
+use domain::{
+    AccountId, QuotaState, RecoveryItem, RecoveryState, TransferKind, TransferPayload, TransferRecord, TransferState, Validation,
+};
+use rusqlite::{OptionalExtension as _, Row, params};
+use std::collections::HashSet;
+
+#[derive(Clone, Debug)]
+pub struct NewTransfer {
+    pub account: AccountId,
+    pub batch: String,
+    pub name: String,
+    pub size: u64,
+    pub priority: i64,
+    pub payload: TransferPayload,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredRecovery {
+    pub id: i64,
+    pub account: AccountId,
+    pub state: RecoveryState,
+    pub item: RecoveryItem,
+    pub note: Option<String>,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct QueueTotals {
+    pub queued: u64,
+    pub running: u64,
+    pub paused: u64,
+    pub awaiting_review: u64,
+    pub completed: u64,
+    pub failed: u64,
+    pub needs_attention: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub account: AccountId,
+    pub event: String,
+    pub subject: String,
+    pub bytes: u64,
+    pub at_ms: i64,
+}
+
+/// Transfers that failed for the same reason.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FailureGroup {
+    pub code: String,
+    pub items: u64,
+    pub bytes: u64,
+    pub attempts: u32,
+    pub last_attempt_ms: i64,
+    pub next_attempt_ms: Option<i64>,
+    /// How many of them will run again on their own.
+    pub retrying: u64,
+}
+
+const TRANSFER: &str =
+    "id, account_id, batch, name, size, payload, state, stage, priority, attempts, error, media_key, updated_at, round, not_before";
+
+fn json<T: serde::de::DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result<T> {
+    serde_json::from_str(row.get_ref(index)?.as_str()?)
+        .map_err(|error| rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(error)))
+}
+
+fn transfer(row: &Row<'_>) -> rusqlite::Result<TransferRecord> {
+    Ok(TransferRecord {
+        id: row.get(0)?,
+        account: AccountId::from_stored(row.get::<_, String>(1)?),
+        batch: row.get(2)?,
+        name: row.get(3)?,
+        size: row.get::<_, i64>(4)? as u64,
+        payload: json(row, 5)?,
+        state: TransferState::from_stored(row.get_ref(6)?.as_str()?),
+        stage: row.get(7)?,
+        priority: row.get(8)?,
+        attempts: row.get(9)?,
+        error: row.get(10)?,
+        media_key: row.get(11)?,
+        updated_at_ms: row.get(12)?,
+        round: row.get(13)?,
+        next_attempt_ms: row.get(14)?,
+    })
+}
+
+fn recovery(row: &Row<'_>) -> rusqlite::Result<StoredRecovery> {
+    Ok(StoredRecovery {
+        id: row.get(0)?,
+        account: AccountId::from_stored(row.get::<_, String>(1)?),
+        state: RecoveryState::from_stored(row.get_ref(2)?.as_str()?),
+        item: json(row, 3)?,
+        note: row.get(4)?,
+        updated_at_ms: row.get(5)?,
+    })
+}
+
+const FINISHED: &str = "('completed', 'skipped', 'failed', 'needs_attention', 'cancelled')";
+
+impl Db {
+    pub fn enqueue(&self, transfers: &[NewTransfer]) -> Result<Vec<i64>> {
+        let mut db = self.lock();
+        let transaction = db.transaction()?;
+        let mut ids = Vec::with_capacity(transfers.len());
+        for new in transfers {
+            ids.push(insert_transfer(&transaction, new)?);
+        }
+        transaction.commit()?;
+        Ok(ids)
+    }
+
+    /// Creates recovery items and their queue entries together. Items that
+    /// already have an active recovery are left out.
+    /// `first` runs before the others, as the trial of the batch.
+    pub fn enqueue_recovery(&self, account: &AccountId, batch: &str, items: &[RecoveryItem], first: Option<&str>) -> Result<Vec<i64>> {
+        let mut db = self.lock();
+        let transaction = db.transaction()?;
+        let mut ids = Vec::new();
+        for item in items {
+            let now = now_ms();
+            let inserted = transaction.execute(
+                "INSERT INTO recovery_items (account_id, media_key, state, data, created_at, updated_at) VALUES (?1, ?2, 'pending', ?3, ?4, ?4)
+                 ON CONFLICT DO NOTHING",
+                params![account.as_str(), item.original.media_key, serde_json::to_string(item)?, now],
+            )?;
+            if inserted == 0 {
+                continue;
+            }
+            let item_id = transaction.last_insert_rowid();
+            ids.push(insert_transfer(
+                &transaction,
+                &NewTransfer {
+                    account: account.clone(),
+                    batch: batch.into(),
+                    name: item.original.file_name.clone(),
+                    size: item.original.size_bytes,
+                    priority: if first == Some(item.original.media_key.as_str()) { 1000 } else { 0 },
+                    payload: TransferPayload::Recovery { item_id },
+                },
+            )?);
+        }
+        transaction.commit()?;
+        Ok(ids)
+    }
+
+    pub fn transfer(&self, id: i64) -> Result<Option<TransferRecord>> {
+        let sql = format!("SELECT {TRANSFER} FROM transfers WHERE id = ?1");
+        Ok(self.lock().query_row(&sql, [id], transfer).optional()?)
+    }
+
+    /// Newest first, unfinished before finished.
+    pub fn transfers(&self, account: Option<&AccountId>, limit: usize) -> Result<Vec<TransferRecord>> {
+        let sql = format!(
+            "SELECT {TRANSFER} FROM transfers WHERE ?1 IS NULL OR account_id = ?1
+             ORDER BY state = 'running' DESC, state IN {FINISHED}, priority DESC, CASE WHEN state IN {FINISHED} THEN -updated_at ELSE id END
+             LIMIT ?2"
+        );
+        let db = self.lock();
+        let mut statement = db.prepare_cached(&sql)?;
+        let rows =
+            statement.query_map(params![account.map(AccountId::as_str), limit as i64], transfer)?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Next queued transfers of one account and kind, in priority order.
+    pub fn next_queued(&self, account: &AccountId, kind: TransferKind, limit: usize) -> Result<Vec<TransferRecord>> {
+        let sql = format!(
+            "SELECT {TRANSFER} FROM transfers WHERE state = 'queued' AND account_id = ?1 AND kind = ?2
+             AND not_before <= ?4 ORDER BY priority DESC, id LIMIT ?3"
+        );
+        let db = self.lock();
+        let mut statement = db.prepare_cached(&sql)?;
+        let rows = statement
+            .query_map(params![account.as_str(), kind.as_str(), limit as i64, now_ms()], transfer)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Accounts and kinds that have something queued.
+    pub fn queued_kinds(&self) -> Result<Vec<(AccountId, TransferKind)>> {
+        let db = self.lock();
+        let mut statement =
+            db.prepare_cached("SELECT DISTINCT account_id, kind FROM transfers WHERE state = 'queued' AND not_before <= ?1")?;
+        let mut rows = statement.query([now_ms()])?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            let kind: String = row.get(1)?;
+            let kinds = [TransferKind::Upload, TransferKind::Download, TransferKind::Recovery, TransferKind::Replicate];
+            if let Some(kind) = kinds.into_iter().find(|k| k.as_str() == kind) {
+                out.push((AccountId::from_stored(row.get::<_, String>(0)?), kind));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Paths that already wait or run for this account.
+    pub fn pending_upload_paths(&self, account: &AccountId) -> Result<HashSet<String>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached(
+            "SELECT json_extract(payload, '$.path') FROM transfers
+             WHERE account_id = ?1 AND kind = 'upload' AND state IN ('queued', 'running', 'paused')",
+        )?;
+        let rows = statement.query_map([account.as_str()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    pub fn pause_recoveries(&self, account: &AccountId, reason: &str) -> Result<usize> {
+        Ok(self.lock().execute(
+            "UPDATE transfers SET state = 'paused', error = ?2, updated_at = ?3 WHERE account_id = ?1 AND state = 'queued' AND kind = 'recovery'",
+            params![account.as_str(), reason, now_ms()],
+        )?)
+    }
+
+    /// Stops queued uploads and recoveries that count on free storage.
+    pub fn pause_unmetered(&self, account: &AccountId, reason: &str) -> Result<usize> {
+        Ok(self.lock().execute(
+            "UPDATE transfers SET state = 'paused', error = ?2, updated_at = ?3 WHERE account_id = ?1 AND state = 'queued'
+             AND (kind = 'recovery' OR json_extract(payload, '$.mode') = 'original_unmetered')",
+            params![account.as_str(), reason, now_ms()],
+        )?)
+    }
+
+    pub fn set_transfer_state(&self, id: i64, state: TransferState, error: Option<&str>) -> Result<()> {
+        self.lock().prepare_cached("UPDATE transfers SET state = ?2, error = ?3, updated_at = ?4 WHERE id = ?1")?.execute(params![
+            id,
+            state.as_str(),
+            error,
+            now_ms()
+        ])?;
+        Ok(())
+    }
+
+    pub fn start_transfer(&self, id: i64) -> Result<bool> {
+        let changed = self.lock().execute(
+            "UPDATE transfers SET state = 'running', attempts = attempts + 1, updated_at = ?2 WHERE id = ?1 AND state = 'queued'",
+            params![id, now_ms()],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Adds to the history of a transfer's failures.
+    pub fn record_transfer_error(&self, id: i64, code: &str) -> Result<()> {
+        self.lock().execute(
+            "INSERT INTO transfer_errors (transfer_id, attempt, code, at) SELECT id, attempts, ?2, ?3 FROM transfers WHERE id = ?1",
+            params![id, code, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// Earlier failures, newest first: attempt, code and time.
+    pub fn transfer_errors(&self, id: i64) -> Result<Vec<(u32, String, i64)>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached("SELECT attempt, code, at FROM transfer_errors WHERE transfer_id = ?1 ORDER BY id DESC")?;
+        let rows = statement.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Returns a running transfer to the queue, not before the given time.
+    pub fn requeue_at(&self, id: i64, code: &str, not_before_ms: i64) -> Result<()> {
+        self.lock().execute(
+            "UPDATE transfers SET state = 'queued', error = ?2, not_before = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, code, not_before_ms, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// Grants a new round of automatic attempts. The history stays.
+    pub fn renew_attempts(&self, id: i64) -> Result<()> {
+        self.lock().execute("UPDATE transfers SET round = attempts, not_before = 0 WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Unfinished and failed transfers that have a problem, grouped by cause.
+    pub fn failure_groups(&self, account: &AccountId) -> Result<Vec<FailureGroup>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached(
+            "SELECT error, COUNT(*), SUM(size), MAX(attempts), MAX(updated_at),
+                    MIN(CASE WHEN state = 'queued' THEN not_before END), SUM(state = 'queued')
+             FROM transfers WHERE account_id = ?1 AND error IS NOT NULL
+             AND state IN ('queued', 'paused', 'failed', 'needs_attention') GROUP BY error ORDER BY 2 DESC",
+        )?;
+        let rows = statement.query_map([account.as_str()], |r| {
+            Ok(FailureGroup {
+                code: r.get(0)?,
+                items: r.get::<_, i64>(1)? as u64,
+                bytes: r.get::<_, i64>(2)? as u64,
+                attempts: r.get(3)?,
+                last_attempt_ms: r.get(4)?,
+                next_attempt_ms: r.get(5)?,
+                retrying: r.get::<_, i64>(6)? as u64,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn validation(&self, account: &AccountId) -> Result<Option<Validation>> {
+        let sql = "SELECT data FROM validations WHERE account_id = ?1";
+        Ok(self.lock().query_row(sql, [account.as_str()], |r| json(r, 0)).optional()?)
+    }
+
+    /// `None` forgets the account's validation.
+    pub fn set_validation(&self, account: &AccountId, validation: Option<&Validation>) -> Result<()> {
+        let db = self.lock();
+        match validation {
+            Some(v) => {
+                db.execute("INSERT OR REPLACE INTO validations VALUES (?1, ?2)", params![account.as_str(), serde_json::to_string(v)?])?
+            }
+            None => db.execute("DELETE FROM validations WHERE account_id = ?1", [account.as_str()])?,
+        };
+        Ok(())
+    }
+
+    pub fn set_transfer_stage(&self, id: i64, stage: &str) -> Result<()> {
+        self.lock().prepare_cached("UPDATE transfers SET stage = ?2 WHERE id = ?1")?.execute(params![id, stage])?;
+        Ok(())
+    }
+
+    pub fn set_transfer_media(&self, id: i64, media_key: &str) -> Result<()> {
+        self.lock().execute("UPDATE transfers SET media_key = ?2 WHERE id = ?1", params![id, media_key])?;
+        Ok(())
+    }
+
+    pub fn set_priority(&self, id: i64, priority: i64) -> Result<()> {
+        self.lock().execute("UPDATE transfers SET priority = ?2 WHERE id = ?1", params![id, priority])?;
+        Ok(())
+    }
+
+    /// Moves transfers between states in bulk. `account` or `batch` narrow it.
+    pub fn move_transfers(
+        &self,
+        from: &[TransferState],
+        to: TransferState,
+        account: Option<&AccountId>,
+        batch: Option<&str>,
+    ) -> Result<usize> {
+        let from: Vec<_> = from.iter().map(|state| state.as_str()).collect();
+        Ok(self.lock().execute(
+            "UPDATE transfers SET state = ?2, updated_at = ?5 WHERE state IN (SELECT value FROM json_each(?1))
+             AND (?3 IS NULL OR account_id = ?3) AND (?4 IS NULL OR batch = ?4)",
+            params![serde_json::to_string(&from)?, to.as_str(), account.map(AccountId::as_str), batch, now_ms()],
+        )?)
+    }
+
+    /// After a crash nothing is running: what was goes back to the queue.
+    pub fn requeue_interrupted(&self) -> Result<usize> {
+        self.move_transfers(&[TransferState::Running], TransferState::Queued, None, None)
+    }
+
+    pub fn clear_finished(&self, account: Option<&AccountId>) -> Result<usize> {
+        let sql = "DELETE FROM transfers WHERE state IN ('completed', 'skipped', 'cancelled') AND (?1 IS NULL OR account_id = ?1)";
+        Ok(self.lock().execute(sql, [account.map(AccountId::as_str)])?)
+    }
+
+    pub fn queue_totals(&self, account: Option<&AccountId>) -> Result<QueueTotals> {
+        let db = self.lock();
+        let mut statement =
+            db.prepare_cached("SELECT state, COUNT(*) FROM transfers WHERE ?1 IS NULL OR account_id = ?1 GROUP BY state")?;
+        let mut rows = statement.query([account.map(AccountId::as_str)])?;
+        let mut totals = QueueTotals::default();
+        while let Some(row) = rows.next()? {
+            let count = row.get::<_, i64>(1)? as u64;
+            match TransferState::from_stored(row.get_ref(0)?.as_str().unwrap_or_default()) {
+                TransferState::Queued => totals.queued += count,
+                TransferState::Running => totals.running += count,
+                TransferState::Paused => totals.paused += count,
+                TransferState::AwaitingReview => totals.awaiting_review += count,
+                TransferState::Completed | TransferState::Skipped => totals.completed += count,
+                TransferState::Failed => totals.failed += count,
+                TransferState::NeedsAttention => totals.needs_attention += count,
+                TransferState::Cancelled => {}
+            }
+        }
+        Ok(totals)
+    }
+
+    pub fn recovery_item(&self, id: i64) -> Result<Option<StoredRecovery>> {
+        let sql = "SELECT id, account_id, state, data, note, updated_at FROM recovery_items WHERE id = ?1";
+        Ok(self.lock().query_row(sql, [id], recovery).optional()?)
+    }
+
+    pub fn recovery_items(&self, account: &AccountId, limit: usize) -> Result<Vec<StoredRecovery>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached(
+            "SELECT id, account_id, state, data, note, updated_at FROM recovery_items WHERE account_id = ?1 ORDER BY id DESC LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![account.as_str(), limit as i64], recovery)?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// The only way a recovery item changes state. Refuses transitions the
+    /// domain does not allow, and data recorded for another account.
+    /// Finished recoveries whose replacement costs storage now, with the cost.
+    pub fn charged_replacements(&self, account: &AccountId) -> Result<Vec<(StoredRecovery, QuotaState)>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached(
+            "SELECT r.id, r.account_id, r.state, r.data, r.note, r.updated_at, m.quota FROM recovery_items r
+             JOIN media m ON m.account_id = r.account_id AND m.media_key = json_extract(r.data, '$.new_media_key')
+             WHERE r.account_id = ?1 AND r.state = 'completed' AND m.quota > 0",
+        )?;
+        let rows =
+            statement.query_map([account.as_str()], |row| Ok((recovery(row)?, QuotaState::Charged(row.get::<_, i64>(6)? as u64))))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn advance_recovery(&self, stored: &mut StoredRecovery, next: RecoveryState, note: Option<&str>) -> Result<()> {
+        let mut db = self.lock();
+        let transaction = db.transaction()?;
+        let current: String = transaction
+            .query_row(
+                "SELECT state FROM recovery_items WHERE id = ?1 AND account_id = ?2",
+                params![stored.id, stored.account.as_str()],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(StorageError::Refused)?;
+        if !RecoveryState::from_stored(&current).can_become(next) {
+            return Err(StorageError::Refused);
+        }
+        let now = now_ms();
+        transaction.execute(
+            "UPDATE recovery_items SET state = ?2, data = ?3, note = ?4, updated_at = ?5 WHERE id = ?1",
+            params![stored.id, next.as_str(), serde_json::to_string(&stored.item)?, note, now],
+        )?;
+        transaction.commit()?;
+        (stored.state, stored.note, stored.updated_at_ms) = (next, note.map(str::to_owned), now);
+        Ok(())
+    }
+
+    /// Bytes and items recovered so far.
+    pub fn recovered_totals(&self, account: Option<&AccountId>) -> Result<(u64, u64)> {
+        Ok(self.lock().query_row(
+            "SELECT COUNT(*), COALESCE(SUM(json_extract(data, '$.original.quota.charged')), 0) FROM recovery_items
+             WHERE state = 'completed' AND (?1 IS NULL OR account_id = ?1)",
+            [account.map(AccountId::as_str)],
+            |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
+        )?)
+    }
+
+    pub fn add_history(&self, account: &AccountId, event: &str, subject: &str, bytes: u64) -> Result<()> {
+        self.lock().execute(
+            "INSERT INTO history (account_id, event, subject, bytes, at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![account.as_str(), event, subject, bytes as i64, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn history(&self, account: Option<&AccountId>, limit: usize) -> Result<Vec<HistoryEntry>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached(
+            "SELECT account_id, event, subject, bytes, at FROM history WHERE ?1 IS NULL OR account_id = ?1 ORDER BY id DESC LIMIT ?2",
+        )?;
+        let rows = statement
+            .query_map(params![account.map(AccountId::as_str), limit as i64], |r| {
+                Ok(HistoryEntry {
+                    account: AccountId::from_stored(r.get::<_, String>(0)?),
+                    event: r.get(1)?,
+                    subject: r.get(2)?,
+                    bytes: r.get::<_, i64>(3)? as u64,
+                    at_ms: r.get(4)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+}
+
+fn insert_transfer(transaction: &rusqlite::Transaction<'_>, new: &NewTransfer) -> Result<i64> {
+    transaction
+        .prepare_cached(
+            "INSERT INTO transfers (account_id, batch, kind, name, size, payload, state, priority, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'queued', ?7, ?8, ?8)",
+        )?
+        .execute(params![
+            new.account.as_str(),
+            new.batch,
+            new.payload.kind().as_str(),
+            new.name,
+            new.size as i64,
+            serde_json::to_string(&new.payload)?,
+            new.priority,
+            now_ms()
+        ])?;
+    Ok(transaction.last_insert_rowid())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use domain::{MediaItem, QuotaState, RecoveryOptions, StorageMode};
+
+    fn recovery_item(key: &str) -> RecoveryItem {
+        RecoveryItem {
+            original: MediaItem { media_key: key.into(), quota: QuotaState::Charged(77), ..Default::default() },
+            albums: vec![],
+            options: RecoveryOptions::default(),
+            copy_sha1_hex: None,
+            copy_size: None,
+            marker: None,
+            new_media_key: None,
+            new_quota: QuotaState::Unknown,
+            deep_verified: false,
+            first_check: None,
+            second_check: None,
+            trash_requested: false,
+        }
+    }
+
+    fn upload(account: &AccountId, priority: i64) -> NewTransfer {
+        NewTransfer {
+            account: account.clone(),
+            batch: "b".into(),
+            name: "n".into(),
+            size: 1,
+            priority,
+            payload: TransferPayload::Upload { path: "x".into(), mode: StorageMode::Original, album: None },
+        }
+    }
+
+    #[test]
+    fn an_item_is_recovered_by_one_job_at_a_time() {
+        let db = Db::in_memory().unwrap();
+        let account = db.add_profile("a@example.com").unwrap().id;
+        assert_eq!(db.enqueue_recovery(&account, "1", &[recovery_item("k"), recovery_item("k")], None).unwrap().len(), 1);
+        assert!(db.enqueue_recovery(&account, "2", &[recovery_item("k")], None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn forbidden_transitions_and_foreign_accounts_are_refused() {
+        let db = Db::in_memory().unwrap();
+        let account = db.add_profile("a@example.com").unwrap().id;
+        let other = db.add_profile("b@example.com").unwrap().id;
+        db.enqueue_recovery(&account, "1", &[recovery_item("k")], None).unwrap();
+        let mut stored = db.recovery_items(&account, 1).unwrap().remove(0);
+        assert!(matches!(db.advance_recovery(&mut stored, RecoveryState::TrashRequested, None), Err(StorageError::Refused)));
+        let mut foreign = StoredRecovery { account: other, ..stored.clone() };
+        assert!(matches!(db.advance_recovery(&mut foreign, RecoveryState::Scheduled, None), Err(StorageError::Refused)));
+        db.advance_recovery(&mut stored, RecoveryState::Scheduled, None).unwrap();
+        assert_eq!(db.recovery_item(stored.id).unwrap().unwrap().state, RecoveryState::Scheduled);
+    }
+
+    #[test]
+    fn queue_follows_priority() {
+        let db = Db::in_memory().unwrap();
+        let a = db.add_profile("a@example.com").unwrap().id;
+        let b = db.add_profile("b@example.com").unwrap().id;
+        let ids = db.enqueue(&[upload(&a, 0), upload(&b, 5), upload(&a, 1)]).unwrap();
+        let order = |account| db.next_queued(account, TransferKind::Upload, 9).unwrap().iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!((order(&a), order(&b)), (vec![ids[2], ids[0]], vec![ids[1]]));
+        assert_eq!(db.queued_kinds().unwrap().len(), 2);
+        assert_eq!(db.pending_upload_paths(&a).unwrap().len(), 1);
+        assert!(db.start_transfer(ids[0]).unwrap());
+        assert!(!db.start_transfer(ids[0]).unwrap());
+        assert_eq!(db.requeue_interrupted().unwrap(), 1);
+        assert_eq!(db.transfers(None, 10).unwrap().len(), 3);
+        assert_eq!(db.pause_unmetered(&a, "x").unwrap(), 0);
+    }
+
+    #[test]
+    fn recovered_bytes_are_summed() {
+        let db = Db::in_memory().unwrap();
+        let account = db.add_profile("a@example.com").unwrap().id;
+        db.enqueue_recovery(&account, "1", &[recovery_item("k")], None).unwrap();
+        db.lock().execute("UPDATE recovery_items SET state = 'completed'", []).unwrap();
+        assert_eq!(db.recovered_totals(None).unwrap(), (1, 77));
+    }
+
+    #[test]
+    fn failures_keep_their_history_and_wait_for_their_time() {
+        let db = Db::in_memory().unwrap();
+        let account = db.add_profile("a@example.com").unwrap().id;
+        let id = db.enqueue(&[upload(&account, 0)]).unwrap()[0];
+        db.start_transfer(id).unwrap();
+        db.record_transfer_error(id, "network").unwrap();
+        db.requeue_at(id, "network", now_ms() + 60_000).unwrap();
+        assert!(db.queued_kinds().unwrap().is_empty());
+        let group = db.failure_groups(&account).unwrap().remove(0);
+        assert_eq!((group.code.as_str(), group.items, group.attempts, group.retrying), ("network", 1, 1, 1));
+        assert!(group.next_attempt_ms.unwrap() > now_ms());
+        db.renew_attempts(id).unwrap();
+        assert_eq!(db.queued_kinds().unwrap().len(), 1);
+        assert_eq!(db.transfer_errors(id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn validations_belong_to_one_account() {
+        let db = Db::in_memory().unwrap();
+        let a = db.add_profile("a@example.com").unwrap().id;
+        let b = db.add_profile("b@example.com").unwrap().id;
+        let proof =
+            Validation { at_ms: 1, mode: StorageMode::OriginalUnmetered, mark_copies: true, protocol_revision: 1, item: "x".into() };
+        db.set_validation(&a, Some(&proof)).unwrap();
+        assert_eq!((db.validation(&a).unwrap(), db.validation(&b).unwrap()), (Some(proof), None));
+        db.set_validation(&a, None).unwrap();
+        assert_eq!(db.validation(&a).unwrap(), None);
+    }
+}
