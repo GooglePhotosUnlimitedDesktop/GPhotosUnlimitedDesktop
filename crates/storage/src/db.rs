@@ -21,8 +21,12 @@ pub enum StorageError {
 }
 
 /// Each entry upgrades the schema by one version. Released entries never change.
-const MIGRATIONS: &[&str] =
-    &[include_str!("schema/001_initial.sql"), include_str!("schema/002_lanes.sql"), include_str!("schema/003_timeline.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("schema/001_initial.sql"),
+    include_str!("schema/002_lanes.sql"),
+    include_str!("schema/003_timeline.sql"),
+    include_str!("schema/004_uploads.sql"),
+];
 
 /// Handle to the database. Cheap to clone; statements are short.
 #[derive(Clone)]

@@ -87,6 +87,9 @@ impl Catalog {
     fn read_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reading += 1;
         self.asked.clear();
+        // What could not be fetched, such as without a connection, is tried again.
+        self.thumbnails.retain(|_, thumbnail| !matches!(thumbnail, Thumbnail::Unavailable));
+        self.thumbnail_order.retain(|key| self.thumbnails.contains_key(key));
         let (reading, account, filter) = (self.reading, self.account.clone(), self.filter.clone());
         services::read(
             window,

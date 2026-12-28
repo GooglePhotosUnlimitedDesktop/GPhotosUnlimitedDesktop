@@ -105,7 +105,12 @@ impl Job {
     pub async fn send(&self, file: &NewFile<'_>) -> Result<String, JobError> {
         self.stage("uploading")?;
         self.control.start_stage(file.size, 0);
-        let receipt = self.api.upload(file.path, file.size, &file.sha1, self.upload_gate()).await?;
+        // Nothing is in the library before the commit: also a slow answer can be left behind.
+        let receipt = tokio::select! {
+            biased;
+            _ = self.control.wait_halt() => return Err(JobError::Halted),
+            receipt = self.api.upload(file.path, file.size, &file.sha1, self.upload_gate()) => receipt?,
+        };
         self.stage("committing")?;
         let commit =
             CommitUpload { receipt, file_name: file.name.clone(), sha1: file.sha1, modified_at_s: file.modified_at_s, mode: file.mode };

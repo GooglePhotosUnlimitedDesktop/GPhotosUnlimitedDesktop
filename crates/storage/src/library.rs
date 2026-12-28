@@ -21,6 +21,8 @@ pub enum SortBy {
     #[default]
     Newest,
     Oldest,
+    /// Last sent to the account first, whatever the date of the photo.
+    Uploaded,
     Largest,
     Smallest,
     Name,
@@ -39,6 +41,8 @@ pub struct MediaFilter {
     pub trashed: bool,
     /// Only items that cost storage.
     pub charged: bool,
+    /// Only items the server reports as free.
+    pub free: bool,
     pub quota_unknown: bool,
     pub min_size: Option<u64>,
     pub sort: SortBy,
@@ -257,6 +261,9 @@ impl MediaFilter {
         if self.charged {
             sql.push_str(" AND quota > 0");
         }
+        if self.free {
+            sql.push_str(" AND quota = 0");
+        }
         if self.quota_unknown {
             sql.push_str(" AND quota IS NULL");
         }
@@ -349,6 +356,7 @@ impl Db {
         let order = match filter.sort {
             SortBy::Newest => "taken_at DESC, media_key",
             SortBy::Oldest => "taken_at, media_key",
+            SortBy::Uploaded => "uploaded_at DESC, media_key",
             SortBy::Largest => "size DESC, media_key",
             SortBy::Smallest => "size, media_key",
             SortBy::Name => "file_name COLLATE NOCASE, media_key",
@@ -643,6 +651,8 @@ mod tests {
         let count = |filter| db.count_media(&a, &filter).unwrap().0;
         assert_eq!(count(MediaFilter::default()), 4);
         assert_eq!(count(MediaFilter { charged: true, ..Default::default() }), 2);
+        assert_eq!(count(MediaFilter { free: true, ..Default::default() }), 1);
+        assert_eq!(count(MediaFilter { quota_unknown: true, ..Default::default() }), 1);
         assert_eq!(count(MediaFilter { search: "beach".into(), kind: Some(MediaKind::Video), ..Default::default() }), 1);
         assert_eq!(count(MediaFilter { search: "%".into(), ..Default::default() }), 0);
         assert_eq!(count(MediaFilter { year: Some(2023), month: Some(11), ..Default::default() }), 4);
@@ -657,6 +667,21 @@ mod tests {
         db.apply_page(&a, &[entry], &[album], &[], &SyncState::default()).unwrap();
         assert_eq!(db.quota_report(&a).unwrap().by_album, [Breakdown { label: "Trip".into(), items: 1, bytes: 20 }]);
         assert_eq!(db.years(&a).unwrap(), [2023]);
+    }
+
+    #[test]
+    fn the_last_uploads_come_first() {
+        let (db, a, _) = db();
+        let sent = |key: &str, taken_at_ms, uploaded_at_ms| MediaItem { taken_at_ms, uploaded_at_ms, ..item(key, key, QuotaState::Free) };
+        // The date of a photo says nothing about when it was sent, which may be unknown.
+        let items = [sent("old-photo", 1, 30), sent("new-photo", 9, 20), sent("no-date", 5, 0)];
+        db.apply_page(&a, &items, &[], &[], &SyncState::default()).unwrap();
+        let keys = |sort| {
+            let found = db.list_media(&a, &MediaFilter { sort, ..Default::default() }, 9, 0).unwrap();
+            found.into_iter().map(|item| item.media_key).collect::<Vec<_>>()
+        };
+        assert_eq!(keys(SortBy::Uploaded), ["old-photo", "new-photo", "no-date"]);
+        assert_eq!(keys(SortBy::Newest), ["new-photo", "no-date", "old-photo"]);
     }
 
     #[test]

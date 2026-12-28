@@ -43,18 +43,20 @@ impl Page {
 impl RenderOnce for Page {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let heading =
-            v_flex().min_w_0().flex_1().child(div().text_size(px(24.)).child(self.title)).when_some(self.hint, |this, hint| {
+            v_flex().min_w(px(200.)).flex_1().child(div().text_size(px(24.)).child(self.title)).when_some(self.hint, |this, hint| {
                 this.child(div().text_size(px(14.)).text_color(cx.theme().muted_foreground).child(hint))
             });
+        // In a narrow window the actions go below the title.
         let header = h_flex()
             .flex_shrink_0()
+            .flex_wrap()
             .px(px(24.))
             .pt(px(20.))
             .pb(px(12.))
             .gap(px(16.))
             .justify_between()
             .child(heading)
-            .child(h_flex().gap(px(8.)).flex_shrink_0().children(self.actions));
+            .child(h_flex().gap(px(8.)).flex_wrap().children(self.actions));
         v_flex().size_full().min_w_0().child(header).child(div().flex_1().min_h_0().w_full().child(self.body))
     }
 }
@@ -91,10 +93,19 @@ pub fn setting(label: impl Into<SharedString>, hint: impl Into<SharedString>, co
     h_flex()
         .w_full()
         .py(px(8.))
-        .gap(px(24.))
+        .flex_wrap()
+        .gap_x(px(24.))
+        .gap_y(px(8.))
         .justify_between()
-        .child(v_flex().flex_1().min_w_0().child(label.into()).when(!hint.is_empty(), |this| this.child(note(hint, cx))))
+        // Without room for its words beside it, the control goes below.
+        .child(v_flex().flex_1().min_w(px(140.)).child(label.into()).when(!hint.is_empty(), |this| this.child(note(hint, cx))))
         .child(div().flex_shrink_0().child(control))
+}
+
+/// A [`setting`] that is on or off.
+pub fn switch_setting(label: impl Into<SharedString>, hint: impl Into<SharedString>, control: Switch, cx: &App) -> Div {
+    let label = label.into();
+    setting(label.clone(), hint, control.name(label), cx)
 }
 
 pub fn toggle(id: impl Into<ElementId>, on: bool, change: impl Fn(bool, &mut Window, &mut App) + 'static) -> Switch {
@@ -240,6 +251,12 @@ pub fn some_folders() -> PathPromptOptions {
 
 pub fn some_files() -> PathPromptOptions {
     PathPromptOptions { files: true, directories: false, multiple: true, prompt: None }
+}
+
+/// Says that a file the user asked for is there.
+pub fn announce_saved(path: &std::path::Path, window: &mut Window, cx: &mut App) {
+    let message = rust_i18n::t!("common.saved_file", path = path.display()).into_owned();
+    window.push_notification(gpui_kit::component::notification::Notification::success(message), cx);
 }
 
 /// Asks where to save a file.

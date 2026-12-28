@@ -30,6 +30,15 @@ pub fn dynamic(group: &str, name: &str) -> String {
     if text.ends_with(&key) { name.replace('_', " ") } else { text }
 }
 
+/// What a running transfer is doing. A recovery goes through steps of its own.
+pub fn stage(name: &str) -> String {
+    let own = format!("recovery_state.{name}");
+    let text = t!(&own).into_owned();
+    let is_step = !text.ends_with(&own);
+    let common = dynamic("stage", name);
+    if is_step && common == name.replace('_', " ") { text } else { common }
+}
+
 /// Explains an error, warning or state code of the core.
 pub fn code(code: &str) -> String {
     dynamic("code", code)

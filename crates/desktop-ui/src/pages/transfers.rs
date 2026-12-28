@@ -3,7 +3,7 @@ use crate::material::{Button, Segments, Tabs, dialog_surface, dialog_title, prog
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, ask, figure, figures, note, save_as, status};
+use crate::widgets::{Page, Question, Tone, announce_saved, ask, figure, figures, note, save_as, status};
 use application::Running;
 use domain::{AccountId, TransferPayload, TransferRecord, TransferState};
 use gpui_kit::assets::IconName;
@@ -52,7 +52,7 @@ fn state_text(row: &Row) -> String {
     let record = &row.record;
     let state = text::dynamic("state", record.state.as_str());
     match (record.state, &record.error) {
-        (TransferState::Running, _) if !record.stage.is_empty() => text::dynamic("stage", &record.stage),
+        (TransferState::Running, _) if !record.stage.is_empty() => text::stage(&record.stage),
         (TransferState::Queued, Some(_)) if record.next_attempt_ms > storage::now_ms() => {
             t!("transfers.retry_at", at = text::date_time(record.next_attempt_ms)).into_owned()
         }
@@ -226,8 +226,9 @@ impl Transfers {
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (only, group) = (self.only.clone(), self.group);
         let read = move |hub: &application::Hub| Ok(hub.db().transfers_in(only.as_ref(), GROUPS[group].1, LIMIT)?);
+        let asked = self.only.clone();
         services::read(window, cx, read, move |this, records, _, cx| {
-            if this.group != group {
+            if (this.group, &this.only) != (group, &asked) {
                 return;
             }
             let session = session(cx);
@@ -248,7 +249,12 @@ impl Transfers {
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let only = self.only.clone();
         save_as("transfers.csv", window, cx, move |_, path, window, cx| {
-            services::read(window, cx, move |hub| hub.export_transfers(only.as_ref(), &path), |_, (), _, _| {});
+            services::read(
+                window,
+                cx,
+                move |hub| hub.export_transfers(only.as_ref(), &path).map(|()| path),
+                |_, path, window, cx| announce_saved(&path, window, cx),
+            );
         });
     }
 
@@ -341,9 +347,11 @@ impl Render for Transfers {
                 .on_click(move |_, window, cx| act.run(ids.clone(), window, cx))
         });
         let selection = h_flex()
+            .flex_wrap()
             .px(px(24.))
             .py(px(8.))
-            .gap(px(8.))
+            .gap_x(px(8.))
+            .gap_y(px(16.))
             .child(note(t!("common.selected", n = text::count(checked.len() as u64)), cx))
             .children(acts.collect::<Vec<_>>())
             .child(div().flex_1())
@@ -355,22 +363,30 @@ impl Render for Transfers {
         let body = v_flex()
             .size_full()
             .child(div().px(px(24.)).py(px(16.)).child(numbers))
-            .child(h_flex().px(px(24.)).justify_between().child(tabs).when(several, |this| this.child(scope)))
+            .child(h_flex().flex_wrap().px(px(24.)).gap(px(8.)).justify_between().child(tabs).when(several, |this| this.child(scope)))
             .child(selection)
             .child(div().flex_1().min_h_0().child(table(&self.grid)));
         Page::filled(t!("nav.transfers"), body)
-            .action(Button::new("pause-all").icon(IconName::Pause).label(t!("transfers.pause_all").into_owned()).on_click(
-                move |_, window, cx| {
-                    let only = pause.clone();
-                    services::act(cx, window, move |hub| hub.pause_all(only.as_ref()));
-                },
-            ))
-            .action(Button::new("resume-all").icon(IconName::Play).label(t!("transfers.resume_all").into_owned()).on_click(
-                move |_, window, cx| {
-                    let only = resume.clone();
-                    services::act(cx, window, move |hub| hub.resume_all(only.as_ref()));
-                },
-            ))
+            .action(
+                Button::new("pause-all")
+                    .icon(IconName::Pause)
+                    .label(t!("transfers.pause_all").into_owned())
+                    .disabled(totals.running + totals.queued == 0)
+                    .on_click(move |_, window, cx| {
+                        let only = pause.clone();
+                        services::act(cx, window, move |hub| hub.pause_all(only.as_ref()));
+                    }),
+            )
+            .action(
+                Button::new("resume-all")
+                    .icon(IconName::Play)
+                    .label(t!("transfers.resume_all").into_owned())
+                    .disabled(totals.paused == 0)
+                    .on_click(move |_, window, cx| {
+                        let only = resume.clone();
+                        services::act(cx, window, move |hub| hub.resume_all(only.as_ref()));
+                    }),
+            )
             .action(self.more(cx))
     }
 }

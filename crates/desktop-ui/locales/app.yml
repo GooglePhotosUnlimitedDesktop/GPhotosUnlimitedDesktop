@@ -39,6 +39,9 @@ common.loading:
 common.refresh:
   en: "Refresh"
   pt-BR: "Atualizar"
+common.saved_file:
+  en: "Saved to %{path}"
+  pt-BR: "Salvo em %{path}"
 common.open_folder:
   en: "Open folder"
   pt-BR: "Abrir pasta"
@@ -337,8 +340,8 @@ accounts.open_page:
   en: "Open sign-in page"
   pt-BR: "Abrir página de login"
 accounts.step_agree:
-  en: "Select \"I agree\" on the last page. It may keep loading; that is expected."
-  pt-BR: "Selecione \"Concordo\" na última página. Ela pode continuar carregando; isso é esperado."
+  en: "Select \"I agree\" on the last page. It keeps loading forever and does not come back here; leave it open and go on to step 3."
+  pt-BR: "Selecione \"Concordo\" na última página. Ela fica carregando para sempre e não volta para cá; deixe aberta e siga para o passo 3."
 accounts.step_cookie:
   en: "Open the browser's developer tools (F12), then Application or Storage, Cookies, accounts.google.com, and copy the value of oauth_token."
   pt-BR: "Abra as ferramentas de desenvolvedor do navegador (F12), depois Aplicativo ou Armazenamento, Cookies, accounts.google.com, e copie o valor de oauth_token."
@@ -630,6 +633,9 @@ library.show_trash:
 library.show_charged:
   en: "Takes up quota"
   pt-BR: "Consome cota"
+library.show_free:
+  en: "Free"
+  pt-BR: "Gratuitos"
 library.show_unknown:
   en: "Unknown cost"
   pt-BR: "Custo desconhecido"
@@ -648,6 +654,12 @@ library.all_albums:
 library.newest:
   en: "Newest first"
   pt-BR: "Mais recentes"
+library.sent_at:
+  en: "Sent %{at}"
+  pt-BR: "Envio %{at}"
+library.uploaded:
+  en: "Recently uploaded"
+  pt-BR: "Enviados recentemente"
 library.oldest:
   en: "Oldest first"
   pt-BR: "Mais antigos"
@@ -663,6 +675,9 @@ library.by_name:
 library.quota_free:
   en: "Free"
   pt-BR: "Gratuito"
+library.tag_unknown:
+  en: "Cost ?"
+  pt-BR: "Custo ?"
 library.quota_unknown:
   en: "Unknown"
   pt-BR: "Desconhecido"
@@ -1303,6 +1318,15 @@ doctor.hint:
 doctor.check:
   en: "Check again"
   pt-BR: "Conferir novamente"
+doctor.checked:
+  en: "Everything was checked again."
+  pt-BR: "Tudo foi conferido novamente."
+doctor.rebuilt:
+  en: "The whole library was read again."
+  pt-BR: "Toda a biblioteca foi lida novamente."
+overview.refreshed:
+  en: "The numbers are up to date."
+  pt-BR: "Os números estão atualizados."
 doctor.checking:
   en: "Checking"
   pt-BR: "Conferindo"

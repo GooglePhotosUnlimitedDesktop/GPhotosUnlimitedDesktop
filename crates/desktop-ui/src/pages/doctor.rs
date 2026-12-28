@@ -15,6 +15,8 @@ use storage::FailureGroup;
 pub struct Doctor {
     account: AccountId,
     checking: bool,
+    /// The user asked for this check, and expects an answer.
+    asked: bool,
     report: Option<DoctorReport>,
     /// Size of temporary folders nothing needs any more.
     orphaned: u64,
@@ -40,9 +42,14 @@ impl Doctor {
             }
         })
         .detach();
-        let mut this = Self { account, checking: false, report: None, orphaned: 0, rebuilding: false };
+        let mut this = Self { account, checking: false, asked: false, report: None, orphaned: 0, rebuilding: false };
         this.check(window, cx);
         this
+    }
+
+    fn check_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.asked = true;
+        self.check(window, cx);
     }
 
     fn check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -55,8 +62,15 @@ impl Doctor {
             |hub| async move { hub.diagnose(&account).await },
             |this, result, window, cx| {
                 this.checking = false;
+                let asked = std::mem::take(&mut this.asked);
                 match result {
-                    Ok(report) => this.report = Some(report),
+                    Ok(report) => {
+                        this.report = Some(report);
+                        // The same answer as before would look as if nothing happened.
+                        if asked {
+                            window.push_notification(Notification::success(t!("doctor.checked").into_owned()), cx);
+                        }
+                    }
                     Err(error) => services::show_error(&error, window, cx),
                 }
                 cx.notify();
@@ -138,7 +152,10 @@ impl Doctor {
             |this, result, window, cx| {
                 this.rebuilding = false;
                 match result {
-                    Ok(()) => this.check(window, cx),
+                    Ok(()) => {
+                        window.push_notification(Notification::success(t!("doctor.rebuilt").into_owned()), cx);
+                        this.check(window, cx);
+                    }
                     Err(error) => services::show_error(&error, window, cx),
                 }
                 cx.notify();
@@ -251,7 +268,7 @@ impl Render for Doctor {
                 .label(t!("doctor.check").into_owned())
                 .loading(self.checking)
                 .disabled(self.checking)
-                .on_click(cx.listener(|this, _, window, cx| this.check(window, cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.check_again(window, cx))),
         )
     }
 }

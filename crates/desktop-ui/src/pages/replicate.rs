@@ -5,7 +5,7 @@ use crate::pages::upload::mode_notice;
 use crate::services;
 use crate::session::session;
 use crate::text;
-use crate::widgets::{Page, choice, empty, note, setting, toggle};
+use crate::widgets::{Page, choice, empty, note, setting, switch_setting, toggle};
 use domain::{AccountId, MediaItem, StorageMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
@@ -143,7 +143,7 @@ impl Render for Replicate {
             .child(setting(t!("replicate.target"), "", target, cx))
             .child(setting(t!("accounts.mode"), "", mode, cx))
             .children(mode_notice(self.mode, cx))
-            .child(setting(t!("replicate.albums"), t!("replicate.albums_hint"), albums, cx));
+            .child(switch_setting(t!("replicate.albums"), t!("replicate.albums_hint"), albums, cx));
         let result = if self.compared {
             let summary = t!("replicate.missing", n = text::count(missing), size = text::bytes(size), chosen = text::count(chosen as u64));
             v_flex()

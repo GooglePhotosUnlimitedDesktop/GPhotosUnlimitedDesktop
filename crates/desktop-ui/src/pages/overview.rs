@@ -2,7 +2,7 @@ use crate::material::{Button, Segments, progress};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Tone, card, choice, figure, figures, note, save_as, status};
+use crate::widgets::{Page, Tone, announce_saved, card, choice, figure, figures, note, save_as, status};
 use domain::{AccountId, MediaItem};
 
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
@@ -59,7 +59,7 @@ impl Overview {
     }
 
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (accounts, single) = (self.scope(cx), (!self.all).then(|| self.account.clone()));
+        let (all, accounts, single) = (self.all, self.scope(cx), (!self.all).then(|| self.account.clone()));
         let read = move |hub: &application::Hub| {
             let db = hub.db();
             let mut audit = Audit {
@@ -77,9 +77,11 @@ impl Overview {
             audit.largest.truncate(LARGEST);
             Ok(audit)
         };
-        services::read(window, cx, read, |this, audit, _, cx| {
-            this.audit = Some(audit);
-            cx.notify();
+        services::read(window, cx, read, move |this, audit, _, cx| {
+            if this.all == all {
+                this.audit = Some(audit);
+                cx.notify();
+            }
         });
     }
 
@@ -95,8 +97,12 @@ impl Overview {
         };
         services::run(window, cx, job, |this, result, window, cx| {
             this.refreshing = false;
-            if let Err(error) = result {
-                services::show_error(&error, window, cx);
+            match result {
+                Ok(()) => {
+                    use gpui_kit::component::{WindowExt as _, notification::Notification};
+                    window.push_notification(Notification::success(t!("overview.refreshed").into_owned()), cx);
+                }
+                Err(error) => services::show_error(&error, window, cx),
             }
             cx.notify();
         });
@@ -105,7 +111,12 @@ impl Overview {
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let single = (!self.all).then(|| self.account.clone());
         save_as("storage-audit.csv", window, cx, move |_, path, window, cx| {
-            services::read(window, cx, move |hub| hub.export_audit(single.as_ref(), &path), |_, (), _, _| {});
+            services::read(
+                window,
+                cx,
+                move |hub| hub.export_audit(single.as_ref(), &path).map(|()| path),
+                |_, path, window, cx| announce_saved(&path, window, cx),
+            );
         });
     }
 
@@ -168,6 +179,7 @@ impl Overview {
                 let _ = view.update(cx, |this, cx| {
                     this.all = all;
                     this.load(window, cx);
+                    cx.notify();
                 });
             },
         );

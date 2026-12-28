@@ -245,7 +245,7 @@ impl RenderOnce for Select {
         let label = self.options.get(self.selected).cloned().unwrap_or_default();
         let (selected, pick) = (self.selected, self.pick);
         if !self.filter {
-            return ExposedDropdown::new(self.id, label)
+            let field = ExposedDropdown::new(self.id.clone(), label)
                 .show_label(false)
                 .variant(TextFieldVariant::Outlined)
                 .density(TextFieldDensity::Compact)
@@ -255,8 +255,8 @@ impl RenderOnce for Select {
                 .selected(Some(selected))
                 .open(shown)
                 .on_open_change(set_open(&open))
-                .on_select(move |index, window, cx| pick(*index, window, cx))
-                .into_any_element();
+                .on_select(move |index, window, cx| pick(*index, window, cx));
+            return div().id((self.id, "choice")).test_support().child(field).into_any_element();
         }
         let items = self.options.into_iter().enumerate().map(|(index, option)| {
             let pick = pick.clone();
@@ -308,13 +308,14 @@ pub struct Switch {
     id: ElementId,
     on: bool,
     disabled: bool,
-    label: Option<SharedString>,
+    name: SharedString,
+    shown: bool,
     change: Change,
 }
 
 impl Switch {
     pub fn new(id: impl Into<ElementId>, on: bool, change: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
-        Self { id: id.into(), on, disabled: false, label: None, change: Rc::new(change) }
+        Self { id: id.into(), on, disabled: false, name: SharedString::default(), shown: false, change: Rc::new(change) }
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -324,7 +325,13 @@ impl Switch {
 
     /// What it is about, shown beside it.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = Some(label.into());
+        self.shown = true;
+        self.name(label)
+    }
+
+    /// What it is about, only announced.
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = name.into();
         self
     }
 }
@@ -332,26 +339,33 @@ impl Switch {
 impl RenderOnce for Switch {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let change = self.change;
-        let shown = self.label.is_some();
-        MaterialSwitch::new(self.id, self.label.unwrap_or_default())
-            .show_label(shown)
+        MaterialSwitch::new(self.id, self.name)
+            .show_label(self.shown)
             .checked(self.on)
             .disabled(self.disabled)
             .on_change(move |on, window, cx| change(*on, window, cx))
     }
 }
 
-/// A checkbox without text; `label` is only announced.
+/// A checkbox without text; `label` is only announced. Its click ends there:
+/// what it stands on, such as a photo or a row, must not act on it too.
 pub fn checkbox(
     id: impl Into<ElementId>,
     on: bool,
     label: impl Into<SharedString>,
     change: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> MaterialCheckbox {
-    MaterialCheckbox::new(id, label)
-        .show_label(false)
-        .checked(on)
-        .on_change(move |state, window, cx| change(&(*state == CheckboxState::Checked), window, cx))
+    MaterialCheckbox::new(id, label).show_label(false).checked(on).on_change(move |state, window, cx| {
+        cx.stop_propagation();
+        change(&(*state == CheckboxState::Checked), window, cx);
+    })
+}
+
+/// A checkbox in a row of a table, which is lower than the area it answers in.
+/// As high as a line of text, it stays centered instead of cut, and it never
+/// takes the clicks of the rows next to it.
+pub fn row_checkbox(checkbox: MaterialCheckbox) -> Div {
+    div().w(px(48.)).h(px(24.)).flex_shrink_0().overflow_hidden().flex().items_center().child(div().flex_shrink_0().child(checkbox))
 }
 
 /// An outlined text field.

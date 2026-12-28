@@ -5,7 +5,7 @@ use crate::services;
 use crate::session::{Changed, session};
 use crate::shell::GoSettings;
 use crate::text;
-use crate::widgets::{Page, Question, Tone, ask, choice, figure, figures, note, notice, setting, status, toggle};
+use crate::widgets::{Page, Question, Tone, ask, choice, figure, figures, note, notice, setting, status, switch_setting, toggle};
 use application::{RecoveryPlan, RecoveryStatus, plan_totals};
 use domain::{
     AccountId, Ineligible, MediaItem, QuotaCheck, RecoveryOptions, RecoveryState, StorageMode, TransferPayload, TransferState, Verdict,
@@ -310,7 +310,7 @@ impl Recovery {
         if !settings.experimental_enabled {
             return h_flex()
                 .gap(px(12.))
-                .child(div().flex_1().child(notice(Tone::Warning, t!("recovery.disabled"), cx)))
+                .child(div().flex_1().min_w_0().child(notice(Tone::Warning, t!("recovery.disabled"), cx)))
                 .child(
                     Button::new("open-settings")
                         .label(t!("recovery.open_settings").into_owned())
@@ -322,7 +322,7 @@ impl Recovery {
         if let Some(cause) = &state.suspended {
             return h_flex()
                 .gap(px(12.))
-                .child(div().flex_1().child(notice(Tone::Problem, t!("recovery.suspended", cause = text::code(cause)), cx)))
+                .child(div().flex_1().min_w_0().child(notice(Tone::Problem, t!("recovery.suspended", cause = text::code(cause)), cx)))
                 .child(
                     Button::new("lift")
                         .label(t!("recovery.lift").into_owned())
@@ -346,7 +346,7 @@ impl Recovery {
         v_flex().gap(px(4.)).child(line).child(note(t!("recovery.watch"), cx).pl(px(24.))).into_any_element()
     }
 
-    fn find(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn find(&self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let Some(plan) = &self.plan else {
             let explain = v_flex()
                 .px(px(24.))
@@ -396,19 +396,19 @@ impl Recovery {
         });
         let options = v_flex()
             .child(setting(t!("accounts.mode"), "", mode, cx))
-            .child(setting(
+            .child(switch_setting(
                 t!("recovery.mark"),
                 t!("recovery.mark_hint"),
                 toggle("mark", self.options.mark_copies, change(weak.clone(), |o, on| o.mark_copies = on)),
                 cx,
             ))
-            .child(setting(
+            .child(switch_setting(
                 t!("recovery.deep"),
                 t!("recovery.deep_hint"),
                 toggle("deep", self.options.deep_verify, change(weak.clone(), |o, on| o.deep_verify = on)),
                 cx,
             ))
-            .child(setting(
+            .child(switch_setting(
                 t!("recovery.trash"),
                 t!("recovery.trash_hint"),
                 toggle("trash", self.options.trash_authorized, change(weak, |o, on| o.trash_authorized = on)),
@@ -416,15 +416,12 @@ impl Recovery {
             ));
         let side = v_flex()
             .id("recovery-options")
-            .w(px(340.))
-            .h_full()
             .flex_shrink_0()
             .px(px(24.))
             .py(px(16.))
             .gap(px(16.))
-            .overflow_y_scroll()
-            .border_l_1()
             .border_color(cx.theme().border)
+            .map(|this| if narrow { this.w_full().border_t_1() } else { this.w(px(340.)).h_full().overflow_y_scroll().border_l_1() })
             .child(options)
             .when(!excluded.is_empty(), |this| {
                 this.child(v_flex().gap(px(4.)).child(div().font_medium().child(t!("recovery.left_out").into_owned())).children(excluded))
@@ -432,9 +429,15 @@ impl Recovery {
             .when(plan.unknown > 0, |this| {
                 this.child(status(Tone::Warning, t!("recovery.unknown", n = text::count(plan.unknown)), cx).text_size(px(14.)))
             });
+        let numbers = div().flex_shrink_0().px(px(24.)).py(px(16.)).child(numbers);
+        if narrow {
+            // No room side by side: the options go below the table.
+            let items = div().flex_shrink_0().h(px(280.)).child(table(&self.items));
+            return v_flex().id("recovery-plan").size_full().overflow_y_scroll().child(numbers).child(items).child(side).into_any_element();
+        }
         v_flex()
             .size_full()
-            .child(div().px(px(24.)).py(px(16.)).child(numbers))
+            .child(numbers)
             .child(
                 h_flex().flex_1().min_h_0().items_stretch().child(div().flex_1().min_w_0().h_full().child(table(&self.items))).child(side),
             )
@@ -446,10 +449,12 @@ impl Recovery {
         let ready = rows.rows().iter().filter(|job| job.awaits_review()).count();
         let chosen = rows.checked_rows().filter(|job| job.awaits_review()).count();
         let bar = h_flex()
+            .flex_wrap()
             .px(px(24.))
             .py(px(16.))
-            .gap(px(8.))
-            .child(div().flex_1().min_w_0().child(note(t!("recovery.ready", n = text::count(ready as u64)), cx)))
+            .gap_x(px(8.))
+            .gap_y(px(16.))
+            .child(div().flex_1().min_w(px(160.)).child(note(t!("recovery.ready", n = text::count(ready as u64)), cx)))
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.jobs.update(cx, |grid, cx| {
@@ -470,7 +475,7 @@ impl Recovery {
 }
 
 impl Render for Recovery {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().downgrade();
         let tabs = Tabs::new(
             "recovery-tabs",
@@ -484,7 +489,7 @@ impl Render for Recovery {
                 });
             },
         );
-        let content = if self.progress { self.jobs(cx) } else { self.find(cx) };
+        let content = if self.progress { self.jobs(cx) } else { self.find(window.viewport_size().width < px(900.), cx) };
         let body = v_flex()
             .size_full()
             .child(div().px(px(24.)).py(px(16.)).child(self.safety(cx)))

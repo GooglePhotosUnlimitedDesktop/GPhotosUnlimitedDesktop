@@ -18,6 +18,8 @@ cargo test --workspace
 | Database | `crates/storage` | Migrations, account isolation, queue, recovery records |
 | Use cases | `crates/application/tests` | Whole flows on a simulated server with injected faults and restarts |
 | Window | `crates/desktop-ui/tests/window.rs` | Pages, confirmations and account switching, without a display |
+| Flows | `crates/desktop-ui/tests/flows.rs` | What a user does on each page, with real clicks and keys |
+| Audit | `crates/desktop-ui/tests/audit.rs` | Every control of every page answers a click, has a name and fits, from 600x560 to 1920x1000 in both languages |
 | Languages | `crates/desktop-ui/tests/locale.rs` | Every sentence exists in both languages |
 
 ## Benchmarks

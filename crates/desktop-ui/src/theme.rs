@@ -1,6 +1,6 @@
 use domain::ThemeChoice;
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode as KitMode, ThemeSet};
-use gpui_kit::{App, Window, WindowAppearance};
+use gpui_kit::{Anchor, App, Window, WindowAppearance, px};
 use gpui_kit_material::color::themes::{Contrast, ThemeId, ThemeMode};
 use gpui_kit_material::color::{Color, ColorRole, Scheme};
 use std::rc::Rc;
@@ -47,7 +47,12 @@ pub fn apply(choice: ThemeChoice, window: Option<&mut Window>, cx: &mut App) {
     gpui_kit_material::theme::init_component_theme(scheme(index), 1., cx);
     // The kit's own colors, more than the ones the line above sets.
     let config = configs().swap_remove(index);
-    Theme::update(cx, |theme| theme.apply_config(&config));
+    Theme::update(cx, |theme| {
+        theme.apply_config(&config);
+        // On the top they would cover the buttons of the page.
+        theme.notification.placement = Anchor::BottomRight;
+        theme.notification.margins.bottom = px(42.);
+    });
     Theme::change(if index == 0 { KitMode::Light } else { KitMode::Dark }, window, cx);
     cx.refresh_windows();
 }

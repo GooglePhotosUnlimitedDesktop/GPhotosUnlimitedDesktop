@@ -4,7 +4,7 @@ use crate::pages::settings::{LimitsForm, size_field};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, ask, choice, note, notice, section, setting, status, toggle};
+use crate::widgets::{Page, Question, Tone, ask, choice, note, notice, section, setting, status, switch_setting, toggle};
 use domain::{AccountId, AccountSettings, Profile, StorageMode};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
@@ -60,8 +60,18 @@ impl Accounts {
         })
         .detach();
         let token = cx.new(|cx| InputState::new(window, cx).placeholder(t!("accounts.token_placeholder").into_owned()).masked(true));
-        cx.subscribe(&token, |_, _, _: &InputEvent, cx| cx.notify()).detach();
+        cx.subscribe_in(&token, window, |this, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::PressEnter { .. }) && this.can_sign_in(cx) {
+                this.sign_in(window, cx);
+            }
+            cx.notify();
+        })
+        .detach();
         Self { token, adding: session.read(cx).profiles.is_empty(), signing_in: false, details: None }
+    }
+
+    fn can_sign_in(&self, cx: &App) -> bool {
+        !self.token.read(cx).value().trim().is_empty() && !self.signing_in
     }
 
     fn sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -155,7 +165,16 @@ impl Accounts {
     }
 
     fn sign_in_form(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let ready = !self.token.read(cx).value().trim().is_empty() && !self.signing_in;
+        let ready = self.can_sign_in(cx);
+        let cancel = (!session(cx).read(cx).profiles.is_empty()).then(|| {
+            Button::new("cancel-sign-in").ghost().label(t!("common.cancel").into_owned()).disabled(self.signing_in).on_click(cx.listener(
+                |this, _, window, cx| {
+                    this.token.update(cx, |state, cx| state.set_value("", window, cx));
+                    this.adding = false;
+                    cx.notify();
+                },
+            ))
+        });
         let step = |number: usize, text: String| {
             h_flex()
                 .items_start()
@@ -177,7 +196,7 @@ impl Accounts {
             .child(step(3, t!("accounts.step_cookie").into_owned()))
             .child(step(4, t!("accounts.step_paste").into_owned()))
             .child(
-                h_flex().pl(px(26.)).gap(px(8.)).child(div().flex_1().child(text_field(&self.token))).child(
+                h_flex().pl(px(26.)).gap(px(8.)).child(div().flex_1().child(text_field(&self.token))).children(cancel).child(
                     Button::new("sign-in")
                         .primary()
                         .label(t!("accounts.sign_in").into_owned())
@@ -210,7 +229,7 @@ impl Accounts {
             .child(setting(t!("accounts.name"), "", div().w(px(220.)).child(details.name.clone()), cx))
             .child(setting(t!("accounts.mode"), t!("accounts.mode_hint"), mode, cx))
             .child(setting(t!("accounts.cache"), t!("accounts.cache_hint"), div().w(px(140.)).child(details.cache.clone()), cx))
-            .child(setting(t!("accounts.own_limits"), t!("accounts.own_limits_hint"), own_limits, cx))
+            .child(switch_setting(t!("accounts.own_limits"), t!("accounts.own_limits_hint"), own_limits, cx))
             .children(details.limits.clone())
             .child(setting(t!("accounts.remove"), t!("accounts.remove_hint"), remove, cx))
     }

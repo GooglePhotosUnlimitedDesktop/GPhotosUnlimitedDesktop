@@ -1,10 +1,10 @@
 use crate::catalog::{Catalog, Thumbnail};
-use crate::material::{Button, Segments, checkbox, dialog_actions, dialog_surface, dialog_title, search_field, text_field};
+use crate::material::{Button, Segments, checkbox, dialog_actions, dialog_surface, dialog_title, row_checkbox, search_field, text_field};
 use crate::pages::downloads::{DownloadForm, announce_queued};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, ask, empty, filter_choice, note, save_as};
+use crate::widgets::{Page, Question, announce_saved, ask, empty, filter_choice, note, save_as};
 use application::{BatchOutcome, HubError};
 use domain::{AccountId, Album, MediaItem, MediaKind, QuotaState};
 use gpui_kit::assets::IconName;
@@ -15,6 +15,7 @@ use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableEvent, T
 use gpui_kit::component::{ActiveTheme as _, ElementExt as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use gpui_kit_material::components::MaterialCheckbox;
 use gpui_kit_material::components::MaterialMenuItem;
 use rust_i18n::t;
 use std::ops::Range;
@@ -41,16 +42,18 @@ enum Show {
     Archived,
     Trash,
     Charged,
+    Free,
     Unknown,
 }
 
 impl Show {
-    const ALL: [(Self, &'static str); 6] = [
+    const ALL: [(Self, &'static str); 7] = [
         (Self::Everything, "everything"),
         (Self::Favorites, "favorites"),
         (Self::Archived, "archived"),
         (Self::Trash, "trash"),
         (Self::Charged, "charged"),
+        (Self::Free, "free"),
         (Self::Unknown, "unknown"),
     ];
 
@@ -60,6 +63,7 @@ impl Show {
             MediaFilter { favorites: true, .. } => Self::Favorites,
             MediaFilter { archived: Some(true), .. } => Self::Archived,
             MediaFilter { charged: true, .. } => Self::Charged,
+            MediaFilter { free: true, .. } => Self::Free,
             MediaFilter { quota_unknown: true, .. } => Self::Unknown,
             _ => Self::Everything,
         }
@@ -70,6 +74,7 @@ impl Show {
         filter.favorites = self == Self::Favorites;
         filter.archived = (self == Self::Archived).then_some(true);
         filter.charged = self == Self::Charged;
+        filter.free = self == Self::Free;
         filter.quota_unknown = self == Self::Unknown;
     }
 }
@@ -99,7 +104,7 @@ struct Rows(Entity<Catalog>);
 
 impl TableDelegate for Rows {
     fn columns_count(&self, _: &App) -> usize {
-        7
+        8
     }
 
     fn rows_count(&self, cx: &App) -> usize {
@@ -115,14 +120,15 @@ impl TableDelegate for Rows {
             3 => named("size", 90.),
             4 => named("quota", 120.),
             5 => named("dimensions", 110.),
-            _ => named("camera", 200.),
+            6 => named("camera", 200.),
+            _ => named("uploaded", 150.),
         }
     }
 
     fn render_td(&mut self, row: usize, column: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
         if column == 0 {
             return match self.0.read(cx).item(row) {
-                Some(item) => check(&self.0, item, cx).into_any_element(),
+                Some(item) => row_checkbox(check(&self.0, item, cx)).into_any_element(),
                 None => Empty.into_any_element(),
             };
         }
@@ -138,6 +144,7 @@ impl TableDelegate for Rows {
             4 => quota_text(item.quota),
             5 => item.width.zip(item.height).map(|(w, h)| format!("{w} × {h}")).unwrap_or_default(),
             6 => camera(item),
+            7 => text::date_time(item.uploaded_at_ms),
             _ => String::new(),
         }
     }
@@ -164,6 +171,12 @@ fn camera(item: &MediaItem) -> String {
     [item.camera_make.as_deref(), item.camera_model.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 
+/// When an item was sent, while the library is in that order.
+fn sent_at(catalog: &Catalog, item: &MediaItem) -> Option<String> {
+    let known = catalog.filter.sort == SortBy::Uploaded && item.uploaded_at_ms > 0;
+    known.then(|| t!("library.sent_at", at = text::date(item.uploaded_at_ms)).into_owned())
+}
+
 /// Takes a part of its row in proportion to `share`.
 fn grows(mut element: Div, share: f32) -> Div {
     element.style().flex_grow = Some(share);
@@ -178,7 +191,7 @@ fn shape(item: &MediaItem) -> f32 {
     }
 }
 
-fn check(catalog: &Entity<Catalog>, item: &MediaItem, cx: &App) -> impl IntoElement + use<> {
+fn check(catalog: &Entity<Catalog>, item: &MediaItem, cx: &App) -> MaterialCheckbox {
     let (key, size, catalog) = (item.media_key.clone(), item.size_bytes, catalog.clone());
     let on = catalog.read(cx).selected.contains_key(&key);
     checkbox(ElementId::Name(format!("select-{key}").into()), on, item.file_name.clone(), move |_, _, cx| {
@@ -272,8 +285,8 @@ impl Library {
     /// Changes the selected items remotely and reports what was confirmed.
     fn change(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
         let catalog = self.catalog.clone();
-        self.busy = true;
-        Catalog::with_selection(&catalog, window, cx, move |_, account, items, window, cx| {
+        Catalog::with_selection(&catalog, window, cx, move |this, account, items, window, cx| {
+            this.busy = true;
             let job = move |hub: std::sync::Arc<application::Hub>| async move {
                 match change {
                     Change::Favorite(on) => hub.set_favorite(&account, &items, on).await,
@@ -376,8 +389,8 @@ impl Library {
                     }
                     let _ = view.update(cx, |this, cx| {
                         let catalog = this.catalog.clone();
-                        this.busy = true;
-                        Catalog::with_selection(&catalog, window, cx, move |_, account, items, window, cx| {
+                        Catalog::with_selection(&catalog, window, cx, move |this, account, items, window, cx| {
+                            this.busy = true;
                             let count = items.len() as u64;
                             services::run(
                                 window,
@@ -406,7 +419,12 @@ impl Library {
         save_as("selection.csv", window, cx, |this, path, window, cx| {
             let catalog = this.catalog.clone();
             Catalog::with_selection(&catalog, window, cx, move |_, _, items, window, cx| {
-                services::read(window, cx, move |hub| hub.export_items(&items, &path), |_, (), _, _| {});
+                services::read(
+                    window,
+                    cx,
+                    move |hub| hub.export_items(&items, &path).map(|()| path),
+                    |_, path, window, cx| announce_saved(&path, window, cx),
+                );
             });
         });
     }
@@ -487,13 +505,17 @@ impl Library {
         let selected = catalog.selected.contains_key(&item.media_key);
         let label =
             |words: String| div().px(px(4.)).rounded(px(3.)).bg(cx.theme().background.opacity(0.85)).text_size(px(12.)).child(words);
+        let sent = sent_at(catalog, &item);
         let mut facts = Vec::new();
         if let Some(length) = item.duration_ms.filter(|_| item.kind == MediaKind::Video) {
             facts.push(label(format!("{}:{:02}", length / 60_000, length / 1000 % 60)));
         }
-        if let QuotaState::Charged(size) = item.quota {
-            facts.push(label(text::bytes(size)));
-        }
+        facts.push(match item.quota {
+            QuotaState::Charged(size) => label(text::bytes(size)),
+            QuotaState::Free => label(t!("library.quota_free").into_owned()).text_color(cx.theme().success),
+            // Not the same as free, so it says so.
+            QuotaState::Unknown => label(t!("library.tag_unknown").into_owned()).text_color(cx.theme().muted_foreground),
+        });
         let group = SharedString::from(format!("tile-{}", item.media_key));
         let shown = item.clone();
         frame
@@ -521,7 +543,16 @@ impl Library {
             .when(item.is_favorite, |this| {
                 this.child(div().absolute().top_2().right_2().child(Icon::new(IconName::Star).small().text_color(cx.theme().warning)))
             })
-            .child(h_flex().absolute().bottom_2().right_2().gap(px(4.)).children(facts))
+            .child(
+                v_flex()
+                    .absolute()
+                    .bottom_2()
+                    .right_2()
+                    .gap(px(4.))
+                    .items_end()
+                    .children(sent.map(label))
+                    .child(h_flex().gap(px(4.)).children(facts)),
+            )
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 let choosing = !this.catalog.read(cx).selected.is_empty() || event.modifiers().secondary(cx);
                 if choosing {
@@ -540,6 +571,7 @@ impl Library {
         let Some(item) = catalog.item(index).cloned() else { return row.into_any_element() };
         let muted = cx.theme().muted_foreground;
         let shown = item.clone();
+        let date = sent_at(catalog, &item).unwrap_or_else(|| text::capture_date(item.taken_at_ms, item.timezone_offset_s));
         row.id(ElementId::Name(format!("line-{}", item.media_key).into()))
             .hover(|style| style.bg(cx.theme().list_hover))
             .child(check(&self.catalog, &item, cx))
@@ -554,7 +586,7 @@ impl Library {
                     .flex_1()
                     .min_w_0()
                     .child(div().truncate().child(item.file_name.clone()))
-                    .child(div().text_size(px(14.)).text_color(muted).child(text::capture_date(item.taken_at_ms, item.timezone_offset_s))),
+                    .child(div().text_size(px(14.)).text_color(muted).child(date)),
             )
             .child(div().w(px(90.)).text_right().text_color(muted).child(text::bytes(item.size_bytes)))
             .child(div().w(px(130.)).text_right().child(quota_text(item.quota)))
@@ -634,6 +666,7 @@ impl Library {
         let sorts = vec![
             (SortBy::Newest, everything("newest")),
             (SortBy::Oldest, everything("oldest")),
+            (SortBy::Uploaded, everything("uploaded")),
             (SortBy::Largest, everything("largest")),
             (SortBy::Smallest, everything("smallest")),
             (SortBy::Name, everything("by_name")),
@@ -697,10 +730,12 @@ impl Library {
                 });
                 [vec![item("unfavorite", Change::Favorite(false)), item("unarchive", Change::Archive(false))], vec![export]]
             });
+        // Buttons answer a little outside what they show: lines stay apart.
         h_flex()
             .px(px(24.))
             .pb(px(8.))
-            .gap(px(4.))
+            .gap_x(px(4.))
+            .gap_y(px(16.))
             .flex_wrap()
             .child(div().pr(px(8.)).child(note(count, cx)))
             .child(

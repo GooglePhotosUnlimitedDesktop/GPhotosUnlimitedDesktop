@@ -2,7 +2,7 @@ use crate::material::Button;
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, a_folder, card, choice, figure, figures, note, pick, setting, toggle};
+use crate::widgets::{Page, a_folder, card, choice, figure, figures, note, pick, setting, switch_setting, toggle};
 use application::DownloadRequest;
 use domain::{AccountId, Album, MediaKind, OutputLayout};
 use gpui_kit::component::notification::Notification;
@@ -63,7 +63,7 @@ impl Render for DownloadForm {
         v_flex()
             .child(setting(t!("downloads.destination"), self.request.destination.display().to_string(), folder, cx))
             .child(setting(t!("downloads.layout"), "", layout, cx))
-            .child(setting(t!("downloads.sidecar"), t!("downloads.sidecar_hint"), sidecar, cx))
+            .child(switch_setting(t!("downloads.sidecar"), t!("downloads.sidecar_hint"), sidecar, cx))
     }
 }
 
@@ -168,8 +168,8 @@ impl Render for Downloads {
             .child(setting(t!("downloads.kind"), "", kind, cx))
             .child(setting(t!("downloads.year_filter"), "", year, cx))
             .child(setting(t!("downloads.album"), "", album, cx))
-            .child(setting(t!("downloads.charged"), t!("downloads.charged_hint"), charged, cx))
-            .child(setting(t!("downloads.favorites"), "", favorites, cx));
+            .child(switch_setting(t!("downloads.charged"), t!("downloads.charged_hint"), charged, cx))
+            .child(switch_setting(t!("downloads.favorites"), "", favorites, cx));
         let numbers = figures().child(figure(text::count(items), t!("downloads.items"), cx)).child(figure(
             text::bytes(size),
             t!("downloads.size"),

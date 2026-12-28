@@ -120,12 +120,16 @@ impl Duplicates {
         self.groups = groups;
     }
 
+    /// Whether another file of the group may go: one always stays.
+    fn can_mark(&self, group: usize) -> bool {
+        self.marked.iter().filter(|(g, _)| *g == group).count() + 1 < self.groups[group].files.len()
+    }
+
     /// Marks a file, unless it is the last one its group would keep.
     fn mark(&mut self, group: usize, file: usize, on: bool) {
-        let marked = self.marked.iter().filter(|(g, _)| *g == group).count();
         if !on {
             self.marked.remove(&(group, file));
-        } else if marked + 1 < self.groups[group].files.len() {
+        } else if self.can_mark(group) {
             self.marked.insert((group, file));
         }
     }
@@ -214,7 +218,7 @@ impl Duplicates {
                 let (path, open, reveal) = (image.path.display().to_string(), image.path.clone(), image.path.clone());
                 let marked = self.marked.contains(&(group, file));
                 let id = index;
-                row.child(checkbox(
+                let discard = checkbox(
                     ("discard", id),
                     marked,
                     path.clone(),
@@ -222,27 +226,28 @@ impl Duplicates {
                         this.mark(group, file, *on);
                         cx.notify();
                     }),
-                ))
-                .child(div().flex_1().min_w_0().truncate().when(marked, |this| this.line_through()).child(path))
-                .when(file == 0, |this| this.child(note(t!("duplicates.suggested"), cx)))
-                .child(div().w(px(80.)).text_right().child(text::bytes(image.size)))
-                .child(
-                    Button::new(("open", id))
-                        .ghost()
-                        .small()
-                        .icon(IconName::Eye)
-                        .tooltip(t!("common.open").into_owned())
-                        .on_click(move |_, _, cx| cx.open_with_system(&open)),
-                )
-                .child(
-                    Button::new(("reveal", id))
-                        .ghost()
-                        .small()
-                        .icon(IconName::FolderOpen)
-                        .tooltip(t!("common.open_folder").into_owned())
-                        .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
-                )
-                .into_any_element()
+                );
+                row.child(discard.disabled(!marked && !self.can_mark(group)))
+                    .child(div().flex_1().min_w_0().truncate().when(marked, |this| this.line_through()).child(path))
+                    .when(file == 0, |this| this.child(note(t!("duplicates.suggested"), cx)))
+                    .child(div().w(px(80.)).text_right().child(text::bytes(image.size)))
+                    .child(
+                        Button::new(("open", id))
+                            .ghost()
+                            .small()
+                            .icon(IconName::Eye)
+                            .tooltip(t!("common.open").into_owned())
+                            .on_click(move |_, _, cx| cx.open_with_system(&open)),
+                    )
+                    .child(
+                        Button::new(("reveal", id))
+                            .ghost()
+                            .small()
+                            .icon(IconName::FolderOpen)
+                            .tooltip(t!("common.open_folder").into_owned())
+                            .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
+                    )
+                    .into_any_element()
             }
         }
     }
@@ -251,6 +256,7 @@ impl Duplicates {
         let view = cx.entity().downgrade();
         let folder = self.folder.as_ref().map_or_else(|| t!("duplicates.choose").into_owned(), |folder| folder.display().to_string());
         let bar = h_flex()
+            .flex_wrap()
             .px(px(24.))
             .py(px(16.))
             .gap(px(12.))
@@ -262,7 +268,7 @@ impl Duplicates {
                     });
                 }),
             ))
-            .child(div().flex_1().min_w_0().truncate().child(folder))
+            .child(div().flex_1().min_w(px(160.)).truncate().child(folder))
             .child(
                 toggle("similar", self.similar, move |on, window, cx| {
                     let _ = view.update(cx, |this, cx| {

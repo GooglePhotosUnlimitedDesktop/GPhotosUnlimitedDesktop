@@ -2,141 +2,15 @@
 
 #[path = "../../application/tests/fake/mod.rs"]
 mod fake;
+mod screen;
 
 use desktop_ui::pages::Destination;
-use desktop_ui::session::{Session, session};
-use desktop_ui::shell::{self, Shell};
-use desktop_ui::{services, text};
-use domain::{AccountId, Language, TransferState};
-use fake::{World, jpeg};
-use futures_util::FutureExt as _;
+use desktop_ui::text;
+use domain::{Language, TransferState};
+use fake::jpeg;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Bounds, ElementId, Entity, ExternalPaths, FileDropEvent, PlatformInput, ScrollDelta,
-    ScrollEvent, TestAppContext, Window, WindowBounds, WindowOptions, point, px, size,
-};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
-
-/// The language is one for the whole process.
-static LANGUAGE: Mutex<()> = Mutex::new(());
-
-struct Screen {
-    world: World,
-    runtime: tokio::runtime::Runtime,
-    window: AnyWindowHandle,
-    shell: Entity<Shell>,
-}
-
-impl Screen {
-    fn open(cx: &mut TestAppContext, prepare: impl FnOnce(&World)) -> Self {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        let world = runtime.block_on(async {
-            let world = World::new().await;
-            prepare(&world);
-            for account in [&world.a, &world.b] {
-                world.hub.refresh(account).await.unwrap();
-            }
-            world.hub.update_settings(|settings| settings.language = Language::English).unwrap();
-            world
-        });
-        let (hub, handle) = (world.hub.clone(), runtime.handle().clone());
-        let opening = cx.update(|cx| {
-            gpui_kit::init(cx);
-            text::set_language(Language::English);
-            services::install(hub, handle, cx);
-            Session::install(cx);
-            shell::bind_keys(cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(1280.), px(900.)) })),
-                ..Default::default()
-            };
-            gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(window, cx)))
-        });
-        cx.run_until_parked();
-        let (window, shell) = opening.now_or_never().expect("the window opened").unwrap();
-        Self { world, runtime, window, shell }
-    }
-
-    /// Lets the core work for a moment.
-    fn turn(&self) {
-        self.runtime.block_on(async { tokio::time::sleep(Duration::from_millis(5)).await });
-    }
-
-    fn update<T>(&self, cx: &mut TestAppContext, change: impl FnOnce(&mut Window, &mut App) -> T) -> T {
-        cx.update_window(self.window, |_, window, cx| {
-            window.render_frame(cx);
-            change(window, cx)
-        })
-        .unwrap()
-    }
-
-    /// The core advances on this thread, in turns with the window, whose clock
-    /// is simulated.
-    fn wait(&self, cx: &mut TestAppContext, what: &str, mut done: impl FnMut(&mut Window, &mut App) -> bool) {
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(10) {
-            cx.executor().advance_clock(Duration::from_millis(300));
-            cx.run_until_parked();
-            if self.update(cx, &mut done) {
-                return;
-            }
-            self.turn();
-        }
-        panic!("still waiting for {what}");
-    }
-
-    /// Time for the window to show what the core already did.
-    fn settle(&self, cx: &mut TestAppContext) {
-        for _ in 0..4 {
-            cx.executor().advance_clock(Duration::from_millis(300));
-            cx.run_until_parked();
-            self.update(cx, |_, _| {});
-            self.turn();
-        }
-    }
-
-    fn click(&self, cx: &mut TestAppContext, id: impl Into<ElementId>) {
-        let id = id.into();
-        self.wait(cx, &format!("{id:?}"), |window, _| window.try_find(id.clone()).is_some_and(|found| found.disabled() != Some(true)));
-        // What is further down the page is scrolled to, as a user would.
-        self.wait(cx, &format!("{id:?} in view"), |window, cx| {
-            // Half behind the status line is not in view: the click would land there.
-            let found = window.find(id.clone());
-            let visible = found.visible() && found.bounds().bottom() < px(864.);
-            if !visible {
-                let position = point(found.bounds().center().x, px(600.));
-                let delta = ScrollDelta::Pixels(point(px(0.), px(-200.)));
-                window.dispatch_event(PlatformInput::Scroll(ScrollEvent { position, delta, ..Default::default() }), cx);
-            }
-            visible
-        });
-        self.update(cx, |window, cx| window.click(id, cx));
-        cx.run_until_parked();
-    }
-
-    fn go(&self, cx: &mut TestAppContext, page: Destination) {
-        self.update(cx, |_, cx| self.shell.update(cx, |shell, cx| shell.go(page, cx)));
-    }
-
-    fn select(&self, cx: &mut TestAppContext, account: &AccountId) {
-        self.update(cx, |_, cx| session(cx).update(cx, |session, cx| session.select(account.clone(), cx)));
-        cx.run_until_parked();
-    }
-
-    fn close(self, cx: &mut TestAppContext) {
-        self.update(cx, |window, _| window.remove_window());
-        cx.run_until_parked();
-        self.runtime.block_on(self.world.hub.shutdown());
-    }
-}
-
-fn some_photos(world: &World) {
-    for seed in 1..=5 {
-        world.server_a.add(&format!("a{seed}.jpg"), jpeg(seed));
-        world.server_b.add(&format!("b{seed}.jpg"), jpeg(seed + 100));
-    }
-}
+use gpui_kit::{ElementId, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext, point, px};
+use screen::{LANGUAGE, Screen, some_photos};
 
 #[gpui_kit::test]
 fn every_page_opens_in_both_languages(cx: &mut TestAppContext) {
@@ -282,4 +156,36 @@ fn experimental_features_need_consent(cx: &mut TestAppContext) {
     let hub = screen.world.hub.clone();
     screen.wait(cx, "the setting", |_, _| hub.settings().experimental_enabled);
     screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn photos_are_selected_with_their_box(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    screen.go(cx, Destination::Library);
+    let boxes: Vec<_> = screen.world.server_a.active().iter().map(|item| named(format!("select-{}", item.media_key))).collect();
+    let chosen = |cx: &mut TestAppContext| {
+        screen.settle(cx);
+        screen.update(cx, |window, _| boxes.iter().filter(|id| window.find((*id).clone()).checked() == Some(true)).count())
+    };
+    // The grid, the list and the table.
+    for layout in ["0", "1", "2"] {
+        screen.click(cx, ElementId::from(layout));
+        screen.settle(cx);
+        for (index, id) in boxes.iter().take(3).enumerate() {
+            screen.click(cx, id.clone());
+            assert_eq!(chosen(cx), index + 1, "layout {layout}");
+        }
+        // Nothing else opens because of it.
+        screen.update(cx, |window, _| assert!(window.try_find("save-caption").is_none(), "layout {layout}"));
+        for (index, id) in boxes.iter().take(3).enumerate() {
+            screen.click(cx, id.clone());
+            assert_eq!(chosen(cx), 2 - index, "layout {layout}");
+        }
+    }
+    screen.close(cx);
+}
+
+fn named(id: String) -> ElementId {
+    ElementId::Name(id.into())
 }

@@ -3,7 +3,9 @@ use crate::pages::upload::Placement;
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, a_folder, ask, choice, empty, note, notice, pick, setting, some_folders, toggle};
+use crate::widgets::{
+    Page, Question, Tone, a_folder, ask, choice, empty, note, notice, pick, setting, some_folders, switch_setting, toggle,
+};
 use application::HubError;
 use chrono::{Local, NaiveDate, NaiveTime, TimeZone as _, Timelike as _};
 use domain::{AccountId, BackupRule, FileKinds, Schedule, parse_bytes};
@@ -104,12 +106,14 @@ impl Backup {
             last_run_ms: None,
         });
         let form = cx.new(|cx| RuleForm::new(rule, window, cx));
-        window.open_dialog(cx, move |dialog, _, cx| {
+        window.open_dialog(cx, move |dialog, window, cx| {
             let saved = form.clone();
+            // Leaves room for the title and the buttons in a low window.
+            let height = (window.viewport_size().height - px(240.)).clamp(px(160.), px(460.));
             dialog_surface(dialog, cx)
                 .title(dialog_title(title.clone()))
                 .w(px(640.))
-                .child(div().id("rule-form").max_h(px(460.)).overflow_y_scroll().child(form.clone()))
+                .child(div().id("rule-form").max_h(height).overflow_y_scroll().child(form.clone()))
                 .footer(dialog_actions(t!("common.save").into_owned(), false))
                 .on_ok(move |_, window, cx| match saved.read(cx).result(cx) {
                     Ok(rules) => {
@@ -208,10 +212,13 @@ impl Backup {
         });
         h_flex()
             .gap(px(16.))
-            .child(toggle(("rule-on", id), rule.enabled, move |on, window, cx| {
-                let rule = BackupRule { enabled: on, ..switched.clone() };
-                services::act(cx, window, move |hub| hub.save_backup_rule(&rule).map(drop));
-            }))
+            .child(
+                toggle(("rule-on", id), rule.enabled, move |on, window, cx| {
+                    let rule = BackupRule { enabled: on, ..switched.clone() };
+                    services::act(cx, window, move |hub| hub.save_backup_rule(&rule).map(drop));
+                })
+                .name(rule.folder.display().to_string()),
+            )
             .child(
                 v_flex()
                     .flex_1()
@@ -420,7 +427,7 @@ impl Render for RuleForm {
             .pr(px(12.))
             .child(setting(t!("backup.folder"), chosen, folder, cx))
             .child(setting(t!("backup.when"), "", when, cx))
-            .child(setting(
+            .child(switch_setting(
                 t!("backup.recursive"),
                 "",
                 toggle("recursive", self.rule.recursive, move |on, _, cx| Self::change(&b, cx, |this| this.rule.recursive = on)),

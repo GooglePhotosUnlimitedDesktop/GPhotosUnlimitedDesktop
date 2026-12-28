@@ -12,7 +12,8 @@ understand what uses storage.
 > **Unofficial and early.** Photon Harbor is not made, endorsed or supported by
 > Google. It uses an undocumented protocol that can change or stop working, and
 > using it may be against Google's terms. It is tested against a simulated
-> server and **has not been validated on a live account yet**. Start with a
+> server; **on a live account only signing in and viewing the library were
+> confirmed**. Start with a
 > dedicated account and files you can lose.
 
 ## What it does

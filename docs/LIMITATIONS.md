@@ -2,12 +2,15 @@
 
 *Implemented*: written and covered by automated tests with a simulated server.
 *Experimental*: also depends on unconfirmed server behavior; off by default.
-**No row has been validated on a live Google account.**
+**On a live Google account only signing in and showing the library with its
+thumbnails were confirmed** (2026-12-28, one account).
 
 | Feature | Status |
 | --- | --- |
-| Sign-in, several accounts | Implemented, unvalidated |
-| Library, search, filters, albums, favorites, archive, trash, restore | Implemented, unvalidated |
+| Sign-in | Confirmed with one live account |
+| Several accounts | Implemented, unvalidated |
+| Library: listing and thumbnails | Confirmed with one live account |
+| Library: search, filters, albums, favorites, archive, trash, restore | Implemented, unvalidated |
 | Uploads, downloads, transfer center | Implemented, unvalidated |
 | Folder backup, watching, schedules, doctor | Implemented, unvalidated |
 | Replicate | Implemented, unvalidated |

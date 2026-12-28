@@ -106,6 +106,9 @@ impl Shell {
         .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        // What had the focus may be gone, or on a page that is not shown.
+        // Without any focus the shortcuts would reach nobody.
+        cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)).detach();
         let destination = if session.read(cx).profiles.is_empty() { Destination::Accounts } else { Destination::Overview };
         Self { destination, open: HashMap::new(), collapsed: None, large: true, look, focus }
     }

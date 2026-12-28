@@ -4,7 +4,7 @@ use crate::material::Button;
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, a_folder, ask, card, choice, note, notice, pick, setting, toggle};
+use crate::widgets::{Page, Question, Tone, a_folder, ask, card, choice, note, notice, pick, setting, switch_setting, toggle};
 use application::HubError;
 use domain::{Concurrency, GlobalSettings, Language, SpaceReserve, ThemeChoice, TransferLimits, parse_bytes};
 use gpui_kit::component::{h_flex, v_flex};
@@ -257,20 +257,20 @@ impl Render for Settings {
                         cx.notify();
                     });
                 });
-                this.child(setting(label("autostart"), label("autostart_hint"), control, cx))
+                this.child(switch_setting(label("autostart"), label("autostart_hint"), control, cx))
             })
             .when(can_hide(cx), |this| {
                 let control =
                     toggle("close-to-tray", current.close_to_tray, |on, window, cx| save(window, cx, move |s| s.close_to_tray = on));
-                this.child(setting(label("close_to_tray"), label("close_to_tray_hint"), control, cx))
+                this.child(switch_setting(label("close_to_tray"), label("close_to_tray_hint"), control, cx))
             })
-            .child(setting(
+            .child(switch_setting(
                 label("notifications"),
                 label("notifications_hint"),
                 toggle("notifications", current.notifications, |on, window, cx| save(window, cx, move |s| s.notifications = on)),
                 cx,
             ))
-            .child(setting(
+            .child(switch_setting(
                 label("pause_on_battery"),
                 label("pause_on_battery_hint"),
                 toggle("pause-on-battery", current.pause_on_battery, |on, window, cx| save(window, cx, move |s| s.pause_on_battery = on)),
@@ -299,7 +299,7 @@ impl Render for Settings {
             .child(setting(label("cache_limit"), label("cache_limit_hint"), field(&self.cache_limit), cx))
             .child(setting(label("batch_limit"), label("batch_limit_hint"), field(&self.batch_limit), cx))
             .child(setting(label("reserve"), label("reserve_hint"), field(&self.reserve), cx))
-            .child(setting(
+            .child(switch_setting(
                 label("oversized"),
                 label("oversized_hint"),
                 toggle("oversized", current.allow_oversized_alone, |on, window, cx| {
@@ -323,7 +323,7 @@ impl Render for Settings {
         let unmetered = card(label("unmetered"), cx)
             .gap_0()
             .child(notice(Tone::Warning, label("unmetered_warning"), cx))
-            .child(setting(label("experimental"), label("experimental_hint"), experimental, cx))
+            .child(switch_setting(label("experimental"), label("experimental_hint"), experimental, cx))
             .child(setting(label("settle"), label("settle_hint"), field(&self.settle), cx))
             .child(setting(label("validation"), label("validation_hint"), field(&self.validation), cx));
 
@@ -344,7 +344,7 @@ impl Render for Settings {
                     .on_click(cx.listener(|this, _, window, cx| this.check_updates(window, cx))),
                 cx,
             ))
-            .child(setting(
+            .child(switch_setting(
                 label("check_updates"),
                 label("check_updates_hint"),
                 toggle("check-updates-auto", current.check_updates, |on, window, cx| save(window, cx, move |s| s.check_updates = on)),

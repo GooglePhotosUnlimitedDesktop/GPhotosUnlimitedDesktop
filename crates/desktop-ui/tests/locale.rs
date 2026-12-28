@@ -74,6 +74,15 @@ fn every_key_in_the_code_exists() {
 }
 
 #[test]
+fn every_step_of_a_transfer_is_translated() {
+    desktop_ui::text::set_language(domain::Language::BrazilianPortuguese);
+    let steps = domain::RecoveryState::ALL.map(|state| state.as_str());
+    for step in steps.into_iter().chain(["album", "checking", "committing", "confirming", "finishing", "hashing", "metadata"]) {
+        assert_ne!(desktop_ui::text::stage(step), step.replace('_', " "));
+    }
+}
+
+#[test]
 fn every_state_and_code_has_a_sentence() {
     let all = sentences();
     let mut missing = Vec::new();

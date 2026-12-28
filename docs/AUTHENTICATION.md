@@ -15,7 +15,7 @@ explanation, because this program cannot renew them.
 Google answers a wrong, used or expired value with "BadAuthentication"; the
 program then asks for a new one. On 2026-12-28 both Google addresses used here
 were checked with a made-up value and answered that way. A complete sign-in
-with a live account has not been recorded yet.
+with a live account worked on the same day.
 
 ## Storage
 

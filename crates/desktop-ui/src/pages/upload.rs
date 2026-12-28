@@ -238,7 +238,7 @@ impl Render for Upload {
                 }
                 cx.notify();
             });
-            checkbox(key, on, profile.display_name.clone(), change).show_label(true).disabled(profile.needs_sign_in)
+            checkbox(key, on, profile.display_name.clone(), change).show_label(true).disabled(profile.needs_sign_in && !on)
         });
         let boxes: Vec<_> = boxes.collect();
         let view = cx.entity().downgrade();

@@ -3,7 +3,7 @@ use crate::material::{Button, dialog_actions, dialog_surface, dialog_title, text
 use crate::pages::duplicates::follow;
 use crate::services;
 use crate::text;
-use crate::widgets::{Page, Tone, a_folder, choice, empty, note, pick, save_as, setting, some_files, status};
+use crate::widgets::{Page, Tone, a_folder, announce_saved, choice, empty, note, pick, save_as, setting, some_files, status};
 use application::{CorrectionPlan, HubError, Progress};
 use chrono::NaiveDateTime;
 use gpui_kit::assets::IconName;
@@ -215,7 +215,12 @@ impl Metadata {
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         save_as("metadata.csv", window, cx, |this, path, window, cx| {
             let rows = this.files.read(cx).delegate().rows().to_vec();
-            services::read(window, cx, move |hub| hub.export_metadata(&rows, &path), |_, (), _, _| {});
+            services::read(
+                window,
+                cx,
+                move |hub| hub.export_metadata(&rows, &path).map(|()| path),
+                |_, path, window, cx| announce_saved(&path, window, cx),
+            );
         });
     }
 }

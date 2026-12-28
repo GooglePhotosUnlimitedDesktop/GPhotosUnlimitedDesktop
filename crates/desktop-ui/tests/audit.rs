@@ -1,0 +1,251 @@
+//! Goes over every control of every page.
+
+#[path = "../../application/tests/fake/mod.rs"]
+mod fake;
+mod screen;
+
+use desktop_ui::pages::Destination;
+use desktop_ui::text;
+use domain::Language;
+use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{Bounds, MouseMoveEvent, PlatformInput, Role, TestAppContext, Window, point, px};
+use screen::{LANGUAGE, Screen, some_photos};
+
+fn is_control(element: &ElementSnapshot) -> bool {
+    use Role::*;
+    matches!(
+        element.role(),
+        Some(Button | CheckBox | Switch | Tab | RadioButton | MenuItem | MenuItemCheckBox | ComboBox | TextInput | SearchInput | Link)
+    )
+}
+
+fn controls(window: &Window) -> Vec<ElementSnapshot> {
+    window.elements().into_iter().filter(|e| is_control(e) && e.visible()).collect()
+}
+
+fn is_table(element: &ElementSnapshot) -> bool {
+    format!("{:?}", element.path()).contains("table")
+}
+
+/// Controls that a user could not see whole, tell apart or hear named.
+fn faults(window: &Window) -> Vec<String> {
+    let area = Bounds::new(point(px(0.), px(0.)), window.viewport_size());
+    let all = controls(window);
+    let mut found = Vec::new();
+    // Scrolling down shows what is below, but nothing shows what is beside the window.
+    for lost in window.elements().iter().filter(|e| is_control(e) && !is_table(e) && !e.visible()) {
+        if lost.bounds().left() >= area.right() - px(8.) || lost.bounds().right() <= px(8.) {
+            found.push(format!("out of the window {:?} {:?}", lost.path().last(), lost.bounds()));
+        }
+    }
+    for (index, one) in all.iter().enumerate() {
+        let (id, b) = (one.path().last(), one.bounds());
+        // Tables scroll sideways.
+        if !is_table(one) && (b.right() > area.right() || b.left() < area.left()) {
+            found.push(format!("cut {id:?} {b:?}"));
+        }
+        let quiet = matches!(one.role(), Some(Role::TextInput | Role::SearchInput)) && one.placeholder().is_some();
+        // What a button shows is its name.
+        let quiet = quiet || one.role() == Some(Role::Button);
+        if one.label().is_none_or(str::is_empty) && !quiet {
+            found.push(format!("unnamed {id:?} {:?}", one.role()));
+        }
+        for other in &all[index + 1..] {
+            let common = b.intersect(&other.bounds());
+            let nested = one.path().starts_with(other.path()) || other.path().starts_with(one.path());
+            // Rows keep their boxes to themselves: tests/flows.rs clicks between them.
+            let rows = is_table(one) && is_table(other);
+            if !nested && !rows && common.size.width > px(2.) && common.size.height > px(2.) {
+                found.push(format!("overlap {id:?} {:?} {common:?}", other.path().last()));
+            }
+        }
+    }
+    found
+}
+
+fn fits(width: f32, height: f32, cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::sized(cx, width, height, rich);
+    let mut found = Vec::new();
+    for language in [Language::BrazilianPortuguese, Language::English] {
+        screen.world.hub.update_settings(|settings| settings.language = language).unwrap();
+        screen.settle(cx);
+        for experimental in [false, true] {
+            // Off, recovery explains itself with a button to turn it on.
+            screen.world.hub.update_settings(|settings| settings.experimental_enabled = experimental).unwrap();
+            screen.go(cx, Destination::Recovery);
+            screen.settle(cx);
+            let offers = screen.update(cx, |window, _| window.try_find("open-settings").is_some());
+            assert_ne!(offers, experimental, "the way to the settings");
+            let here = screen.update(cx, |window, _| faults(window));
+            found.extend(here.into_iter().map(|fault| format!("{language:?} recovery, experimental {experimental}: {fault}")));
+        }
+        for page in Destination::ALL {
+            screen.go(cx, page);
+            screen.settle(cx);
+            let here = screen.update(cx, |window, _| faults(window));
+            found.extend(here.into_iter().map(|fault| format!("{language:?} {page:?} {fault}")));
+        }
+        screen.go(cx, Destination::Recovery);
+        screen.click(cx, "scan");
+        screen.settle(cx);
+        screen.click(cx, "trash");
+        let here = screen.update(cx, |window, _| faults(window));
+        found.extend(here.into_iter().map(|fault| format!("{language:?} the found items: {fault}")));
+    }
+    text::set_language(Language::English);
+    screen.close(cx);
+    assert!(found.is_empty(), "{width} x {height}:\n{}", found.join("\n"));
+}
+
+#[gpui_kit::test]
+fn everything_fits_the_smallest_window(cx: &mut TestAppContext) {
+    fits(600., 560., cx);
+}
+
+#[gpui_kit::test]
+fn everything_fits_a_medium_window(cx: &mut TestAppContext) {
+    fits(900., 700., cx);
+}
+
+#[gpui_kit::test]
+fn everything_fits_a_large_window(cx: &mut TestAppContext) {
+    fits(1280., 900., cx);
+    fits(1920., 1000., cx);
+}
+
+/// Everything a click may change, on screen or behind it.
+fn picture(screen: &Screen, cx: &mut TestAppContext) -> Vec<String> {
+    let mut all = screen.update(cx, |window, _| {
+        let of = |e: ElementSnapshot| {
+            format!(
+                "{:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+                e.path(),
+                e.role(),
+                e.label(),
+                e.checked(),
+                e.selected(),
+                e.expanded(),
+                e.value(),
+                e.disabled(),
+                e.visible()
+            )
+        };
+        window.elements().into_iter().map(of).collect::<Vec<_>>()
+    });
+    let world = &screen.world;
+    all.push(format!("{:?}", world.hub.settings()));
+    for account in [&world.a, &world.b] {
+        all.push(format!("{:?}", world.hub.account_settings(account).unwrap()));
+        all.push(format!("{:?}", world.transfers(account).iter().map(|t| (t.id, t.state)).collect::<Vec<_>>()));
+    }
+    all.push(format!("{:?}", world.hub.profiles().unwrap()));
+    all.push(format!("{:?}", world.hub.db().backup_rules().unwrap()));
+    all
+}
+
+fn rich(world: &fake::World) {
+    some_photos(world);
+    for item in world.server_a.active().into_iter().take(3) {
+        world.server_a.edit(&item.media_key, |item| item.quota = domain::QuotaState::Charged(item.size_bytes));
+    }
+}
+
+/// These would change this computer or reach the network.
+const OUTSIDE: [&str; 2] = ["autostart", "check-updates"];
+
+/// The frame around the page, which every page has.
+const FRAME: [&str; 17] = [
+    "toggle-sidebar",
+    "minimize",
+    "maximize",
+    "close",
+    "upload",
+    "account",
+    "doctor",
+    "settings",
+    "overview",
+    "library",
+    "transfers",
+    "backup",
+    "downloads",
+    "replicate",
+    "recovery",
+    "duplicates",
+    "metadata",
+];
+
+/// One paused transfer and one that takes long.
+fn queue_some(screen: &Screen) {
+    let world = &screen.world;
+    world.server_a.state().upload_delay = std::time::Duration::from_secs(60);
+    let files = (20..22).map(|n| world.file(&format!("{n}.jpg"), &fake::jpeg(n))).collect();
+    screen.block(async { world.hub.upload(files, std::slice::from_ref(&world.a), &Default::default()).await.unwrap() });
+    world.hub.pause(world.transfers(&world.a)[0].id).unwrap();
+}
+
+/// Clicks every control of a page, each in a fresh window, and expects each to
+/// do something.
+fn every_control_answers(page: Destination, cx: &mut TestAppContext) {
+    let mut silent = Vec::new();
+    for index in 0.. {
+        let screen = Screen::sized(cx, 1280., 2600., rich);
+        if page == Destination::Transfers {
+            queue_some(&screen);
+        }
+        screen.go(cx, page);
+        (0..3).for_each(|_| screen.settle(cx));
+        let found = screen.update(cx, |window, _| {
+            let of_page = |e: &ElementSnapshot| {
+                let id = format!("{:?}", e.path().last().unwrap());
+                // Rows that are alike look the same in any order: tests/flows.rs sorts others.
+                e.disabled() != Some(true)
+                    && !id.contains("icon-sort")
+                    && !FRAME.iter().chain(&OUTSIDE).any(|name| id == format!("Name({name:?})"))
+            };
+            controls(window).into_iter().filter(of_page).nth(index)
+        });
+        let Some(target) = found else {
+            screen.close(cx);
+            break;
+        };
+        let at = target.bounds().center();
+        // Without the pointer there, its arrival would count as an answer.
+        screen.update(cx, |window, cx| {
+            let event = MouseMoveEvent { position: at, pressed_button: None, modifiers: Default::default() };
+            window.dispatch_event(PlatformInput::MouseMove(event), cx);
+        });
+        (0..3).for_each(|_| screen.settle(cx));
+        let before = picture(&screen, cx);
+        screen.update(cx, |window, cx| window.drag(at, at, cx));
+        (0..3).for_each(|_| screen.settle(cx));
+        let chosen = target.selected() == Some(true) || target.role() == Some(Role::RadioButton) && target.checked() == Some(true);
+        let typing = matches!(target.role(), Some(Role::TextInput | Role::SearchInput));
+        let asked = cx.did_prompt_for_paths() || cx.did_prompt_for_new_path() || cx.opened_path().is_some() || cx.opened_url().is_some();
+        if !chosen && !typing && !asked && picture(&screen, cx) == before {
+            silent.push(format!("{:?} {:?}", target.path().last().unwrap(), target.label()));
+        }
+        screen.close(cx);
+        if asked {
+            // An unanswered question would count for the next control too.
+            if cx.did_prompt_for_paths() {
+                cx.simulate_path_prompt_response(|_| None);
+            }
+            if cx.did_prompt_for_new_path() {
+                cx.simulate_new_path_selection(|_| None);
+            }
+        }
+    }
+    assert!(silent.is_empty(), "{page:?} does not answer to\n{}", silent.join("\n"));
+}
+
+macro_rules! every_page {
+    ($($name:ident $page:ident),* $(,)?) => {
+        $(#[gpui_kit::test] fn $name(cx: &mut TestAppContext) { every_control_answers(Destination::$page, cx); })*
+    };
+}
+every_page!(
+    overview_answers Overview, upload_answers Upload, backup_answers Backup, downloads_answers Downloads, library_answers Library,
+    recovery_answers Recovery, replicate_answers Replicate, duplicates_answers Duplicates, metadata_answers Metadata,
+    doctor_answers Doctor, transfers_answers Transfers, accounts_answers Accounts, settings_answers Settings,
+);

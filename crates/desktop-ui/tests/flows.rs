@@ -1,0 +1,329 @@
+//! What a user does on each page, click by click.
+
+#[path = "../../application/tests/fake/mod.rs"]
+mod fake;
+mod screen;
+
+use desktop_ui::pages::Destination;
+use desktop_ui::text;
+use domain::{Language, QuotaState, ThemeChoice, TransferState};
+use fake::{World, jpeg};
+use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{ElementId, Role, TestAppContext, Window};
+use screen::{LANGUAGE, Screen, some_photos};
+
+fn named(id: impl Into<String>) -> ElementId {
+    ElementId::Name(id.into().into())
+}
+
+fn charged(world: &World) {
+    some_photos(world);
+    for (item, size) in world.server_a.active().into_iter().zip([500, 300, 900, 100, 700]) {
+        world.server_a.edit(&item.media_key, |item| item.quota = QuotaState::Charged(size));
+    }
+}
+
+impl Screen {
+    /// Chooses an option of a list that opens on a click.
+    fn choose(&self, cx: &mut TestAppContext, id: &'static str, option: &str) {
+        self.update(cx, |window, _| assert!(options(window).is_empty(), "{id}: another menu is open"));
+        self.click(cx, (named(id), "choice"));
+        self.pick(cx, option);
+    }
+
+    fn pick(&self, cx: &mut TestAppContext, option: &str) {
+        self.settle(cx);
+        let item = self.update(cx, |window, _| options(window).into_iter().find(|item| item.label() == Some(option)));
+        let item = item.unwrap_or_else(|| {
+            let all = self.update(cx, |window, _| options(window).iter().map(|i| i.label().map(str::to_owned)).collect::<Vec<_>>());
+            panic!("no option {option:?} in {all:?}")
+        });
+        let at = item.bounds().center();
+        self.update(cx, |window, cx| window.drag(at, at, cx));
+        self.settle(cx);
+        self.update(cx, |window, _| assert!(options(window).is_empty(), "the menu closes"));
+    }
+}
+
+fn options(window: &Window) -> Vec<ElementSnapshot> {
+    let kinds = [Role::MenuItem, Role::MenuItemCheckBox, Role::MenuItemRadio, Role::ListBoxOption];
+    window.elements().into_iter().filter(|e| e.visible() && e.role().is_some_and(|role| kinds.contains(&role))).collect()
+}
+
+fn english(cx: &mut TestAppContext, prepare: impl FnOnce(&World)) -> Screen {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    text::set_language(Language::English);
+    Screen::open(cx, prepare)
+}
+
+#[gpui_kit::test]
+fn columns_sort_with_a_click(cx: &mut TestAppContext) {
+    let screen = english(cx, charged);
+    screen.go(cx, Destination::Recovery);
+    screen.click(cx, "scan");
+    screen.settle(cx);
+    let order = |cx: &mut TestAppContext| {
+        screen.settle(cx);
+        screen.update(cx, |window, _| {
+            let boxes = window.find_all_by_role(Role::CheckBox).into_iter();
+            boxes.filter_map(|b| b.label().map(str::to_owned)).filter(|l| l.ends_with(".jpg")).collect::<Vec<_>>()
+        })
+    };
+    let first = order(cx);
+    assert_eq!(first.len(), 5);
+    screen.click(cx, ("icon-sort", 2_usize));
+    let once = order(cx);
+    screen.click(cx, ("icon-sort", 2_usize));
+    let twice = order(cx);
+    assert_ne!(once, twice, "{first:?}");
+    assert_eq!(once.iter().rev().collect::<Vec<_>>(), twice.iter().collect::<Vec<_>>());
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn boxes_stand_in_the_middle_of_their_row(cx: &mut TestAppContext) {
+    let screen = english(cx, charged);
+    let centers = |cx: &mut TestAppContext, prefix: &str| {
+        screen.settle(cx);
+        screen.update(cx, |window, _| {
+            let boxes = window.find_all_by_role(Role::CheckBox).into_iter();
+            let boxes = boxes.filter(|b| format!("{:?}", b.path().last()).contains(prefix));
+            let rows = window.elements().into_iter().filter(|e| e.role() == Some(Role::Row)).collect::<Vec<_>>();
+            boxes
+                .map(|b| {
+                    let row = rows.iter().find(|row| b.path().starts_with(row.path())).expect("a box in a row").bounds();
+                    f32::from(b.bounds().center().y - row.center().y).abs()
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    screen.go(cx, Destination::Recovery);
+    screen.click(cx, "scan");
+    screen.wait(cx, "the rows", |window, _| window.find_all_by_role(Role::CheckBox).len() > 5);
+    let recovery = centers(cx, "check-item");
+    assert!(recovery.len() == 5 && recovery.iter().all(|off| *off < 2.), "{recovery:?}");
+    // The area of a box is higher than its row, but may not reach the next one.
+    let boxes = |cx: &mut TestAppContext| {
+        screen.settle(cx);
+        screen.update(cx, |window, _| {
+            let boxes = window.find_all_by_role(Role::CheckBox).into_iter();
+            boxes.filter(|b| format!("{:?}", b.path().last()).contains("check-item")).collect::<Vec<_>>()
+        })
+    };
+    for edge in [-14., -8., 0., 8., 14.] {
+        let mut at = boxes(cx)[2].bounds().center();
+        at.y += gpui_kit::px(edge);
+        let before: Vec<_> = boxes(cx).iter().map(|b| b.checked()).collect();
+        screen.update(cx, |window, cx| window.drag(at, at, cx));
+        let after: Vec<_> = boxes(cx).iter().map(|b| b.checked()).collect();
+        let changed: Vec<_> = (0..5).filter(|n| before[*n] != after[*n]).collect();
+        assert!(changed == [2] || edge.abs() > 8. && changed.is_empty(), "{edge}: {changed:?}");
+    }
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn settings_are_saved_as_chosen(cx: &mut TestAppContext) {
+    let screen = english(cx, some_photos);
+    let hub = screen.world.hub.clone();
+    screen.go(cx, Destination::Settings);
+    screen.choose(cx, "theme", "Dark");
+    screen.wait(cx, "the theme", |_, _| hub.settings().theme == ThemeChoice::Dark);
+    screen.choose(cx, "lane-uploads", "Unlimited");
+    screen.wait(cx, "the limit", |_, _| hub.settings().limits.uploads == domain::Concurrency::Unlimited);
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn the_library_is_narrowed(cx: &mut TestAppContext) {
+    let screen = english(cx, |world| {
+        charged(world);
+        world.server_a.edit(&world.server_a.active()[0].media_key.clone(), |item| item.quota = QuotaState::Free);
+    });
+    screen.go(cx, Destination::Library);
+    let shown = |cx: &mut TestAppContext| {
+        screen.settle(cx);
+        screen.update(cx, |window, _| window.find_all_by_role(Role::CheckBox).len())
+    };
+    assert_eq!(shown(cx), 5);
+    for (option, count) in [("Free", 1), ("Takes up quota", 4), ("Everything", 5)] {
+        screen.click(cx, "show");
+        screen.pick(cx, option);
+        assert_eq!(shown(cx), count, "{option}");
+    }
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn the_last_uploads_are_shown_first(cx: &mut TestAppContext) {
+    let screen = english(cx, |world| {
+        some_photos(world);
+        for (item, at) in world.server_a.active().into_iter().zip([3, 1, 5, 2, 4]) {
+            world.server_a.edit(&item.media_key, |item| item.uploaded_at_ms = 1_700_000_000_000 + at);
+        }
+    });
+    screen.go(cx, Destination::Library);
+    screen.settle(cx);
+    screen.click(cx, "sort");
+    screen.pick(cx, "Recently uploaded");
+    screen.settle(cx);
+    let mut items = screen.world.server_a.active();
+    items.sort_by_key(|item| std::cmp::Reverse(item.uploaded_at_ms));
+    let at = screen.update(cx, |window, _| {
+        items.iter().map(|item| window.find(named(format!("select-{}", item.media_key))).bounds().origin).collect::<Vec<_>>()
+    });
+    assert!(at.is_sorted_by_key(|at| (at.y, at.x)), "{at:?}");
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn a_photo_opens_and_its_menu_works(cx: &mut TestAppContext) {
+    let screen = english(cx, some_photos);
+    let server = screen.world.server_a.clone();
+    let key = server.active()[1].media_key.clone();
+    screen.go(cx, Destination::Library);
+    screen.settle(cx);
+    let at = screen.update(cx, |window, _| window.find(named(format!("select-{key}"))).bounds().center())
+        + gpui_kit::point(gpui_kit::px(80.), gpui_kit::px(60.));
+    screen.update(cx, |window, cx| window.drag(at, at, cx));
+    screen.wait(cx, "the details", |window, _| window.try_find("save-caption").is_some());
+    screen.settle(cx);
+    screen.update(cx, |window, cx| window.press("escape", cx));
+    screen.wait(cx, "the details to close", |window, _| window.try_find("save-caption").is_none());
+    screen.settle(cx);
+    screen.update(cx, |window, cx| {
+        use gpui_kit::{MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput};
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Right,
+                position: at,
+                modifiers: Default::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Right,
+                position: at,
+                modifiers: Default::default(),
+                click_count: 1,
+            }),
+            cx,
+        );
+    });
+    screen.pick(cx, "Favorite");
+    screen.wait(cx, "the favorite", |_, _| server.item(&key).is_favorite);
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn shortcuts_work_wherever_the_focus_was(cx: &mut TestAppContext) {
+    let screen = english(cx, some_photos);
+    let open = |cx: &mut TestAppContext, id: &'static str| {
+        screen.settle(cx);
+        screen.update(cx, |window, _| window.try_find(id).is_some())
+    };
+    let main = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
+    let press = |cx: &mut TestAppContext, key: &str| {
+        let key = format!("{main}-{key}");
+        screen.update(cx, |window, cx| window.press(&key, cx));
+    };
+    press(cx, "l");
+    assert!(open(cx, "select-all"), "from the start");
+    // The focus was in a page that is gone.
+    screen.click(cx, "input-state");
+    screen.select(cx, &screen.world.b.clone());
+    screen.settle(cx);
+    press(cx, "t");
+    assert!(open(cx, "pause-all"), "after switching the account");
+    press(cx, "l");
+    screen.click(cx, "input-state");
+    press(cx, "u");
+    assert!(open(cx, "start-upload"), "from a text field");
+    press(cx, "l");
+    assert!(open(cx, "select-all"), "from a hidden text field");
+    // After a dialog.
+    screen.click(cx, "select-all");
+    screen.click(cx, "trash");
+    screen.click(cx, "cancel");
+    screen.settle(cx);
+    press(cx, "t");
+    assert!(open(cx, "pause-all"), "after a dialog");
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn the_account_menu_works(cx: &mut TestAppContext) {
+    let screen = english(cx, some_photos);
+    screen.go(cx, Destination::Library);
+    screen.click(cx, "input-state");
+    screen.click(cx, "account");
+    screen.pick(cx, "Manage accounts");
+    screen.settle(cx);
+    screen.update(cx, |window, _| assert!(window.try_find("add-account").is_some()));
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn transfers_are_steered(cx: &mut TestAppContext) {
+    let screen = english(cx, |world| {
+        some_photos(world);
+        world.server_a.state().upload_delay = std::time::Duration::from_secs(60);
+    });
+    let world = &screen.world;
+    let files: Vec<_> = (20..24).map(|n| world.file(&format!("{n}.jpg"), &jpeg(n))).collect();
+    screen.block(async { world.hub.upload(files, std::slice::from_ref(&world.a), &Default::default()).await.unwrap() });
+    screen.go(cx, Destination::Transfers);
+    screen.wait(cx, "the rows", |window, _| window.find_all_by_role(Role::CheckBox).len() == 5);
+    let id = world.transfers(&world.a)[0].id;
+    screen.click(cx, named(format!("check-{id}")));
+    screen.click(cx, "pause");
+    let state = || world.transfers(&world.a).iter().find(|t| t.id == id).unwrap().state;
+    screen.wait(cx, "the pause", |_, _| state() == TransferState::Paused);
+    screen.click(cx, "resume");
+    screen.wait(cx, "the resumption", |_, _| state() != TransferState::Paused);
+    screen.click(cx, "cancel");
+    screen.wait(cx, "the cancellation", |_, _| state() == TransferState::Cancelled);
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn an_account_is_changed(cx: &mut TestAppContext) {
+    let screen = english(cx, some_photos);
+    let world = &screen.world;
+    screen.go(cx, Destination::Accounts);
+    screen.click(cx, named(format!("edit-{}", world.a.as_str())));
+    screen.click(cx, "own-limits");
+    screen.wait(cx, "own limits", |window, _| {
+        world.hub.account_settings(&world.a).unwrap().limits.is_some() && window.try_find((named("lane-uploads"), "choice")).is_some()
+    });
+    screen.choose(cx, "storage-mode", "Storage saver");
+    screen.wait(cx, "the mode", |_, _| world.hub.account_settings(&world.a).unwrap().storage_mode == domain::StorageMode::StorageSaver);
+    screen.click(cx, "add-account");
+    screen.settle(cx);
+    screen.click(cx, "cancel-sign-in");
+    screen.settle(cx);
+    screen.update(cx, |window, _| assert!(window.try_find("sign-in").is_none()));
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn a_backup_rule_is_made(cx: &mut TestAppContext) {
+    let screen = english(cx, |_| {});
+    let world = &screen.world;
+    let folder = world.file("Camera/one.jpg", &jpeg(1)).parent().unwrap().to_owned();
+    screen.go(cx, Destination::Backup);
+    screen.click(cx, "add-rule");
+    screen.settle(cx);
+    screen.click(cx, "rule-folder");
+    cx.simulate_path_prompt_response(|_| Some(vec![folder.clone()]));
+    screen.settle(cx);
+    screen.choose(cx, "rule-when", "Only when asked");
+    screen.choose(cx, "rule-kinds", "Photos");
+    screen.choose(cx, "album-choice", "One for everything");
+    screen.click(cx, "ok");
+    screen.wait(cx, "the rule", |_, _| world.hub.db().backup_rules().unwrap().iter().any(|r| r.folder == folder));
+    screen.close(cx);
+}
