@@ -72,7 +72,11 @@ async fn a_corrupt_download_never_gets_its_final_name() {
     world.hub.refresh(&world.a).await.unwrap();
     world.hub.download(&world.a, &[item], &request(&world)).unwrap();
     assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("hash_mismatch"))]);
-    assert_eq!(std::fs::read_dir(world.dir.path().join("out")).unwrap().count(), 0);
+    let out = world.dir.path().join("out");
+    assert!(!out.join("clip.mp4").exists());
+    // A virus scanner may hold what was deleted under a name of its own for a
+    // moment, so the folder is given time to become empty.
+    world.until(|| std::fs::read_dir(&out).unwrap().count() == 0).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
