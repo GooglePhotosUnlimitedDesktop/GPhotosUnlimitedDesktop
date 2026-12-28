@@ -1,0 +1,376 @@
+use crate::grid::{Grid, Order, View, table};
+use crate::services;
+use crate::session::{Changed, session};
+use crate::text;
+use crate::widgets::{Page, Question, Tone, ask, figure, figures, note, save_as, status};
+use application::Running;
+use domain::{AccountId, TransferPayload, TransferRecord, TransferState};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::progress::Progress;
+use gpui_kit::component::tab::TabBar;
+use gpui_kit::component::table::{Column, TableState};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use rust_i18n::t;
+use std::collections::HashMap;
+
+/// More rows than anyone reads; the export has all of them.
+const LIMIT: usize = 5000;
+
+struct Row {
+    record: TransferRecord,
+    owner: String,
+    live: Option<Running>,
+}
+
+const GROUPS: [(&str, &[TransferState]); 3] = [
+    ("active", &[TransferState::Running, TransferState::Queued, TransferState::Paused]),
+    ("attention", &[TransferState::AwaitingReview, TransferState::NeedsAttention, TransferState::Failed]),
+    ("finished", &[TransferState::Completed, TransferState::Skipped, TransferState::Cancelled]),
+];
+
+pub struct Transfers {
+    /// `None` shows every account.
+    only: Option<AccountId>,
+    group: usize,
+    grid: Entity<TableState<Grid<Row>>>,
+}
+
+pub fn state_tone(state: TransferState) -> Tone {
+    match state {
+        TransferState::Completed => Tone::Good,
+        TransferState::Failed => Tone::Problem,
+        TransferState::NeedsAttention | TransferState::AwaitingReview => Tone::Warning,
+        _ => Tone::Plain,
+    }
+}
+
+fn state_text(row: &Row) -> String {
+    let record = &row.record;
+    let state = text::dynamic("state", record.state.as_str());
+    match (record.state, &record.error) {
+        (TransferState::Running, _) if !record.stage.is_empty() => text::dynamic("stage", &record.stage),
+        (TransferState::Queued, Some(_)) if record.next_attempt_ms > storage::now_ms() => {
+            t!("transfers.retry_at", at = text::date_time(record.next_attempt_ms)).into_owned()
+        }
+        (TransferState::Completed | TransferState::Queued | TransferState::Running, _) | (_, None) => state,
+        (_, Some(error)) => format!("{state}: {}", text::code(error)),
+    }
+}
+
+fn view() -> View<Row> {
+    let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("transfers", key)).width(px(width)).sortable();
+    View {
+        columns: vec![
+            column("name", 260.),
+            column("state", 300.),
+            column("progress", 170.),
+            column("size", 90.),
+            column("kind", 130.),
+            column("account", 150.),
+            column("attempts", 90.),
+            column("updated", 140.),
+        ],
+        key: |row| row.record.id.to_string(),
+        text: |row, column| match column {
+            0 => row.record.name.clone(),
+            1 => state_text(row),
+            2 => row.live.filter(|l| l.expected > 0).map(|l| format!("{:.0}%", text::percent(l.done, l.expected))).unwrap_or_default(),
+            3 => text::bytes(row.record.size),
+            4 => text::dynamic("transfer_kind", row.record.payload.kind().as_str()),
+            5 => row.owner.clone(),
+            6 => text::count(row.record.attempts.into()),
+            _ => text::date_time(row.record.updated_at_ms),
+        },
+        order: |row, column| match column {
+            0 => Order::Text(row.record.name.to_lowercase()),
+            1 => Order::Text(state_text(row)),
+            2 => Order::Number(row.live.map_or(0, |l| text::percent(l.done, l.expected) as i64)),
+            3 => Order::Number(row.record.size as i64),
+            4 => Order::Text(row.record.payload.kind().as_str().into()),
+            5 => Order::Text(row.owner.to_lowercase()),
+            6 => Order::Number(row.record.attempts.into()),
+            _ => Order::Number(row.record.updated_at_ms),
+        },
+        draw: Some(|row, column, _, cx| match column {
+            1 => {
+                let tone = state_tone(row.record.state);
+                let icon = Icon::new(tone.icon()).xsmall().text_color(tone.color(cx));
+                Some(
+                    h_flex()
+                        .gap_1()
+                        .when(tone != Tone::Plain, |this| this.child(icon))
+                        .child(div().truncate().child(state_text(row)))
+                        .into_any_element(),
+                )
+            }
+            2 => {
+                let live = row.live.filter(|live| live.expected > 0)?;
+                let bar = Progress::new(("progress", row.record.id as usize)).value(text::percent(live.done, live.expected));
+                let done = div().w(px(64.)).text_right().text_xs().child(text::bytes(live.done));
+                Some(h_flex().w_full().gap_2().child(div().flex_1().child(bar)).child(done).into_any_element())
+            }
+            _ => None,
+        }),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Act {
+    Pause,
+    Resume,
+    Retry,
+    First,
+    Cancel,
+}
+
+impl Act {
+    const ALL: [(Self, &'static str); 5] =
+        [(Self::Pause, "pause"), (Self::Resume, "resume"), (Self::Retry, "retry"), (Self::First, "first"), (Self::Cancel, "cancel")];
+
+    fn applies(self, state: TransferState) -> bool {
+        use TransferState::*;
+        match self {
+            Self::Pause => matches!(state, Queued | Running),
+            Self::Resume => state == Paused,
+            Self::Retry => matches!(state, Failed | NeedsAttention | Cancelled),
+            Self::First => matches!(state, Queued | Paused),
+            Self::Cancel => !state.is_finished(),
+        }
+    }
+
+    fn run(self, ids: Vec<i64>, window: &mut Window, cx: &mut App) {
+        services::act(cx, window, move |hub| {
+            let highest = if matches!(self, Self::First) {
+                hub.db().transfers(None, 1000)?.iter().map(|t| t.priority).max().unwrap_or(0) + 1
+            } else {
+                0
+            };
+            ids.into_iter().try_for_each(|id| match self {
+                Self::Pause => hub.pause(id),
+                Self::Resume => hub.resume(id),
+                Self::Retry => hub.retry(id),
+                Self::First => hub.set_priority(id, highest),
+                Self::Cancel => hub.cancel(id),
+            })
+        });
+    }
+}
+
+fn row_menu(row: &Row, menu: PopupMenu, _: &mut Window, _: &mut App) -> PopupMenu {
+    let (id, state) = (row.record.id, row.record.state);
+    let menu = Act::ALL.iter().filter(|(act, _)| act.applies(state)).fold(menu, |menu, (act, name)| {
+        let act = *act;
+        menu.item(PopupMenuItem::new(text::dynamic("transfers", name)).on_click(move |_, window, cx| act.run(vec![id], window, cx)))
+    });
+    let local = match &row.record.payload {
+        TransferPayload::Upload { path, .. } => Some(path.clone()),
+        TransferPayload::Download { destination, .. } => Some(destination.clone()),
+        _ => None,
+    };
+    let menu = match local {
+        Some(path) => menu.item(PopupMenuItem::new(t!("transfers.show_file").into_owned()).on_click(move |_, _, cx| cx.reveal_path(&path))),
+        None => menu,
+    };
+    menu.separator()
+        .item(PopupMenuItem::new(t!("transfers.attempts_list").into_owned()).on_click(move |_, window, cx| show_errors(id, window, cx)))
+}
+
+/// Lists everything that went wrong with one transfer.
+fn show_errors(id: i64, window: &mut Window, cx: &mut App) {
+    let read = services::blocking(cx, move |hub| hub.db().transfer_errors(id));
+    window
+        .spawn(cx, async move |cx| {
+            let Ok(Ok(Ok(errors))) = read.await else { return };
+            let _ = cx.update(|window, cx| {
+                window.open_dialog(cx, move |dialog, _, cx| {
+                    let rows = errors.iter().map(|(attempt, code, at)| {
+                        let when = div().w(px(140.)).text_color(cx.theme().muted_foreground).child(text::date_time(*at));
+                        h_flex()
+                            .gap_3()
+                            .child(div().w(px(24.)).child(attempt.to_string()))
+                            .child(when)
+                            .child(div().flex_1().child(text::code(code)))
+                    });
+                    let body = if errors.is_empty() { note(t!("transfers.no_errors"), cx) } else { v_flex().gap_2().children(rows) };
+                    dialog.title(t!("transfers.attempts_list").into_owned()).w(px(560.)).child(body)
+                });
+            });
+        })
+        .detach();
+}
+
+impl Transfers {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.subscribe_in(&session(cx), window, |this, session, change, window, cx| match change {
+            Changed::Transfers | Changed::Accounts => this.load(window, cx),
+            Changed::Live => {
+                let live: HashMap<_, _> = session.read(cx).live.running.iter().map(|r| (r.id, *r)).collect();
+                this.grid.update(cx, |state, cx| {
+                    state.delegate_mut().update_rows(|row| row.live = live.get(&row.record.id).copied());
+                    cx.notify();
+                });
+            }
+            _ => {}
+        })
+        .detach();
+        let grid = Grid::new(view(), t!("transfers.empty")).checkable().menu(row_menu).build(window, cx);
+        let mut this = Self { only: None, group: 0, grid };
+        this.load(window, cx);
+        this
+    }
+
+    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (only, group) = (self.only.clone(), self.group);
+        let read = move |hub: &application::Hub| Ok(hub.db().transfers_in(only.as_ref(), GROUPS[group].1, LIMIT)?);
+        services::read(window, cx, read, move |this, records, _, cx| {
+            if this.group != group {
+                return;
+            }
+            let session = session(cx);
+            let state = session.read(cx);
+            let rows = records.into_iter().map(|record| Row {
+                owner: state.name_of(&record.account),
+                live: state.live.running.iter().find(|r| r.id == record.id).copied(),
+                record,
+            });
+            let rows = rows.collect();
+            this.grid.update(cx, |grid, cx| {
+                grid.delegate_mut().set_rows(rows);
+                cx.notify();
+            });
+        });
+    }
+
+    fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let only = self.only.clone();
+        save_as("transfers.csv", window, cx, move |_, path, window, cx| {
+            services::read(window, cx, move |hub| hub.export_transfers(only.as_ref(), &path), |_, (), _, _| {});
+        });
+    }
+
+    fn more(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let (only, view) = (self.only.clone(), cx.entity().downgrade());
+        Button::new("more").icon(Icon::new(IconName::Ellipsis)).tooltip(t!("common.more").into_owned()).dropdown_menu(move |menu, _, _| {
+            let (retry, clear, cancel, view) = (only.clone(), only.clone(), only.clone(), view.clone());
+            menu.item(PopupMenuItem::new(t!("transfers.retry_failed").into_owned()).on_click(move |_, window, cx| {
+                let only = retry.clone();
+                services::act(cx, window, move |hub| hub.retry_failed(only.as_ref()));
+            }))
+            .item(PopupMenuItem::new(t!("transfers.clear_finished").into_owned()).on_click(move |_, window, cx| {
+                let only = clear.clone();
+                services::act(cx, window, move |hub| hub.clear_finished(only.as_ref()));
+            }))
+            .item(PopupMenuItem::new(t!("transfers.export").into_owned()).on_click(move |_, window, cx| {
+                let _ = view.update(cx, |this, cx| this.export(window, cx));
+            }))
+            .separator()
+            .item(PopupMenuItem::new(t!("transfers.cancel_all").into_owned()).danger().on_click(move |_, window, cx| {
+                let only = cancel.clone();
+                let question = Question {
+                    title: t!("transfers.cancel_all_title").into_owned(),
+                    text: t!("transfers.cancel_all_text").into_owned(),
+                    accept: t!("transfers.cancel_all_accept").into_owned(),
+                    danger: true,
+                };
+                ask(question, window, cx, move |window, cx| {
+                    let only = only.clone();
+                    services::act(cx, window, move |hub| hub.cancel_all(only.as_ref(), None));
+                });
+            }))
+        })
+    }
+}
+
+impl Render for Transfers {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let session = session(cx);
+        let state = session.read(cx);
+        let (current, several, totals) = (state.account.clone(), state.profiles.len() > 1, state.totals);
+        let numbers = figures()
+            .child(figure(text::speed(state.upload_speed), t!("transfers.uploading"), cx))
+            .child(figure(text::speed(state.download_speed), t!("transfers.downloading"), cx))
+            .child(figure(text::count(state.live.running.iter().filter(|r| !r.parked).count() as u64), t!("transfers.now"), cx))
+            .child(figure(text::bytes(state.live.cache_in_use), t!("transfers.cache"), cx));
+        let counts = [
+            totals.running + totals.queued + totals.paused,
+            totals.awaiting_review + totals.needs_attention + totals.failed,
+            totals.completed,
+        ];
+        let tabs = GROUPS.iter().zip(counts).enumerate().map(|(index, ((name, _), count))| {
+            let name = text::dynamic("transfers", name);
+            // The totals are of every account, so they only fit that view.
+            if self.only.is_none() && index < 2 { format!("{name} ({})", text::count(count)) } else { name }
+        });
+        let view = cx.entity().downgrade();
+        let tabs = TabBar::new("groups").underline().children(tabs.collect::<Vec<_>>()).selected_index(self.group).on_click(
+            move |index, window, cx| {
+                let index = *index;
+                let _ = view.update(cx, |this, cx| {
+                    this.group = index;
+                    this.load(window, cx);
+                    cx.notify();
+                });
+            },
+        );
+        let view = cx.entity().downgrade();
+        let scope = TabBar::new("scope")
+            .segmented()
+            .children([t!("common.all_accounts").into_owned(), t!("common.this_account").into_owned()])
+            .selected_index(usize::from(self.only.is_some()))
+            .on_click(move |index, window, cx| {
+                let only = current.clone().filter(|_| *index == 1);
+                let _ = view.update(cx, |this, cx| {
+                    this.only = only;
+                    this.load(window, cx);
+                    cx.notify();
+                });
+            });
+        let rows = self.grid.read(cx).delegate();
+        let checked: Vec<_> = rows.checked_rows().map(|row| (row.record.id, row.record.state)).collect();
+        let full = rows.rows().len() == LIMIT;
+        let acts = Act::ALL.iter().map(|(act, name)| {
+            let ids: Vec<_> = checked.iter().filter(|(_, state)| act.applies(*state)).map(|(id, _)| *id).collect();
+            let act = *act;
+            Button::new(*name)
+                .small()
+                .ghost()
+                .label(text::dynamic("transfers", name))
+                .disabled(ids.is_empty())
+                .on_click(move |_, window, cx| act.run(ids.clone(), window, cx))
+        });
+        let selection = h_flex()
+            .px_4()
+            .py_2()
+            .gap_2()
+            .child(note(t!("common.selected", n = text::count(checked.len() as u64)), cx))
+            .children(acts.collect::<Vec<_>>())
+            .child(div().flex_1())
+            .when(full, |this| this.child(status(Tone::Plain, t!("transfers.first_rows", n = text::count(LIMIT as u64)), cx).text_sm()));
+        let only = self.only.clone();
+        let (pause, resume) = (only.clone(), only);
+        let body = v_flex()
+            .size_full()
+            .child(div().p_4().child(numbers))
+            .child(h_flex().px_4().justify_between().child(tabs).when(several, |this| this.child(scope)))
+            .child(selection)
+            .child(div().flex_1().min_h_0().child(table(&self.grid)));
+        Page::filled(t!("nav.transfers"), body)
+            .action(Button::new("pause-all").icon(Icon::new(IconName::Pause)).label(t!("transfers.pause_all").into_owned()).on_click(
+                move |_, window, cx| {
+                    let only = pause.clone();
+                    services::act(cx, window, move |hub| hub.pause_all(only.as_ref()));
+                },
+            ))
+            .action(Button::new("resume-all").icon(Icon::new(IconName::Play)).label(t!("transfers.resume_all").into_owned()).on_click(
+                move |_, window, cx| {
+                    let only = resume.clone();
+                    services::act(cx, window, move |hub| hub.resume_all(only.as_ref()));
+                },
+            ))
+            .action(self.more(cx))
+    }
+}

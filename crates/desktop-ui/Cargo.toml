@@ -6,13 +6,43 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+description = "Photon Harbor: the desktop window, built with GPUI Kit."
 
 [[bin]]
 name = "photon-harbor"
 path = "src/main.rs"
 
 [dependencies]
-gpui-kit.workspace = true
+application = { workspace = true }
+chrono = { workspace = true }
+domain = { workspace = true }
+gpui-kit = { workspace = true }
+media-engine = { workspace = true }
+photos-client = { workspace = true }
+rust-i18n = { workspace = true }
+serde_json = { workspace = true }
+storage = { workspace = true }
+sys-locale = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-appender = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+auto-launch = { workspace = true }
+tray-icon = { workspace = true }
+
+[build-dependencies]
+embed-resource = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+bytes = { workspace = true }
+futures-util = { workspace = true }
+gpui-kit = { workspace = true, features = ["test-support"] }
+image = { workspace = true }
+photos-protocol = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

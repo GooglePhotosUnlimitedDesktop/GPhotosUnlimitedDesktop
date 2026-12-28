@@ -1,0 +1,508 @@
+use crate::grid::{Grid, Order, View, table};
+use crate::pages::accounts::mode_name;
+use crate::services;
+use crate::session::{Changed, session};
+use crate::shell::GoSettings;
+use crate::text;
+use crate::widgets::{Page, Question, Tone, ask, choice, figure, figures, note, notice, setting, status, toggle};
+use application::{RecoveryPlan, RecoveryStatus, plan_totals};
+use domain::{
+    AccountId, Ineligible, MediaItem, QuotaCheck, RecoveryOptions, RecoveryState, StorageMode, TransferPayload, TransferState, Verdict,
+};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::tab::TabBar;
+use gpui_kit::component::table::{Column, TableState};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use rust_i18n::t;
+use storage::StoredRecovery;
+
+const LIMIT: usize = 5000;
+
+/// A recovery and the transfer that carries it out.
+struct Job {
+    stored: StoredRecovery,
+    transfer: Option<(i64, TransferState, Option<String>)>,
+}
+
+impl Job {
+    fn awaits_review(&self) -> bool {
+        self.stored.state == RecoveryState::ReadyForReview && matches!(self.transfer, Some((_, TransferState::AwaitingReview, _)))
+    }
+
+    fn state_text(&self) -> String {
+        let state = text::dynamic("recovery_state", self.stored.state.as_str());
+        match &self.transfer {
+            Some((_, TransferState::Paused, None)) => format!("{state} ({})", text::dynamic("state", "paused")),
+            Some((_, _, Some(error))) => format!("{state}: {}", text::code(error)),
+            _ => state,
+        }
+    }
+}
+
+pub struct Recovery {
+    account: AccountId,
+    progress: bool,
+    scanning: bool,
+    plan: Option<Plan>,
+    options: RecoveryOptions,
+    status: Option<RecoveryStatus>,
+    items: Entity<TableState<Grid<MediaItem>>>,
+    jobs: Entity<TableState<Grid<Job>>>,
+}
+
+/// The scan's result, without the items: the table holds them.
+struct Plan {
+    excluded: Vec<(Ineligible, u64, u64)>,
+    unknown: u64,
+}
+
+fn reason(reason: Ineligible) -> String {
+    let name = match reason {
+        Ineligible::NotCharged => "not_charged",
+        Ineligible::QuotaUnknown => "quota_unknown",
+        Ineligible::AlbumEntry => "album_entry",
+        Ineligible::Trashed => "trashed",
+        Ineligible::Locked => "locked",
+        Ineligible::NotOwned => "not_owned",
+        Ineligible::Edited => "edited",
+        Ineligible::MotionPhoto => "motion_photo",
+        Ineligible::NoContentHash => "no_content_hash",
+        Ineligible::SharedAlbum => "shared_album",
+    };
+    text::dynamic("ineligible", name)
+}
+
+fn check_text(check: Option<QuotaCheck>) -> String {
+    let Some(check) = check else { return t!("recovery.check_waiting").into_owned() };
+    let verdict = match check.verdict {
+        Verdict::ConfirmedFree => t!("recovery.check_free"),
+        Verdict::ConfirmedCharged(size) => t!("recovery.check_charged", size = text::bytes(size)),
+        Verdict::Unknown => t!("recovery.check_unknown"),
+        Verdict::NotIndexed => t!("recovery.check_not_indexed"),
+        Verdict::Unavailable => t!("recovery.check_unavailable"),
+        Verdict::Ambiguous => t!("recovery.check_ambiguous"),
+    };
+    verdict.into_owned()
+}
+
+fn check_tone(check: Option<QuotaCheck>) -> Tone {
+    match check.map(|check| check.verdict) {
+        None => Tone::Plain,
+        Some(Verdict::ConfirmedFree) => Tone::Good,
+        Some(Verdict::ConfirmedCharged(_)) => Tone::Problem,
+        Some(_) => Tone::Warning,
+    }
+}
+
+fn job_tone(state: RecoveryState) -> Tone {
+    match state {
+        RecoveryState::Completed => Tone::Good,
+        RecoveryState::Failed => Tone::Problem,
+        RecoveryState::NeedsAttention | RecoveryState::ReadyForReview => Tone::Warning,
+        _ => Tone::Plain,
+    }
+}
+
+fn items_view() -> View<MediaItem> {
+    let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width)).sortable();
+    View {
+        columns: vec![column("name", 320.), column("charged", 110.), column("size", 110.), column("kind", 90.), column("taken", 150.)],
+        key: |item| item.media_key.clone(),
+        text: |item, column| match column {
+            0 => item.file_name.clone(),
+            1 => text::bytes(item.quota.charged_bytes()),
+            2 => text::bytes(item.size_bytes),
+            3 => text::dynamic("kind", item.kind.as_str()),
+            _ => text::capture_date(item.taken_at_ms, item.timezone_offset_s),
+        },
+        order: |item, column| match column {
+            0 => Order::Text(item.file_name.to_lowercase()),
+            1 => Order::Number(item.quota.charged_bytes() as i64),
+            2 => Order::Number(item.size_bytes as i64),
+            3 => Order::Text(item.kind.as_str().into()),
+            _ => Order::Number(item.taken_at_ms),
+        },
+        draw: None,
+    }
+}
+
+fn jobs_view() -> View<Job> {
+    let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width)).sortable();
+    fn drawn(tone: Tone, words: String, cx: &App) -> AnyElement {
+        let icon = Icon::new(tone.icon()).xsmall().text_color(tone.color(cx));
+        h_flex().gap_1().when(tone != Tone::Plain, |this| this.child(icon)).child(div().truncate().child(words)).into_any_element()
+    }
+    View {
+        columns: vec![
+            column("name", 220.),
+            column("state", 280.),
+            column("first_check", 190.),
+            column("second_check", 190.),
+            column("charged", 100.),
+            column("updated", 140.),
+        ],
+        key: |job| job.stored.id.to_string(),
+        text: |job, column| match column {
+            0 => job.stored.item.original.file_name.clone(),
+            1 => job.state_text(),
+            2 => check_text(job.stored.item.first_check),
+            3 => check_text(job.stored.item.second_check),
+            4 => text::bytes(job.stored.item.original.quota.charged_bytes()),
+            _ => text::date_time(job.stored.updated_at_ms),
+        },
+        order: |job, column| match column {
+            0 => Order::Text(job.stored.item.original.file_name.to_lowercase()),
+            1 => Order::Text(job.state_text()),
+            2 => Order::Text(check_text(job.stored.item.first_check)),
+            3 => Order::Text(check_text(job.stored.item.second_check)),
+            4 => Order::Number(job.stored.item.original.quota.charged_bytes() as i64),
+            _ => Order::Number(job.stored.updated_at_ms),
+        },
+        draw: Some(|job, column, _, cx| match column {
+            1 => Some(drawn(job_tone(job.stored.state), job.state_text(), cx)),
+            2 => Some(drawn(check_tone(job.stored.item.first_check), check_text(job.stored.item.first_check), cx)),
+            3 => Some(drawn(check_tone(job.stored.item.second_check), check_text(job.stored.item.second_check), cx)),
+            _ => None,
+        }),
+    }
+}
+
+impl Recovery {
+    pub fn new(account: AccountId, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.subscribe_in(&session(cx), window, |this, _, change, window, cx| match change {
+            Changed::Transfers | Changed::Settings => this.load(window, cx),
+            _ => {}
+        })
+        .detach();
+        let items = Grid::new(items_view(), t!("recovery.empty_scan")).checkable().build(window, cx);
+        let jobs = Grid::new(jobs_view(), t!("recovery.empty_jobs")).checkable().build(window, cx);
+        let options = RecoveryOptions::default();
+        let mut this = Self { account, progress: false, scanning: false, plan: None, options, status: None, items, jobs };
+        this.load(window, cx);
+        this
+    }
+
+    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let account = self.account.clone();
+        let read = move |hub: &application::Hub| {
+            let mut transfers = std::collections::HashMap::new();
+            for transfer in hub.db().transfers_in(Some(&account), &TransferState::ALL, usize::MAX)? {
+                if let TransferPayload::Recovery { item_id } = transfer.payload {
+                    transfers.insert(item_id, (transfer.id, transfer.state, transfer.error));
+                }
+            }
+            let stored = hub.db().recovery_items(&account, LIMIT)?;
+            let jobs: Vec<_> = stored.into_iter().map(|stored| Job { transfer: transfers.remove(&stored.id), stored }).collect();
+            Ok((hub.recovery_status(&account)?, jobs))
+        };
+        services::read(window, cx, read, |this, (status, jobs), _, cx| {
+            this.status = Some(status);
+            this.jobs.update(cx, |grid, cx| {
+                grid.delegate_mut().set_rows(jobs);
+                cx.notify();
+            });
+            cx.notify();
+        });
+    }
+
+    fn scan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.scanning = true;
+        cx.notify();
+        let account = self.account.clone();
+        services::run(
+            window,
+            cx,
+            |hub| async move { hub.scan_recovery(&account).await },
+            |this, result, window, cx| {
+                this.scanning = false;
+                match result {
+                    Ok(RecoveryPlan { eligible, excluded, unknown_quota_items }) => {
+                        this.plan = Some(Plan { excluded, unknown: unknown_quota_items });
+                        this.items.update(cx, |grid, cx| {
+                            grid.delegate_mut().set_rows(eligible);
+                            cx.notify();
+                        });
+                    }
+                    Err(error) => services::show_error(&error, window, cx),
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    /// Repeats the choices in words before anything starts.
+    fn confirm_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen: Vec<MediaItem> = self.items.read(cx).delegate().checked_rows().cloned().collect();
+        let (count, size) = plan_totals(&chosen);
+        let mut words = vec![
+            t!("recovery.start_text", n = text::count(count), size = text::bytes(size), mode = mode_name(self.options.mode)).into_owned(),
+        ];
+        words.push(if self.options.mark_copies { t!("recovery.start_marked") } else { t!("recovery.start_unmarked") }.into_owned());
+        words.push(if self.options.trash_authorized { t!("recovery.start_trash") } else { t!("recovery.start_review") }.into_owned());
+        let question = Question {
+            title: t!("recovery.start_title").into_owned(),
+            text: words.join("\n\n"),
+            accept: t!("recovery.start_accept").into_owned(),
+            danger: self.options.trash_authorized,
+        };
+        let (view, options) = (cx.entity().downgrade(), self.options.clone());
+        ask(question, window, cx, move |window, cx| {
+            let (chosen, options) = (chosen.clone(), options.clone());
+            let _ = view.update(cx, |this, cx| this.start(chosen, options, window, cx));
+        });
+    }
+
+    fn start(&mut self, chosen: Vec<MediaItem>, options: RecoveryOptions, window: &mut Window, cx: &mut Context<Self>) {
+        let account = self.account.clone();
+        services::read(
+            window,
+            cx,
+            move |hub| hub.start_recovery(&account, &chosen, &options),
+            |this, count, window, cx| {
+                // An authorization covers one reviewed selection only.
+                this.options.trash_authorized = false;
+                this.progress = true;
+                this.items.update(cx, |grid, cx| {
+                    grid.delegate_mut().check_where(|_| false);
+                    cx.notify();
+                });
+                window.push_notification(Notification::success(t!("recovery.queued", n = text::count(count as u64)).into_owned()), cx);
+                cx.notify();
+            },
+        );
+    }
+
+    fn approve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ready: Vec<_> = self.jobs.read(cx).delegate().checked_rows().filter(|job| job.awaits_review()).collect();
+        let size: u64 = ready.iter().map(|job| job.stored.item.original.quota.charged_bytes()).sum();
+        let ids: Vec<_> = ready.iter().filter_map(|job| job.transfer.as_ref().map(|(id, ..)| *id)).collect();
+        let question = Question {
+            title: t!("recovery.approve_title", n = text::count(ids.len() as u64)).into_owned(),
+            text: t!("recovery.approve_text", size = text::bytes(size)).into_owned(),
+            accept: t!("recovery.approve").into_owned(),
+            danger: true,
+        };
+        ask(question, window, cx, move |window, cx| {
+            let ids = ids.clone();
+            services::act(cx, window, move |hub| hub.approve_recoveries(&ids));
+        });
+    }
+
+    fn lift(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let question = Question {
+            title: t!("recovery.lift_title").into_owned(),
+            text: t!("recovery.lift_text").into_owned(),
+            accept: t!("recovery.lift").into_owned(),
+            danger: false,
+        };
+        let account = self.account.clone();
+        ask(question, window, cx, move |window, cx| {
+            let account = account.clone();
+            services::act(cx, window, move |hub| hub.lift_suspensions(&account));
+        });
+    }
+
+    /// Whether the account has proven, recently, that copies are free.
+    fn safety(&self, cx: &mut Context<Self>) -> AnyElement {
+        let settings = session(cx).read(cx).settings.clone();
+        if !settings.experimental_enabled {
+            return h_flex()
+                .gap_3()
+                .child(div().flex_1().child(notice(Tone::Warning, t!("recovery.disabled"), cx)))
+                .child(
+                    Button::new("open-settings")
+                        .label(t!("recovery.open_settings").into_owned())
+                        .on_click(|_, window, cx| window.dispatch_action(Box::new(GoSettings), cx)),
+                )
+                .into_any_element();
+        }
+        let Some(state) = &self.status else { return Empty.into_any_element() };
+        if let Some(cause) = &state.suspended {
+            return h_flex()
+                .gap_3()
+                .child(div().flex_1().child(notice(Tone::Problem, t!("recovery.suspended", cause = text::code(cause)), cx)))
+                .child(
+                    Button::new("lift")
+                        .label(t!("recovery.lift").into_owned())
+                        .on_click(cx.listener(|this, _, window, cx| this.lift(window, cx))),
+                )
+                .into_any_element();
+        }
+        let line = match (&state.validation, &state.trial_item) {
+            (Some((validation, until)), _) => {
+                let text = t!(
+                    "recovery.validated",
+                    mode = mode_name(validation.mode),
+                    at = text::date_time(validation.at_ms),
+                    until = text::date_time(*until)
+                );
+                status(Tone::Good, text, cx)
+            }
+            (None, Some(item)) => status(Tone::Warning, t!("recovery.trial_running", item = item), cx),
+            (None, None) => status(Tone::Plain, t!("recovery.trial_needed"), cx),
+        };
+        v_flex().gap_1().child(line).child(note(t!("recovery.watch"), cx).pl(px(24.))).into_any_element()
+    }
+
+    fn find(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(plan) = &self.plan else {
+            let explain = v_flex()
+                .p_4()
+                .max_w(px(720.))
+                .gap_3()
+                .child(div().font_semibold().child(t!("recovery.how").into_owned()))
+                .children((1..=5).map(|step| {
+                    h_flex()
+                        .items_start()
+                        .gap_2()
+                        .child(div().w(px(18.)).child(format!("{step}.")))
+                        .child(div().flex_1().child(text::dynamic("recovery", &format!("step_{step}"))))
+                }))
+                .child(note(t!("recovery.read_only"), cx));
+            return explain.into_any_element();
+        };
+        let rows = self.items.read(cx).delegate();
+        let (eligible, bytes) = rows.rows().iter().fold((0, 0), |(n, sum), item| (n + 1, sum + item.quota.charged_bytes()));
+        let (chosen, chosen_bytes) = rows.checked_rows().fold((0, 0), |(n, sum), item| (n + 1, sum + item.quota.charged_bytes()));
+        let numbers = figures()
+            .child(figure(text::bytes(bytes), t!("recovery.eligible_size"), cx))
+            .child(figure(text::count(eligible), t!("recovery.eligible"), cx))
+            .child(figure(text::bytes(chosen_bytes), t!("recovery.chosen_size"), cx))
+            .child(figure(text::count(chosen), t!("recovery.chosen"), cx));
+        let excluded = plan.excluded.iter().map(|(why, items, size)| {
+            let line = format!("{}: {} ({})", reason(*why), text::count(*items), text::bytes(*size));
+            note(line, cx)
+        });
+        let excluded: Vec<_> = excluded.collect();
+        let change = |view: WeakEntity<Self>, set: fn(&mut RecoveryOptions, bool)| {
+            move |on: bool, _: &mut Window, cx: &mut App| {
+                let _ = view.update(cx, |this, cx| {
+                    set(&mut this.options, on);
+                    cx.notify();
+                });
+            }
+        };
+        let weak = cx.entity().downgrade();
+        let view = weak.clone();
+        let modes = [StorageMode::OriginalUnmetered, StorageMode::StorageSaver].map(|mode| (mode, mode_name(mode))).to_vec();
+        let mode = choice("mode", &self.options.mode, modes, move |mode, _, cx| {
+            let _ = view.update(cx, |this, cx| {
+                this.options.mode = mode;
+                cx.notify();
+            });
+        });
+        let options = v_flex()
+            .child(setting(t!("accounts.mode"), "", mode, cx))
+            .child(setting(
+                t!("recovery.mark"),
+                t!("recovery.mark_hint"),
+                toggle("mark", self.options.mark_copies, change(weak.clone(), |o, on| o.mark_copies = on)),
+                cx,
+            ))
+            .child(setting(
+                t!("recovery.deep"),
+                t!("recovery.deep_hint"),
+                toggle("deep", self.options.deep_verify, change(weak.clone(), |o, on| o.deep_verify = on)),
+                cx,
+            ))
+            .child(setting(
+                t!("recovery.trash"),
+                t!("recovery.trash_hint"),
+                toggle("trash", self.options.trash_authorized, change(weak, |o, on| o.trash_authorized = on)),
+                cx,
+            ));
+        let side = v_flex()
+            .id("recovery-options")
+            .w(px(340.))
+            .h_full()
+            .flex_shrink_0()
+            .p_4()
+            .gap_4()
+            .overflow_y_scroll()
+            .border_l_1()
+            .border_color(cx.theme().border)
+            .child(options)
+            .when(!excluded.is_empty(), |this| {
+                this.child(v_flex().gap_1().child(div().font_medium().child(t!("recovery.left_out").into_owned())).children(excluded))
+            })
+            .when(plan.unknown > 0, |this| {
+                this.child(status(Tone::Warning, t!("recovery.unknown", n = text::count(plan.unknown)), cx).text_sm())
+            });
+        v_flex()
+            .size_full()
+            .child(div().p_4().child(numbers))
+            .child(
+                h_flex().flex_1().min_h_0().items_stretch().child(div().flex_1().min_w_0().h_full().child(table(&self.items))).child(side),
+            )
+            .into_any_element()
+    }
+
+    fn jobs(&self, cx: &mut Context<Self>) -> AnyElement {
+        let rows = self.jobs.read(cx).delegate();
+        let ready = rows.rows().iter().filter(|job| job.awaits_review()).count();
+        let chosen = rows.checked_rows().filter(|job| job.awaits_review()).count();
+        let bar = h_flex()
+            .p_4()
+            .gap_2()
+            .child(div().flex_1().child(note(t!("recovery.ready", n = text::count(ready as u64)), cx)))
+            .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.jobs.update(cx, |grid, cx| {
+                        grid.delegate_mut().check_where(Job::awaits_review);
+                        cx.notify();
+                    });
+                },
+            )))
+            .child(
+                Button::new("approve")
+                    .danger()
+                    .label(t!("recovery.approve").into_owned())
+                    .disabled(chosen == 0)
+                    .on_click(cx.listener(|this, _, window, cx| this.approve(window, cx))),
+            );
+        v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(table(&self.jobs))).into_any_element()
+    }
+}
+
+impl Render for Recovery {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.entity().downgrade();
+        let tabs = TabBar::new("recovery-tabs")
+            .underline()
+            .children([t!("recovery.tab_find").into_owned(), t!("recovery.tab_progress").into_owned()])
+            .selected_index(usize::from(self.progress))
+            .on_click(move |index, _, cx| {
+                let progress = *index == 1;
+                let _ = view.update(cx, |this, cx| {
+                    this.progress = progress;
+                    cx.notify();
+                });
+            });
+        let content = if self.progress { self.jobs(cx) } else { self.find(cx) };
+        let body = v_flex()
+            .size_full()
+            .child(div().p_4().child(self.safety(cx)))
+            .child(div().px_4().child(tabs))
+            .child(div().flex_1().min_h_0().child(content));
+        let blocked = !session(cx).read(cx).settings.experimental_enabled || self.status.as_ref().is_none_or(|s| s.suspended.is_some());
+        let chosen = self.items.read(cx).delegate().checked_count();
+        Page::filled(t!("nav.recovery"), body)
+            .hint(t!("recovery.hint"))
+            .action(Button::new("scan").label(t!("recovery.scan").into_owned()).loading(self.scanning).on_click(cx.listener(
+                |this, _, window, cx| {
+                    this.progress = false;
+                    this.scan(window, cx);
+                },
+            )))
+            .action(
+                Button::new("start-recovery")
+                    .primary()
+                    .label(t!("recovery.start").into_owned())
+                    .disabled(blocked || chosen == 0)
+                    .on_click(cx.listener(|this, _, window, cx| this.confirm_start(window, cx))),
+            )
+    }
+}

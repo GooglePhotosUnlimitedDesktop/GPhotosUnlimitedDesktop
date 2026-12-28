@@ -1,0 +1,2205 @@
+_version: 2
+
+common.all_accounts:
+  en: "All accounts"
+  pt-BR: "Todas as contas"
+common.this_account:
+  en: "This account"
+  pt-BR: "Esta conta"
+common.cancel:
+  en: "Cancel"
+  pt-BR: "Cancelar"
+common.save:
+  en: "Save"
+  pt-BR: "Salvar"
+common.close:
+  en: "Close"
+  pt-BR: "Fechar"
+common.clear:
+  en: "Clear"
+  pt-BR: "Limpar"
+common.remove:
+  en: "Remove"
+  pt-BR: "Remover"
+common.stop:
+  en: "Stop"
+  pt-BR: "Parar"
+common.open:
+  en: "Open"
+  pt-BR: "Abrir"
+common.more:
+  en: "More actions"
+  pt-BR: "Mais ações"
+common.never:
+  en: "Never"
+  pt-BR: "Nunca"
+common.loading:
+  en: "Loading"
+  pt-BR: "Carregando"
+common.refresh:
+  en: "Refresh"
+  pt-BR: "Atualizar"
+common.open_folder:
+  en: "Open folder"
+  pt-BR: "Abrir pasta"
+common.choose_folder:
+  en: "Choose folder"
+  pt-BR: "Escolher pasta"
+common.everything:
+  en: "Everything"
+  pt-BR: "Tudo"
+common.photos:
+  en: "Photos"
+  pt-BR: "Fotos"
+common.videos:
+  en: "Videos"
+  pt-BR: "Vídeos"
+common.select_all:
+  en: "Select all"
+  pt-BR: "Selecionar tudo"
+common.selected:
+  en: "%{n} selected"
+  pt-BR: "%{n} selecionados"
+common.seconds:
+  en: "%{n} s"
+  pt-BR: "%{n} s"
+common.minutes:
+  en: "%{n} min"
+  pt-BR: "%{n} min"
+common.hours:
+  en: "%{h} h %{m} min"
+  pt-BR: "%{h} h %{m} min"
+
+nav.overview:
+  en: "Overview"
+  pt-BR: "Visão geral"
+nav.upload:
+  en: "Upload"
+  pt-BR: "Enviar"
+nav.backup:
+  en: "Automatic backup"
+  pt-BR: "Backup automático"
+nav.downloads:
+  en: "Downloads"
+  pt-BR: "Downloads"
+nav.library:
+  en: "Library"
+  pt-BR: "Biblioteca"
+nav.recovery:
+  en: "Quota recovery"
+  pt-BR: "Recuperação de cota"
+nav.replicate:
+  en: "Replicate"
+  pt-BR: "Replicar"
+nav.duplicates:
+  en: "Duplicate finder"
+  pt-BR: "Duplicados"
+nav.metadata:
+  en: "Metadata studio"
+  pt-BR: "Metadados"
+nav.doctor:
+  en: "Backup doctor"
+  pt-BR: "Diagnóstico"
+nav.transfers:
+  en: "Transfers"
+  pt-BR: "Transferências"
+nav.accounts:
+  en: "Accounts"
+  pt-BR: "Contas"
+nav.settings:
+  en: "Settings"
+  pt-BR: "Configurações"
+nav.group_library:
+  en: "Your photos"
+  pt-BR: "Suas fotos"
+nav.group_move:
+  en: "Move"
+  pt-BR: "Mover"
+nav.group_tools:
+  en: "Tools"
+  pt-BR: "Ferramentas"
+nav.group_application:
+  en: "Application"
+  pt-BR: "Aplicativo"
+
+shell.no_account:
+  en: "No account"
+  pt-BR: "Nenhuma conta"
+shell.no_account_hint:
+  en: "Add a Google account to use this page. Sign-in happens in your own browser."
+  pt-BR: "Adicione uma conta Google para usar esta tela. O login acontece no seu próprio navegador."
+shell.manage_accounts:
+  en: "Manage accounts"
+  pt-BR: "Gerenciar contas"
+shell.toggle_sidebar:
+  en: "Show or hide the sidebar"
+  pt-BR: "Mostrar ou ocultar a barra lateral"
+shell.running:
+  en: "%{n} running"
+  pt-BR: "%{n} em andamento"
+shell.queued:
+  en: "%{n} queued"
+  pt-BR: "%{n} na fila"
+shell.cache:
+  en: "%{size} temporary"
+  pt-BR: "%{size} temporários"
+shell.unofficial:
+  en: "Unofficial, not affiliated with Google"
+  pt-BR: "Não oficial, sem vínculo com o Google"
+
+overview.usage:
+  en: "What takes up storage"
+  pt-BR: "O que ocupa armazenamento"
+overview.charged:
+  en: "Charged to the account"
+  pt-BR: "Cobrado da conta"
+overview.charged_items:
+  en: "Charged items"
+  pt-BR: "Itens cobrados"
+overview.free_items:
+  en: "Free items"
+  pt-BR: "Itens gratuitos"
+overview.unknown_items:
+  en: "Unknown cost"
+  pt-BR: "Custo desconhecido"
+overview.photos:
+  en: "Photos"
+  pt-BR: "Fotos"
+overview.videos:
+  en: "Videos"
+  pt-BR: "Vídeos"
+overview.recovered:
+  en: "Recovered here"
+  pt-BR: "Recuperado aqui"
+overview.in_trash:
+  en: "%{size} more is charged by items in the trash."
+  pt-BR: "Outros %{size} são cobrados por itens na lixeira."
+overview.unknown_hint:
+  en: "Google did not say what some items cost. Their files add up to %{size}; they are not counted as free."
+  pt-BR: "O Google não informou quanto alguns itens custam. Os arquivos somam %{size} e não são contados como gratuitos."
+overview.source:
+  en: "Measured from what Google Photos reports for each item. Gmail, Drive and the account's total are not available to this application."
+  pt-BR: "Medido a partir do que o Google Fotos informa para cada item. Gmail, Drive e o total da conta não estão disponíveis para este aplicativo."
+overview.read_at:
+  en: "%{name}: read at %{at}"
+  pt-BR: "%{name}: lida em %{at}"
+overview.never_read:
+  en: "%{name}: not read yet"
+  pt-BR: "%{name}: ainda não foi lida"
+overview.where:
+  en: "Where the storage goes"
+  pt-BR: "Para onde vai o armazenamento"
+overview.where_hint:
+  en: "Charged items only."
+  pt-BR: "Somente itens cobrados."
+overview.by_year:
+  en: "By year"
+  pt-BR: "Por ano"
+overview.by_month:
+  en: "By month"
+  pt-BR: "Por mês"
+overview.by_album:
+  en: "By album"
+  pt-BR: "Por álbum"
+overview.by_kind:
+  en: "By type"
+  pt-BR: "Por tipo"
+overview.by_format:
+  en: "By format"
+  pt-BR: "Por formato"
+overview.nothing_charged:
+  en: "No charged items."
+  pt-BR: "Nenhum item cobrado."
+overview.more_groups:
+  en: "%{n} smaller groups are in the export."
+  pt-BR: "A exportação inclui mais %{n} grupos menores."
+overview.largest:
+  en: "Largest charged items"
+  pt-BR: "Maiores itens cobrados"
+overview.history:
+  en: "History"
+  pt-BR: "Histórico"
+overview.export:
+  en: "Export"
+  pt-BR: "Exportar"
+
+upload.drop:
+  en: "Drop photos, videos or folders here"
+  pt-BR: "Solte fotos, vídeos ou pastas aqui"
+upload.add_files:
+  en: "Add files"
+  pt-BR: "Adicionar arquivos"
+upload.add_folder:
+  en: "Add folder"
+  pt-BR: "Adicionar pasta"
+upload.chosen:
+  en: "%{n} files or folders"
+  pt-BR: "%{n} arquivos ou pastas"
+upload.more:
+  en: "and %{n} more"
+  pt-BR: "e mais %{n}"
+upload.options:
+  en: "Options"
+  pt-BR: "Opções"
+upload.accounts:
+  en: "Accounts"
+  pt-BR: "Contas"
+upload.accounts_hint:
+  en: "Each account gets its own copy."
+  pt-BR: "Cada conta recebe sua própria cópia."
+upload.album:
+  en: "Album"
+  pt-BR: "Álbum"
+upload.album_hint:
+  en: "Created when there is none with this name."
+  pt-BR: "Criado se não existir um com esse nome."
+upload.album_placeholder:
+  en: "No album"
+  pt-BR: "Nenhum álbum"
+upload.kept:
+  en: "Your local files are only read, never changed or removed."
+  pt-BR: "Seus arquivos locais são apenas lidos, nunca alterados nem removidos."
+upload.start:
+  en: "Upload"
+  pt-BR: "Enviar"
+upload.nothing:
+  en: "There is nothing new to upload there."
+  pt-BR: "Não há nada novo para enviar aí."
+upload.queued:
+  en: "%{n} uploads queued."
+  pt-BR: "%{n} envios na fila."
+
+mode.original:
+  en: "Original quality"
+  pt-BR: "Qualidade original"
+mode.unmetered:
+  en: "Original quality without quota (experimental)"
+  pt-BR: "Qualidade original sem cota (experimental)"
+mode.saver:
+  en: "Storage saver"
+  pt-BR: "Economia de armazenamento"
+mode.unmetered_notice:
+  en: "Google does not document this. Uploads may start to count at any time, and every one is checked: if one is charged, this mode stops for the account."
+  pt-BR: "O Google não documenta isso. Os envios podem passar a contar a qualquer momento, e cada um é conferido: se algum for cobrado, este modo para na conta."
+mode.unmetered_disabled:
+  en: "This mode is experimental and turned off. Turn it on in Settings first."
+  pt-BR: "Este modo é experimental e está desativado. Ative-o antes em Configurações."
+
+accounts.hint:
+  en: "Credentials are kept in the operating system's credential store."
+  pt-BR: "As credenciais ficam no cofre de credenciais do sistema operacional."
+accounts.add:
+  en: "Add account"
+  pt-BR: "Adicionar conta"
+accounts.added:
+  en: "%{name} was added."
+  pt-BR: "%{name} foi adicionada."
+accounts.risk:
+  en: "This uses an interface that Google does not document or support for other applications. Use it at your own risk, and try it first with an account you can afford to lose."
+  pt-BR: "Isto usa uma interface que o Google não documenta nem oferece a outros aplicativos. Use por sua conta e risco e experimente primeiro com uma conta que você possa perder."
+accounts.step_open:
+  en: "Open Google's sign-in page in your browser and sign in."
+  pt-BR: "Abra a página de login do Google no navegador e entre na conta."
+accounts.open_page:
+  en: "Open sign-in page"
+  pt-BR: "Abrir página de login"
+accounts.step_agree:
+  en: "Select \"I agree\" on the last page. It may keep loading; that is expected."
+  pt-BR: "Selecione \"Concordo\" na última página. Ela pode continuar carregando; isso é esperado."
+accounts.step_cookie:
+  en: "Open the browser's developer tools (F12), then Application or Storage, Cookies, accounts.google.com, and copy the value of oauth_token."
+  pt-BR: "Abra as ferramentas de desenvolvedor do navegador (F12), depois Aplicativo ou Armazenamento, Cookies, accounts.google.com, e copie o valor de oauth_token."
+accounts.step_paste:
+  en: "Paste it here. It works once and expires within minutes."
+  pt-BR: "Cole aqui. O valor funciona uma única vez e expira em minutos."
+accounts.token_placeholder:
+  en: "oauth_token value"
+  pt-BR: "Valor de oauth_token"
+accounts.sign_in:
+  en: "Sign in"
+  pt-BR: "Entrar"
+accounts.sign_in_again:
+  en: "Sign in again"
+  pt-BR: "Entrar novamente"
+accounts.stored_hint:
+  en: "The token is exchanged directly with Google. No other server is involved."
+  pt-BR: "O token é trocado diretamente com o Google. Nenhum outro servidor participa."
+accounts.settings:
+  en: "Settings"
+  pt-BR: "Configurações"
+accounts.default:
+  en: "Default"
+  pt-BR: "Padrão"
+accounts.make_default:
+  en: "Make default"
+  pt-BR: "Tornar padrão"
+accounts.name:
+  en: "Name"
+  pt-BR: "Nome"
+accounts.mode:
+  en: "Upload quality"
+  pt-BR: "Qualidade do envio"
+accounts.mode_hint:
+  en: "Used by automatic backup and suggested for new uploads."
+  pt-BR: "Usada pelo backup automático e sugerida em novos envios."
+accounts.cache:
+  en: "Temporary space"
+  pt-BR: "Espaço temporário"
+accounts.cache_hint:
+  en: "The most this account may use at once."
+  pt-BR: "O máximo que esta conta pode usar de uma vez."
+accounts.own_limits:
+  en: "Own limits"
+  pt-BR: "Limites próprios"
+accounts.own_limits_hint:
+  en: "Apply on top of the application's limits."
+  pt-BR: "Somam-se aos limites do aplicativo."
+accounts.remove:
+  en: "Remove account"
+  pt-BR: "Remover conta"
+accounts.remove_hint:
+  en: "Nothing is deleted from Google Photos."
+  pt-BR: "Nada é excluído do Google Fotos."
+accounts.remove_title:
+  en: "Remove %{name}?"
+  pt-BR: "Remover %{name}?"
+accounts.remove_text:
+  en: "Its transfers stop, and its credentials, settings and history are deleted from this computer. Your photos stay in Google Photos and in your folders."
+  pt-BR: "As transferências param, e as credenciais, configurações e histórico são apagados deste computador. Suas fotos continuam no Google Fotos e nas suas pastas."
+
+backup.empty:
+  en: "No folders yet"
+  pt-BR: "Nenhuma pasta ainda"
+backup.empty_hint:
+  en: "Choose a folder and new photos and videos in it are uploaded on their own."
+  pt-BR: "Escolha uma pasta e as fotos e os vídeos novos dela serão enviados automaticamente."
+backup.add:
+  en: "Add folder"
+  pt-BR: "Adicionar pasta"
+backup.edit:
+  en: "Edit"
+  pt-BR: "Editar"
+backup.run:
+  en: "Back up now"
+  pt-BR: "Fazer backup agora"
+backup.remove:
+  en: "Remove"
+  pt-BR: "Remover"
+backup.clean:
+  en: "Free up space on this computer"
+  pt-BR: "Liberar espaço neste computador"
+backup.last:
+  en: "Last run: %{at}"
+  pt-BR: "Última execução: %{at}"
+backup.manual:
+  en: "Only when asked"
+  pt-BR: "Somente quando solicitado"
+backup.watch:
+  en: "As files appear"
+  pt-BR: "Assim que os arquivos surgem"
+backup.every:
+  en: "Every %{every}"
+  pt-BR: "A cada %{every}"
+backup.daily:
+  en: "Every day at %{at}"
+  pt-BR: "Todos os dias às %{at}"
+backup.when:
+  en: "When"
+  pt-BR: "Quando"
+backup.when_every:
+  en: "At an interval"
+  pt-BR: "Em intervalos"
+backup.when_daily:
+  en: "Every day"
+  pt-BR: "Todos os dias"
+backup.minutes:
+  en: "minutes"
+  pt-BR: "minutos"
+backup.folder:
+  en: "Folder"
+  pt-BR: "Pasta"
+backup.recursive:
+  en: "Include subfolders"
+  pt-BR: "Incluir subpastas"
+backup.albums:
+  en: "One album per folder"
+  pt-BR: "Um álbum por pasta"
+backup.albums_hint:
+  en: "Files go to an album named after their folder."
+  pt-BR: "Os arquivos vão para um álbum com o nome da pasta."
+backup.kinds:
+  en: "File types"
+  pt-BR: "Tipos de arquivo"
+backup.extensions:
+  en: "Extensions"
+  pt-BR: "Extensões"
+backup.extensions_hint:
+  en: "Empty accepts every supported format."
+  pt-BR: "Vazio aceita todos os formatos compatíveis."
+backup.sizes:
+  en: "File size"
+  pt-BR: "Tamanho do arquivo"
+backup.sizes_hint:
+  en: "From and up to, such as 100 KB and 2 GB."
+  pt-BR: "De e até, como 100 KB e 2 GB."
+backup.dates:
+  en: "Modified"
+  pt-BR: "Modificado"
+backup.dates_hint:
+  en: "From and before, as YYYY-MM-DD."
+  pt-BR: "De e antes de, como DD/MM/AAAA."
+backup.any:
+  en: "Any"
+  pt-BR: "Qualquer"
+backup.allow:
+  en: "Only these folders"
+  pt-BR: "Somente estas pastas"
+backup.allow_hint:
+  en: "Empty includes all of them."
+  pt-BR: "Vazio inclui todas."
+backup.block:
+  en: "Skip these folders"
+  pt-BR: "Ignorar estas pastas"
+backup.block_hint:
+  en: "Neither they nor their subfolders are read."
+  pt-BR: "Nem elas nem suas subpastas são lidas."
+backup.watch_hint:
+  en: "A file is uploaded only after it stops changing."
+  pt-BR: "Um arquivo só é enviado depois que para de mudar."
+backup.outcome:
+  en: "%{queued} queued, %{unchanged} already backed up, %{unreadable} could not be read."
+  pt-BR: "%{queued} na fila, %{unchanged} já com backup, %{unreadable} não puderam ser lidos."
+backup.kept:
+  en: "Backup never removes local files."
+  pt-BR: "O backup nunca remove arquivos locais."
+backup.remove_title:
+  en: "Stop backing up this folder?"
+  pt-BR: "Parar o backup desta pasta?"
+backup.remove_text:
+  en: "%{folder} is no longer watched. Its files and what was uploaded stay where they are."
+  pt-BR: "%{folder} deixa de ser acompanhada. Os arquivos e o que já foi enviado continuam onde estão."
+backup.nothing_to_clean:
+  en: "No uploaded files are left in this folder."
+  pt-BR: "Não restam arquivos enviados nesta pasta."
+backup.clean_title:
+  en: "Check %{n} files and move them to the recycle bin?"
+  pt-BR: "Conferir %{n} arquivos e movê-los para a Lixeira?"
+backup.clean_text:
+  en: "Each file is read again and looked up in %{account}. Only files found there with the same content, in original quality and outside the trash, are moved. All others stay."
+  pt-BR: "Cada arquivo é lido de novo e procurado em %{account}. Só vão para a Lixeira os que estiverem lá com o mesmo conteúdo, em qualidade original e fora da lixeira do Google Fotos. Os demais ficam."
+backup.clean_accept:
+  en: "Check and move"
+  pt-BR: "Conferir e mover"
+backup.cleaned:
+  en: "%{n} files (%{size}) moved to the recycle bin; %{kept} kept."
+  pt-BR: "%{n} arquivos (%{size}) movidos para a Lixeira; %{kept} mantidos."
+
+downloads.what:
+  en: "What to download"
+  pt-BR: "O que baixar"
+downloads.kind:
+  en: "Type"
+  pt-BR: "Tipo"
+downloads.year_filter:
+  en: "Year"
+  pt-BR: "Ano"
+downloads.album:
+  en: "Album"
+  pt-BR: "Álbum"
+downloads.charged:
+  en: "Only what takes up quota"
+  pt-BR: "Somente o que consome cota"
+downloads.charged_hint:
+  en: "Items Google charges to the account."
+  pt-BR: "Itens que o Google cobra da conta."
+downloads.favorites:
+  en: "Only favorites"
+  pt-BR: "Somente favoritos"
+downloads.items:
+  en: "Items"
+  pt-BR: "Itens"
+downloads.size:
+  en: "Size"
+  pt-BR: "Tamanho"
+downloads.where:
+  en: "Where to save"
+  pt-BR: "Onde salvar"
+downloads.destination:
+  en: "Folder"
+  pt-BR: "Pasta"
+downloads.layout:
+  en: "Organize"
+  pt-BR: "Organizar"
+downloads.flat:
+  en: "All in one folder"
+  pt-BR: "Tudo em uma pasta"
+downloads.year:
+  en: "By year"
+  pt-BR: "Por ano"
+downloads.year_month:
+  en: "By year and month"
+  pt-BR: "Por ano e mês"
+downloads.date:
+  en: "By day"
+  pt-BR: "Por dia"
+downloads.by_album:
+  en: "By album"
+  pt-BR: "Por álbum"
+downloads.by_kind:
+  en: "By type"
+  pt-BR: "Por tipo"
+downloads.by_account:
+  en: "By account"
+  pt-BR: "Por conta"
+downloads.sidecar:
+  en: "Save details as JSON"
+  pt-BR: "Salvar detalhes em JSON"
+downloads.sidecar_hint:
+  en: "A small file next to each photo with its date, place and caption."
+  pt-BR: "Um arquivo pequeno ao lado de cada foto com data, local e legenda."
+downloads.checked:
+  en: "Every file is compared with Google's fingerprint of it before it gets its final name. Existing files are not replaced."
+  pt-BR: "Cada arquivo é comparado com a impressão digital do Google antes de receber o nome final. Arquivos existentes não são substituídos."
+downloads.start:
+  en: "Download"
+  pt-BR: "Baixar"
+downloads.queued:
+  en: "%{n} downloads queued."
+  pt-BR: "%{n} downloads na fila."
+downloads.nothing:
+  en: "There is nothing to download."
+  pt-BR: "Não há nada para baixar."
+
+library.search:
+  en: "Search by name or caption"
+  pt-BR: "Buscar por nome ou legenda"
+library.grid:
+  en: "Grid"
+  pt-BR: "Grade"
+library.list:
+  en: "List"
+  pt-BR: "Lista"
+library.table:
+  en: "Table"
+  pt-BR: "Tabela"
+library.empty:
+  en: "Nothing to show"
+  pt-BR: "Nada para mostrar"
+library.empty_hint:
+  en: "Change the filters, or press F5 to read the library again."
+  pt-BR: "Altere os filtros ou pressione F5 para ler a biblioteca novamente."
+library.show_everything:
+  en: "Everything"
+  pt-BR: "Tudo"
+library.show_favorites:
+  en: "Favorites"
+  pt-BR: "Favoritos"
+library.show_archived:
+  en: "Archive"
+  pt-BR: "Arquivados"
+library.show_trash:
+  en: "Trash"
+  pt-BR: "Lixeira"
+library.show_charged:
+  en: "Takes up quota"
+  pt-BR: "Consome cota"
+library.show_unknown:
+  en: "Unknown cost"
+  pt-BR: "Custo desconhecido"
+library.all_kinds:
+  en: "All types"
+  pt-BR: "Todos os tipos"
+library.all_years:
+  en: "All years"
+  pt-BR: "Todos os anos"
+library.all_months:
+  en: "All months"
+  pt-BR: "Todos os meses"
+library.all_albums:
+  en: "All albums"
+  pt-BR: "Todos os álbuns"
+library.newest:
+  en: "Newest first"
+  pt-BR: "Mais recentes"
+library.oldest:
+  en: "Oldest first"
+  pt-BR: "Mais antigos"
+library.largest:
+  en: "Largest first"
+  pt-BR: "Maiores"
+library.smallest:
+  en: "Smallest first"
+  pt-BR: "Menores"
+library.by_name:
+  en: "By name"
+  pt-BR: "Por nome"
+library.quota_free:
+  en: "Free"
+  pt-BR: "Gratuito"
+library.quota_unknown:
+  en: "Unknown"
+  pt-BR: "Desconhecido"
+library.total:
+  en: "%{n} items, %{size}"
+  pt-BR: "%{n} itens, %{size}"
+library.selection:
+  en: "%{n} selected, %{size}"
+  pt-BR: "%{n} selecionados, %{size}"
+library.details:
+  en: "Details"
+  pt-BR: "Detalhes"
+library.download:
+  en: "Download"
+  pt-BR: "Baixar"
+library.download_title:
+  en: "Download the selection"
+  pt-BR: "Baixar a seleção"
+library.add_to_album:
+  en: "Add to album"
+  pt-BR: "Adicionar a álbum"
+library.album_title:
+  en: "Add to album"
+  pt-BR: "Adicionar a álbum"
+library.album_name:
+  en: "Album name"
+  pt-BR: "Nome do álbum"
+library.album_hint:
+  en: "Joins your private album with this name, or creates it."
+  pt-BR: "Usa seu álbum privado com esse nome ou cria um novo."
+library.added_to_album:
+  en: "%{n} items added to the album."
+  pt-BR: "%{n} itens adicionados ao álbum."
+library.favorite:
+  en: "Favorite"
+  pt-BR: "Favoritar"
+library.unfavorite:
+  en: "Remove from favorites"
+  pt-BR: "Remover dos favoritos"
+library.archive:
+  en: "Archive"
+  pt-BR: "Arquivar"
+library.unarchive:
+  en: "Unarchive"
+  pt-BR: "Desarquivar"
+library.trash:
+  en: "Move to trash"
+  pt-BR: "Mover para a lixeira"
+library.restore:
+  en: "Restore"
+  pt-BR: "Restaurar"
+library.trash_title:
+  en: "Move %{n} items to the trash?"
+  pt-BR: "Mover %{n} itens para a lixeira?"
+library.trash_text:
+  en: "%{size} from %{account}. Google keeps them in the trash for a while before deleting them for good; until then you can restore them."
+  pt-BR: "%{size} de %{account}. O Google os mantém na lixeira por um tempo antes de excluir de vez; até lá você pode restaurá-los."
+library.changed:
+  en: "%{n} items confirmed."
+  pt-BR: "%{n} itens confirmados."
+library.unconfirmed:
+  en: "%{n} could not be confirmed and stay selected."
+  pt-BR: "%{n} não puderam ser confirmados e continuam selecionados."
+library.export:
+  en: "Export the selection"
+  pt-BR: "Exportar a seleção"
+library.caption:
+  en: "Caption"
+  pt-BR: "Legenda"
+library.caption_saved:
+  en: "Caption saved."
+  pt-BR: "Legenda salva."
+library.original:
+  en: "Original"
+  pt-BR: "Original"
+library.compressed:
+  en: "Storage saver"
+  pt-BR: "Economia de armazenamento"
+
+column.name:
+  en: "Name"
+  pt-BR: "Nome"
+column.taken:
+  en: "Taken"
+  pt-BR: "Data da foto"
+column.uploaded:
+  en: "Uploaded"
+  pt-BR: "Enviado"
+column.size:
+  en: "Size"
+  pt-BR: "Tamanho"
+column.quota:
+  en: "Quota"
+  pt-BR: "Cota"
+column.charged:
+  en: "Charged"
+  pt-BR: "Cobrado"
+column.kind:
+  en: "Type"
+  pt-BR: "Tipo"
+column.quality:
+  en: "Quality"
+  pt-BR: "Qualidade"
+column.dimensions:
+  en: "Dimensions"
+  pt-BR: "Dimensões"
+column.camera:
+  en: "Camera"
+  pt-BR: "Câmera"
+column.place:
+  en: "Place"
+  pt-BR: "Local"
+column.sha1:
+  en: "SHA-1"
+  pt-BR: "SHA-1"
+column.state:
+  en: "State"
+  pt-BR: "Estado"
+column.first_check:
+  en: "First check"
+  pt-BR: "Primeira conferência"
+column.second_check:
+  en: "Second check"
+  pt-BR: "Segunda conferência"
+column.updated:
+  en: "Updated"
+  pt-BR: "Atualizado"
+column.accounts:
+  en: "Accounts"
+  pt-BR: "Contas"
+column.issues:
+  en: "Findings"
+  pt-BR: "Observações"
+column.folder:
+  en: "Folder"
+  pt-BR: "Pasta"
+
+kind.photo:
+  en: "Photos"
+  pt-BR: "Fotos"
+kind.video:
+  en: "Videos"
+  pt-BR: "Vídeos"
+kind.unknown:
+  en: "Unknown"
+  pt-BR: "Desconhecido"
+
+month.1:
+  en: "January"
+  pt-BR: "Janeiro"
+month.2:
+  en: "February"
+  pt-BR: "Fevereiro"
+month.3:
+  en: "March"
+  pt-BR: "Março"
+month.4:
+  en: "April"
+  pt-BR: "Abril"
+month.5:
+  en: "May"
+  pt-BR: "Maio"
+month.6:
+  en: "June"
+  pt-BR: "Junho"
+month.7:
+  en: "July"
+  pt-BR: "Julho"
+month.8:
+  en: "August"
+  pt-BR: "Agosto"
+month.9:
+  en: "September"
+  pt-BR: "Setembro"
+month.10:
+  en: "October"
+  pt-BR: "Outubro"
+month.11:
+  en: "November"
+  pt-BR: "Novembro"
+month.12:
+  en: "December"
+  pt-BR: "Dezembro"
+
+recovery.hint:
+  en: "Replaces charged items with copies that do not count."
+  pt-BR: "Troca itens cobrados por cópias que não contam."
+recovery.disabled:
+  en: "Quota recovery depends on behavior Google does not document, so it is turned off until you agree to it in Settings. Scanning is always possible."
+  pt-BR: "A recuperação de cota depende de um comportamento que o Google não documenta e fica desativada até você concordar em Configurações. A análise está sempre disponível."
+recovery.open_settings:
+  en: "Open settings"
+  pt-BR: "Abrir configurações"
+recovery.suspended:
+  en: "Stopped for this account: %{cause}"
+  pt-BR: "Parada nesta conta: %{cause}"
+recovery.lift:
+  en: "Allow again"
+  pt-BR: "Permitir novamente"
+recovery.lift_title:
+  en: "Allow recovery again?"
+  pt-BR: "Permitir a recuperação novamente?"
+recovery.lift_text:
+  en: "The next recovery starts with a single trial item. Nothing else runs until its copy is confirmed as free twice."
+  pt-BR: "A próxima recuperação começa com um único item de teste. Nada mais roda até a cópia dele ser confirmada como gratuita duas vezes."
+recovery.validated:
+  en: "This account proved free uploads (%{mode}) at %{at}. Valid until %{until}."
+  pt-BR: "Esta conta comprovou envios gratuitos (%{mode}) em %{at}. Vale até %{until}."
+recovery.trial_running:
+  en: "Trial in progress: %{item}. Everything else waits for it."
+  pt-BR: "Teste em andamento: %{item}. Todo o resto espera por ele."
+recovery.trial_needed:
+  en: "The next recovery starts with one trial item. The others wait until its copy proves to be free."
+  pt-BR: "A próxima recuperação começa com um item de teste. Os outros esperam até a cópia dele se mostrar gratuita."
+recovery.watch:
+  en: "Every copy is checked twice. A single charge stops the account."
+  pt-BR: "Cada cópia é conferida duas vezes. Uma única cobrança interrompe a conta."
+recovery.tab_find:
+  en: "Find"
+  pt-BR: "Encontrar"
+recovery.tab_progress:
+  en: "Progress and review"
+  pt-BR: "Andamento e revisão"
+recovery.how:
+  en: "How it works"
+  pt-BR: "Como funciona"
+recovery.step_1:
+  en: "The scan lists what Google charges to this account. It changes nothing."
+  pt-BR: "A análise lista o que o Google cobra desta conta. Ela não altera nada."
+recovery.step_2:
+  en: "You choose the items. Each one is downloaded and compared with Google's fingerprint of it."
+  pt-BR: "Você escolhe os itens. Cada um é baixado e comparado com a impressão digital do Google."
+recovery.step_3:
+  en: "A new copy is uploaded, found again on the server and checked for its cost, twice."
+  pt-BR: "Uma nova cópia é enviada, localizada no servidor e tem o custo conferido duas vezes."
+recovery.step_4:
+  en: "Albums, favorite, archive and caption are restored on the copy."
+  pt-BR: "Álbuns, favorito, arquivamento e legenda são refeitos na cópia."
+recovery.step_5:
+  en: "You review the result. Only then does the old item go to the trash, which is never emptied."
+  pt-BR: "Você revisa o resultado. Só então o item antigo vai para a lixeira, que nunca é esvaziada."
+recovery.read_only:
+  en: "Scanning only reads the library."
+  pt-BR: "A análise apenas lê a biblioteca."
+recovery.scan:
+  en: "Scan"
+  pt-BR: "Analisar"
+recovery.empty_scan:
+  en: "Nothing here can be recovered."
+  pt-BR: "Nada aqui pode ser recuperado."
+recovery.empty_jobs:
+  en: "No recoveries yet."
+  pt-BR: "Nenhuma recuperação ainda."
+recovery.eligible_size:
+  en: "Can be recovered"
+  pt-BR: "Pode ser recuperado"
+recovery.eligible:
+  en: "Items"
+  pt-BR: "Itens"
+recovery.chosen_size:
+  en: "Selected"
+  pt-BR: "Selecionado"
+recovery.chosen:
+  en: "Selected items"
+  pt-BR: "Itens selecionados"
+recovery.left_out:
+  en: "Left out"
+  pt-BR: "Deixados de fora"
+recovery.unknown:
+  en: "%{n} items do not say what they cost and are left alone."
+  pt-BR: "%{n} itens não informam quanto custam e não são tocados."
+recovery.mark:
+  en: "Upload modified copies"
+  pt-BR: "Enviar cópias modificadas"
+recovery.mark_hint:
+  en: "Google recognizes identical files and gives back the old item. A few bytes added to the copy avoid that; the picture does not change, but the file is no longer identical to the original."
+  pt-BR: "O Google reconhece arquivos idênticos e devolve o item antigo. Alguns bytes a mais na cópia evitam isso; a imagem não muda, mas o arquivo deixa de ser idêntico ao original."
+recovery.deep:
+  en: "Verify the copy byte by byte"
+  pt-BR: "Conferir a cópia byte a byte"
+recovery.deep_hint:
+  en: "Downloads the uploaded copy and compares it. Uses more traffic."
+  pt-BR: "Baixa a cópia enviada e compara. Consome mais tráfego."
+recovery.trash:
+  en: "Trash old items without review"
+  pt-BR: "Mover antigos para a lixeira sem revisão"
+recovery.trash_hint:
+  en: "Only for this selection, and only after every check passes."
+  pt-BR: "Somente para esta seleção e só depois que todas as conferências passarem."
+recovery.start:
+  en: "Recover"
+  pt-BR: "Recuperar"
+recovery.start_title:
+  en: "Start recovery?"
+  pt-BR: "Iniciar a recuperação?"
+recovery.start_accept:
+  en: "Start"
+  pt-BR: "Iniciar"
+recovery.start_text:
+  en: "%{n} items charging %{size} are uploaded again as \"%{mode}\"."
+  pt-BR: "%{n} itens que cobram %{size} serão enviados de novo como \"%{mode}\"."
+recovery.start_marked:
+  en: "The copies are modified so that Google does not match them to the old items. Your originals stay as they are until the end."
+  pt-BR: "As cópias são modificadas para o Google não associá-las aos itens antigos. Os originais ficam como estão até o fim."
+recovery.start_unmarked:
+  en: "The copies are identical to the originals. Google usually gives back the old item in that case, and recovery stops there without changing anything."
+  pt-BR: "As cópias são idênticas aos originais. Nesse caso o Google costuma devolver o item antigo, e a recuperação para ali sem alterar nada."
+recovery.start_review:
+  en: "Old items stay until you review and approve each result."
+  pt-BR: "Os itens antigos ficam até você revisar e aprovar cada resultado."
+recovery.start_trash:
+  en: "Old items go to the trash without review once every check passes."
+  pt-BR: "Os itens antigos vão para a lixeira sem revisão quando todas as conferências passarem."
+recovery.queued:
+  en: "%{n} recoveries queued."
+  pt-BR: "%{n} recuperações na fila."
+recovery.ready:
+  en: "%{n} ready for your review"
+  pt-BR: "%{n} prontos para sua revisão"
+recovery.check_ready:
+  en: "Select ready items"
+  pt-BR: "Selecionar os prontos"
+recovery.approve:
+  en: "Trash old items"
+  pt-BR: "Mover antigos para a lixeira"
+recovery.approve_title:
+  en: "Move %{n} old items to the trash?"
+  pt-BR: "Mover %{n} itens antigos para a lixeira?"
+recovery.approve_text:
+  en: "Their copies were confirmed as free twice and are checked once more right before. This frees up to %{size} when Google empties them from the trash."
+  pt-BR: "As cópias foram confirmadas como gratuitas duas vezes e são conferidas mais uma vez logo antes. Isso libera até %{size} quando o Google esvaziar a lixeira."
+recovery.check_waiting:
+  en: "Not yet"
+  pt-BR: "Ainda não"
+recovery.check_free:
+  en: "Free"
+  pt-BR: "Gratuita"
+recovery.check_charged:
+  en: "Charged %{size}"
+  pt-BR: "Cobrou %{size}"
+recovery.check_unknown:
+  en: "Unknown"
+  pt-BR: "Desconhecido"
+recovery.check_not_indexed:
+  en: "Not listed yet"
+  pt-BR: "Ainda não listada"
+recovery.check_unavailable:
+  en: "Unavailable"
+  pt-BR: "Indisponível"
+recovery.check_ambiguous:
+  en: "Unclear which item"
+  pt-BR: "Item ambíguo"
+
+recovery_state.pending:
+  en: "Waiting"
+  pt-BR: "Aguardando"
+recovery_state.scheduled:
+  en: "Scheduled"
+  pt-BR: "Agendado"
+recovery_state.downloading:
+  en: "Downloading"
+  pt-BR: "Baixando"
+recovery_state.downloaded:
+  en: "Downloaded"
+  pt-BR: "Baixado"
+recovery_state.integrity_verified:
+  en: "Download verified"
+  pt-BR: "Download conferido"
+recovery_state.uploading:
+  en: "Uploading"
+  pt-BR: "Enviando"
+recovery_state.uploaded:
+  en: "Uploaded"
+  pt-BR: "Enviado"
+recovery_state.remote_verifying:
+  en: "Looking for the copy"
+  pt-BR: "Localizando a cópia"
+recovery_state.quota_verifying:
+  en: "Checking its cost"
+  pt-BR: "Conferindo o custo"
+recovery_state.metadata_restoring:
+  en: "Restoring details"
+  pt-BR: "Refazendo os detalhes"
+recovery_state.stabilizing:
+  en: "Waiting for the second check"
+  pt-BR: "Aguardando a segunda conferência"
+recovery_state.ready_for_review:
+  en: "Ready for review"
+  pt-BR: "Pronto para revisão"
+recovery_state.trash_requested:
+  en: "Moving the old item"
+  pt-BR: "Movendo o item antigo"
+recovery_state.original_trashed:
+  en: "Old item in the trash"
+  pt-BR: "Item antigo na lixeira"
+recovery_state.remote_removal_verified:
+  en: "Removal confirmed"
+  pt-BR: "Remoção confirmada"
+recovery_state.cleaning_local_cache:
+  en: "Cleaning up"
+  pt-BR: "Limpando temporários"
+recovery_state.completed:
+  en: "Completed"
+  pt-BR: "Concluído"
+recovery_state.failed:
+  en: "Failed"
+  pt-BR: "Falhou"
+recovery_state.needs_attention:
+  en: "Needs attention"
+  pt-BR: "Requer atenção"
+recovery_state.cancelled:
+  en: "Cancelled"
+  pt-BR: "Cancelado"
+
+ineligible.not_charged:
+  en: "Already free"
+  pt-BR: "Já gratuitos"
+ineligible.quota_unknown:
+  en: "Unknown cost"
+  pt-BR: "Custo desconhecido"
+ineligible.album_entry:
+  en: "Entries of shared albums"
+  pt-BR: "Entradas de álbuns compartilhados"
+ineligible.trashed:
+  en: "In the trash"
+  pt-BR: "Na lixeira"
+ineligible.locked:
+  en: "In the locked folder"
+  pt-BR: "Na pasta com senha"
+ineligible.not_owned:
+  en: "Belong to someone else"
+  pt-BR: "Pertencem a outra pessoa"
+ineligible.edited:
+  en: "Edited in Google Photos"
+  pt-BR: "Editados no Google Fotos"
+ineligible.motion_photo:
+  en: "Motion photos"
+  pt-BR: "Fotos com movimento"
+ineligible.no_content_hash:
+  en: "Without a fingerprint to compare"
+  pt-BR: "Sem impressão digital para comparar"
+ineligible.shared_album:
+  en: "In shared albums"
+  pt-BR: "Em álbuns compartilhados"
+
+replicate.hint:
+  en: "From %{account} to another of your accounts"
+  pt-BR: "De %{account} para outra conta sua"
+replicate.needs_two:
+  en: "Add a second account"
+  pt-BR: "Adicione uma segunda conta"
+replicate.needs_two_hint:
+  en: "Replicate copies what one of your accounts is missing from another."
+  pt-BR: "Replicar copia para uma conta o que falta nela em relação a outra."
+replicate.choose:
+  en: "Choose"
+  pt-BR: "Escolher"
+replicate.target:
+  en: "Copy to"
+  pt-BR: "Copiar para"
+replicate.albums:
+  en: "Recreate albums"
+  pt-BR: "Refazer álbuns"
+replicate.albums_hint:
+  en: "Private albums with the same names."
+  pt-BR: "Álbuns privados com os mesmos nomes."
+replicate.compare:
+  en: "Compare"
+  pt-BR: "Comparar"
+replicate.compare_first:
+  en: "Compare the accounts to see what is missing."
+  pt-BR: "Compare as contas para ver o que falta."
+replicate.missing:
+  en: "%{n} items missing (%{size}), %{chosen} selected"
+  pt-BR: "Faltam %{n} itens (%{size}), %{chosen} selecionados"
+replicate.nothing_missing:
+  en: "Nothing is missing."
+  pt-BR: "Não falta nada."
+replicate.start:
+  en: "Copy"
+  pt-BR: "Copiar"
+replicate.queued:
+  en: "%{n} copies queued."
+  pt-BR: "%{n} cópias na fila."
+
+duplicates.here:
+  en: "On this computer"
+  pt-BR: "Neste computador"
+duplicates.between:
+  en: "Between accounts"
+  pt-BR: "Entre contas"
+duplicates.between_hint:
+  en: "Items that several of your accounts have. Nothing is removed from here."
+  pt-BR: "Itens que várias contas suas têm. Nada é removido por aqui."
+duplicates.none_shared:
+  en: "Your accounts have nothing in common."
+  pt-BR: "Suas contas não têm nada em comum."
+duplicates.choose:
+  en: "No folder chosen"
+  pt-BR: "Nenhuma pasta escolhida"
+duplicates.similar:
+  en: "Also find similar photos"
+  pt-BR: "Também buscar fotos parecidas"
+duplicates.similar_hint:
+  en: "Similar photos are never selected for you. Open them and decide."
+  pt-BR: "Fotos parecidas nunca são selecionadas automaticamente. Abra e decida."
+duplicates.start:
+  en: "Find repeated files"
+  pt-BR: "Encontre arquivos repetidos"
+duplicates.start_hint:
+  en: "Choose a folder to compare its photos and videos, including subfolders."
+  pt-BR: "Escolha uma pasta para comparar fotos e vídeos, incluindo subpastas."
+duplicates.none:
+  en: "No duplicates"
+  pt-BR: "Nenhum duplicado"
+duplicates.none_hint:
+  en: "Every file in this folder is different."
+  pt-BR: "Todos os arquivos desta pasta são diferentes."
+duplicates.looking:
+  en: "%{done} of %{total} files read"
+  pt-BR: "%{done} de %{total} arquivos lidos"
+duplicates.exact:
+  en: "Identical"
+  pt-BR: "Idênticos"
+duplicates.similar_group:
+  en: "Similar"
+  pt-BR: "Parecidos"
+duplicates.suggested:
+  en: "Suggested to keep"
+  pt-BR: "Sugerido para manter"
+duplicates.found:
+  en: "%{n} groups, %{marked} files selected (%{size})"
+  pt-BR: "%{n} grupos, %{marked} arquivos selecionados (%{size})"
+duplicates.mark_exact:
+  en: "Select identical copies"
+  pt-BR: "Selecionar cópias idênticas"
+duplicates.recycle:
+  en: "Move to recycle bin"
+  pt-BR: "Mover para a Lixeira"
+duplicates.recycle_title:
+  en: "Move %{n} files to the recycle bin?"
+  pt-BR: "Mover %{n} arquivos para a Lixeira?"
+duplicates.recycle_text:
+  en: "%{size} in total. At least one file of every group stays."
+  pt-BR: "%{size} no total. Pelo menos um arquivo de cada grupo fica."
+duplicates.recycled:
+  en: "%{n} files moved, %{kept} kept."
+  pt-BR: "%{n} arquivos movidos, %{kept} mantidos."
+
+metadata.hint:
+  en: "Reads local files. Corrections go to copies."
+  pt-BR: "Lê arquivos locais. As correções vão para cópias."
+metadata.start:
+  en: "Look inside your photos"
+  pt-BR: "Veja o que há nas suas fotos"
+metadata.start_hint:
+  en: "Add files or a folder to see dates, cameras, places and what is missing."
+  pt-BR: "Adicione arquivos ou uma pasta para ver datas, câmeras, locais e o que falta."
+metadata.count:
+  en: "%{n} files, %{chosen} selected"
+  pt-BR: "%{n} arquivos, %{chosen} selecionados"
+metadata.select_issues:
+  en: "Select files with findings"
+  pt-BR: "Selecionar com observações"
+metadata.correct:
+  en: "Correct copies"
+  pt-BR: "Corrigir cópias"
+metadata.share:
+  en: "Clean copies to share"
+  pt-BR: "Cópias limpas para compartilhar"
+metadata.export:
+  en: "Export"
+  pt-BR: "Exportar"
+metadata.write:
+  en: "Choose where to save"
+  pt-BR: "Escolher onde salvar"
+metadata.written:
+  en: "%{n} copies written."
+  pt-BR: "%{n} cópias gravadas."
+metadata.refused:
+  en: "%{n} files were not copied."
+  pt-BR: "%{n} arquivos não foram copiados."
+metadata.result:
+  en: "Result"
+  pt-BR: "Resultado"
+metadata.remove:
+  en: "Remove from the copies"
+  pt-BR: "Remover das cópias"
+metadata.privacy_everything:
+  en: "All metadata"
+  pt-BR: "Todos os metadados"
+metadata.privacy_camera:
+  en: "Place and camera"
+  pt-BR: "Local e câmera"
+metadata.privacy_location:
+  en: "Place"
+  pt-BR: "Local"
+metadata.share_hint:
+  en: "Orientation and colors stay. Formats that cannot be cleaned reliably are refused, never copied with their metadata."
+  pt-BR: "Orientação e cores são mantidas. Formatos que não podem ser limpos com segurança são recusados, nunca copiados com os metadados."
+metadata.source:
+  en: "Take the values from"
+  pt-BR: "Usar os valores de"
+metadata.from_takeout:
+  en: "Google Takeout files"
+  pt-BR: "Arquivos do Google Takeout"
+metadata.from_name:
+  en: "The file name"
+  pt-BR: "O nome do arquivo"
+metadata.shift:
+  en: "A shift in time"
+  pt-BR: "Um deslocamento de horário"
+metadata.typed:
+  en: "What I type"
+  pt-BR: "O que eu digitar"
+metadata.minutes:
+  en: "Minutes"
+  pt-BR: "Minutos"
+metadata.minutes_hint:
+  en: "Negative moves back."
+  pt-BR: "Negativo volta no tempo."
+metadata.date:
+  en: "Date and time"
+  pt-BR: "Data e hora"
+metadata.place:
+  en: "Latitude and longitude"
+  pt-BR: "Latitude e longitude"
+metadata.place_hint:
+  en: "In decimal degrees."
+  pt-BR: "Em graus decimais."
+metadata.correct_hint:
+  en: "Only JPEG copies can be corrected. The originals are not touched."
+  pt-BR: "Somente cópias JPEG podem ser corrigidas. Os originais não são tocados."
+
+doctor.hint:
+  en: "Checks the account, its folders and its transfers. Changes nothing."
+  pt-BR: "Confere a conta, as pastas e as transferências. Não altera nada."
+doctor.check:
+  en: "Check again"
+  pt-BR: "Conferir novamente"
+doctor.checking:
+  en: "Checking"
+  pt-BR: "Conferindo"
+doctor.checks:
+  en: "Checks"
+  pt-BR: "Conferências"
+doctor.failures:
+  en: "What stopped, by cause"
+  pt-BR: "O que parou, por causa"
+doctor.no_failures:
+  en: "Nothing is stopped."
+  pt-BR: "Nada está parado."
+doctor.items:
+  en: "%{n} items, %{size}"
+  pt-BR: "%{n} itens, %{size}"
+doctor.attempts:
+  en: "up to %{n} attempts, last at %{at}"
+  pt-BR: "até %{n} tentativas, a última em %{at}"
+doctor.next:
+  en: "%{n} run again on their own, next at %{at}"
+  pt-BR: "%{n} rodam de novo sozinhos, o próximo em %{at}"
+doctor.stopped:
+  en: "waiting for you"
+  pt-BR: "aguardando você"
+doctor.retry:
+  en: "Try again"
+  pt-BR: "Tentar novamente"
+doctor.retried:
+  en: "%{n} transfers queued again."
+  pt-BR: "%{n} transferências de volta à fila."
+doctor.folders:
+  en: "Folders"
+  pt-BR: "Pastas"
+doctor.excluded:
+  en: "%{n} folders are excluded"
+  pt-BR: "%{n} pastas estão excluídas"
+doctor.tools:
+  en: "Maintenance"
+  pt-BR: "Manutenção"
+doctor.cache:
+  en: "Leftover temporary files"
+  pt-BR: "Arquivos temporários esquecidos"
+doctor.cache_hint:
+  en: "%{size} that no transfer needs any more."
+  pt-BR: "%{size} que nenhuma transferência usa mais."
+doctor.cache_clean:
+  en: "Delete"
+  pt-BR: "Apagar"
+doctor.cache_title:
+  en: "Delete leftover temporary files?"
+  pt-BR: "Apagar os arquivos temporários esquecidos?"
+doctor.cache_text:
+  en: "%{size} in temporary folders of finished work. This cannot be undone."
+  pt-BR: "%{size} em pastas temporárias de trabalhos terminados. Isso não pode ser desfeito."
+doctor.cache_cleaned:
+  en: "%{size} freed."
+  pt-BR: "%{size} liberados."
+doctor.rebuild:
+  en: "Read again"
+  pt-BR: "Ler novamente"
+doctor.rebuild_name:
+  en: "Read the whole library again"
+  pt-BR: "Ler toda a biblioteca novamente"
+doctor.rebuild_hint:
+  en: "Replaces the local index with a fresh one. Useful when numbers look wrong."
+  pt-BR: "Substitui o índice local por um novo. Útil quando os números parecem errados."
+
+folder.backed_up:
+  en: "Backed up"
+  pt-BR: "Com backup"
+folder.not_backed_up:
+  en: "Not backed up"
+  pt-BR: "Sem backup"
+folder.changed:
+  en: "Changed since"
+  pt-BR: "Alterados depois"
+folder.missing_remotely:
+  en: "No longer in Google Photos"
+  pt-BR: "Não estão mais no Google Fotos"
+folder.waiting:
+  en: "In the queue"
+  pt-BR: "Na fila"
+folder.failed:
+  en: "Failed"
+  pt-BR: "Falharam"
+folder.unreadable:
+  en: "Unreadable"
+  pt-BR: "Ilegíveis"
+folder.unsupported:
+  en: "Other files"
+  pt-BR: "Outros arquivos"
+folder.filtered:
+  en: "Left out by filters"
+  pt-BR: "Fora dos filtros"
+
+finding.session_ok:
+  en: "Signed in, and Google Photos answers."
+  pt-BR: "Conectado, e o Google Fotos responde."
+finding.session_failed:
+  en: "Google Photos could not be read: %{value}"
+  pt-BR: "Não foi possível ler o Google Fotos: %{value}"
+finding.index_fresh:
+  en: "The library was read in the last day."
+  pt-BR: "A biblioteca foi lida no último dia."
+finding.index_stale:
+  en: "The library has not been read for over a day."
+  pt-BR: "A biblioteca não é lida há mais de um dia."
+finding.rows_not_understood:
+  en: "%{value} items came in a form this version does not understand."
+  pt-BR: "%{value} itens vieram em um formato que esta versão não entende."
+finding.quota_unknown_items:
+  en: "%{value} items do not say what they cost."
+  pt-BR: "%{value} itens não informam quanto custam."
+finding.unmetered_suspended:
+  en: "Uploads without quota are stopped: %{value}"
+  pt-BR: "Envios sem cota estão parados: %{value}"
+finding.recovery_suspended:
+  en: "Quota recovery is stopped: %{value}"
+  pt-BR: "A recuperação de cota está parada: %{value}"
+finding.transfers_stuck:
+  en: "%{value} transfers have made no progress for 15 minutes."
+  pt-BR: "%{value} transferências estão sem progresso há 15 minutos."
+finding.transfers_failed:
+  en: "%{value} transfers failed."
+  pt-BR: "%{value} transferências falharam."
+finding.transfers_attention:
+  en: "%{value} transfers need attention."
+  pt-BR: "%{value} transferências requerem atenção."
+finding.disk_ok:
+  en: "%{value} free for temporary files."
+  pt-BR: "%{value} livres para arquivos temporários."
+finding.disk_low:
+  en: "Only %{value} free, less than the reserve."
+  pt-BR: "Somente %{value} livres, menos que a reserva."
+finding.disk_unknown:
+  en: "Free space could not be determined, so work that needs temporary files waits."
+  pt-BR: "Não foi possível determinar o espaço livre, então o que precisa de arquivos temporários espera."
+finding.folder_missing:
+  en: "This folder is not available: %{value}"
+  pt-BR: "Esta pasta não está disponível: %{value}"
+
+transfers.name:
+  en: "Name"
+  pt-BR: "Nome"
+transfers.state:
+  en: "State"
+  pt-BR: "Estado"
+transfers.progress:
+  en: "Progress"
+  pt-BR: "Progresso"
+transfers.size:
+  en: "Size"
+  pt-BR: "Tamanho"
+transfers.kind:
+  en: "Type"
+  pt-BR: "Tipo"
+transfers.account:
+  en: "Account"
+  pt-BR: "Conta"
+transfers.attempts:
+  en: "Attempts"
+  pt-BR: "Tentativas"
+transfers.updated:
+  en: "Updated"
+  pt-BR: "Atualizado"
+transfers.active:
+  en: "Active"
+  pt-BR: "Ativas"
+transfers.attention:
+  en: "Need attention"
+  pt-BR: "Requerem atenção"
+transfers.finished:
+  en: "Finished"
+  pt-BR: "Terminadas"
+transfers.empty:
+  en: "No transfers here."
+  pt-BR: "Nenhuma transferência aqui."
+transfers.uploading:
+  en: "Upload"
+  pt-BR: "Envio"
+transfers.downloading:
+  en: "Download"
+  pt-BR: "Download"
+transfers.now:
+  en: "Running"
+  pt-BR: "Em andamento"
+transfers.cache:
+  en: "Temporary space"
+  pt-BR: "Espaço temporário"
+transfers.pause:
+  en: "Pause"
+  pt-BR: "Pausar"
+transfers.resume:
+  en: "Resume"
+  pt-BR: "Retomar"
+transfers.retry:
+  en: "Try again"
+  pt-BR: "Tentar novamente"
+transfers.first:
+  en: "Run first"
+  pt-BR: "Priorizar"
+transfers.cancel:
+  en: "Cancel"
+  pt-BR: "Cancelar"
+transfers.show_file:
+  en: "Show file"
+  pt-BR: "Mostrar arquivo"
+transfers.attempts_list:
+  en: "What went wrong"
+  pt-BR: "O que deu errado"
+transfers.no_errors:
+  en: "Nothing went wrong."
+  pt-BR: "Nada deu errado."
+transfers.retry_at:
+  en: "Tries again at %{at}"
+  pt-BR: "Tenta de novo em %{at}"
+transfers.retry_failed:
+  en: "Retry all failed"
+  pt-BR: "Tentar de novo todas as que falharam"
+transfers.clear_finished:
+  en: "Clear finished"
+  pt-BR: "Limpar terminadas"
+transfers.export:
+  en: "Export"
+  pt-BR: "Exportar"
+transfers.cancel_all:
+  en: "Cancel all"
+  pt-BR: "Cancelar todas"
+transfers.cancel_all_title:
+  en: "Cancel all transfers shown?"
+  pt-BR: "Cancelar todas as transferências exibidas?"
+transfers.cancel_all_text:
+  en: "What was already uploaded or downloaded stays. Recoveries stop where they are and old items are not touched."
+  pt-BR: "O que já foi enviado ou baixado fica. As recuperações param onde estão, e os itens antigos não são tocados."
+transfers.cancel_all_accept:
+  en: "Cancel transfers"
+  pt-BR: "Cancelar transferências"
+transfers.pause_all:
+  en: "Pause all"
+  pt-BR: "Pausar todas"
+transfers.resume_all:
+  en: "Resume all"
+  pt-BR: "Retomar todas"
+transfers.first_rows:
+  en: "Showing the first %{n}"
+  pt-BR: "Mostrando as primeiras %{n}"
+
+transfer_kind.upload:
+  en: "Upload"
+  pt-BR: "Envio"
+transfer_kind.download:
+  en: "Download"
+  pt-BR: "Download"
+transfer_kind.recovery:
+  en: "Recovery"
+  pt-BR: "Recuperação"
+transfer_kind.replicate:
+  en: "Copy"
+  pt-BR: "Cópia"
+
+state.queued:
+  en: "Queued"
+  pt-BR: "Na fila"
+state.running:
+  en: "Running"
+  pt-BR: "Em andamento"
+state.paused:
+  en: "Paused"
+  pt-BR: "Pausada"
+state.awaiting_review:
+  en: "Awaiting review"
+  pt-BR: "Aguardando revisão"
+state.completed:
+  en: "Completed"
+  pt-BR: "Concluída"
+state.skipped:
+  en: "Already there"
+  pt-BR: "Já existia"
+state.failed:
+  en: "Failed"
+  pt-BR: "Falhou"
+state.needs_attention:
+  en: "Needs attention"
+  pt-BR: "Requer atenção"
+state.cancelled:
+  en: "Cancelled"
+  pt-BR: "Cancelada"
+
+stage.hashing:
+  en: "Reading the file"
+  pt-BR: "Lendo o arquivo"
+stage.checking:
+  en: "Looking for it on the server"
+  pt-BR: "Procurando no servidor"
+stage.uploading:
+  en: "Uploading"
+  pt-BR: "Enviando"
+stage.committing:
+  en: "Adding to the library"
+  pt-BR: "Adicionando à biblioteca"
+stage.album:
+  en: "Adding to the album"
+  pt-BR: "Adicionando ao álbum"
+stage.confirming:
+  en: "Confirming"
+  pt-BR: "Confirmando"
+stage.downloading:
+  en: "Downloading"
+  pt-BR: "Baixando"
+stage.finishing:
+  en: "Verifying"
+  pt-BR: "Conferindo"
+stage.metadata:
+  en: "Restoring details"
+  pt-BR: "Refazendo os detalhes"
+
+history.uploaded:
+  en: "Uploaded"
+  pt-BR: "Enviado"
+history.downloaded:
+  en: "Downloaded"
+  pt-BR: "Baixado"
+history.backup:
+  en: "Backup"
+  pt-BR: "Backup"
+history.replicated:
+  en: "Copied to another account"
+  pt-BR: "Copiado para outra conta"
+history.recovered:
+  en: "Quota recovered"
+  pt-BR: "Cota recuperada"
+history.local_cleanup:
+  en: "Local files recycled"
+  pt-BR: "Arquivos locais na Lixeira"
+history.trashed:
+  en: "Moved to trash"
+  pt-BR: "Movido para a lixeira"
+history.restored:
+  en: "Restored"
+  pt-BR: "Restaurado"
+history.quota_charged:
+  en: "Unexpected charge"
+  pt-BR: "Cobrança inesperada"
+history.recovery_suspended:
+  en: "Recovery stopped"
+  pt-BR: "Recuperação parada"
+history.unmetered_suspended:
+  en: "Uploads without quota stopped"
+  pt-BR: "Envios sem cota parados"
+
+notice.backup:
+  en: "New files are being backed up:"
+  pt-BR: "Backup de novos arquivos:"
+notice.queue:
+  en: "All transfers finished."
+  pt-BR: "Todas as transferências terminaram."
+notice.sign_in_required:
+  en: "Sign in again to continue."
+  pt-BR: "Entre novamente para continuar."
+notice.unmetered_suspended:
+  en: "An upload was charged. Uploads without quota stopped for this account."
+  pt-BR: "Um envio foi cobrado. Os envios sem cota pararam nesta conta."
+notice.recovery_suspended:
+  en: "Quota recovery stopped for this account."
+  pt-BR: "A recuperação de cota parou nesta conta."
+notice.incompatible_answer:
+  en: "Google Photos answered in an unknown way. This version may be out of date."
+  pt-BR: "O Google Fotos respondeu de forma desconhecida. Esta versão pode estar desatualizada."
+notice.disk_full:
+  en: "There is not enough free disk space."
+  pt-BR: "Não há espaço livre suficiente em disco."
+notice.folder_missing:
+  en: "A backup folder is not available:"
+  pt-BR: "Uma pasta de backup não está disponível:"
+notice.local_storage:
+  en: "The local database could not be written."
+  pt-BR: "Não foi possível gravar no banco de dados local."
+
+settings.appearance:
+  en: "Appearance"
+  pt-BR: "Aparência"
+settings.language:
+  en: "Language"
+  pt-BR: "Idioma"
+settings.theme:
+  en: "Theme"
+  pt-BR: "Tema"
+settings.system:
+  en: "Same as system"
+  pt-BR: "Igual ao sistema"
+settings.light:
+  en: "Light"
+  pt-BR: "Claro"
+settings.dark:
+  en: "Dark"
+  pt-BR: "Escuro"
+settings.black:
+  en: "Black"
+  pt-BR: "Preto"
+settings.behavior:
+  en: "Behavior"
+  pt-BR: "Comportamento"
+settings.autostart:
+  en: "Start with the system"
+  pt-BR: "Iniciar com o sistema"
+settings.autostart_hint:
+  en: "Starts in the notification area, without a window."
+  pt-BR: "Inicia na área de notificação, sem janela."
+settings.close_to_tray:
+  en: "Keep running when the window is closed"
+  pt-BR: "Continuar rodando ao fechar a janela"
+settings.close_to_tray_hint:
+  en: "Transfers and backup go on in the notification area."
+  pt-BR: "Transferências e backup continuam na área de notificação."
+settings.notifications:
+  en: "System notifications"
+  pt-BR: "Notificações do sistema"
+settings.notifications_hint:
+  en: "Shown while the window is not in front."
+  pt-BR: "Exibidas quando a janela não está em primeiro plano."
+settings.pause_on_battery:
+  en: "Pause on battery"
+  pt-BR: "Pausar na bateria"
+settings.pause_on_battery_hint:
+  en: "Transfers wait until the computer is plugged in."
+  pt-BR: "As transferências esperam o computador ser ligado à tomada."
+settings.limits:
+  en: "Simultaneous work and speed"
+  pt-BR: "Trabalho simultâneo e velocidade"
+settings.limits_hint:
+  en: "Automatic finds the best number for your connection and backs off when Google asks to slow down."
+  pt-BR: "O automático encontra o melhor número para sua conexão e recua quando o Google pede para diminuir o ritmo."
+settings.uploads:
+  en: "Uploads at once"
+  pt-BR: "Envios simultâneos"
+settings.uploads_hint:
+  en: "Files uploaded at the same time."
+  pt-BR: "Arquivos enviados ao mesmo tempo."
+settings.downloads:
+  en: "Downloads at once"
+  pt-BR: "Downloads simultâneos"
+settings.downloads_hint:
+  en: "Files downloaded at the same time."
+  pt-BR: "Arquivos baixados ao mesmo tempo."
+settings.operations:
+  en: "Operations at once"
+  pt-BR: "Operações simultâneas"
+settings.operations_hint:
+  en: "Small requests, such as checks and changes."
+  pt-BR: "Pedidos pequenos, como conferências e alterações."
+settings.automatic:
+  en: "Automatic"
+  pt-BR: "Automático"
+settings.custom:
+  en: "Custom"
+  pt-BR: "Personalizado"
+settings.unlimited:
+  en: "Unlimited"
+  pt-BR: "Ilimitado"
+settings.upload_speed:
+  en: "Upload speed"
+  pt-BR: "Velocidade de envio"
+settings.download_speed:
+  en: "Download speed"
+  pt-BR: "Velocidade de download"
+settings.speed_hint:
+  en: "Such as 5 MB/s."
+  pt-BR: "Por exemplo, 5 MB/s."
+settings.no_limit:
+  en: "No limit"
+  pt-BR: "Sem limite"
+settings.temporary_files:
+  en: "Temporary files"
+  pt-BR: "Arquivos temporários"
+settings.cache_folder:
+  en: "Folder"
+  pt-BR: "Pasta"
+settings.use_default:
+  en: "Use default"
+  pt-BR: "Usar padrão"
+settings.cache_limit:
+  en: "Most space at once"
+  pt-BR: "Máximo de espaço por vez"
+settings.cache_limit_hint:
+  en: "Work waits for room instead of going over it."
+  pt-BR: "O trabalho espera haver espaço em vez de ultrapassar."
+settings.batch_limit:
+  en: "Most data per batch"
+  pt-BR: "Máximo de dados por lote"
+settings.batch_limit_hint:
+  en: "How much one batch of recoveries may hold."
+  pt-BR: "Quanto um lote de recuperações pode reunir."
+settings.reserve:
+  en: "Always keep free"
+  pt-BR: "Manter sempre livre"
+settings.reserve_hint:
+  en: "Empty keeps a share of the disk."
+  pt-BR: "Vazio mantém uma parte do disco."
+settings.oversized:
+  en: "Allow single files above the limit"
+  pt-BR: "Permitir arquivos acima do limite"
+settings.oversized_hint:
+  en: "One at a time, and only if the disk has room."
+  pt-BR: "Um por vez, e só se houver espaço em disco."
+settings.unmetered:
+  en: "Uploads without quota"
+  pt-BR: "Envios sem cota"
+settings.unmetered_warning:
+  en: "Google does not document or guarantee this. It worked for other projects in the past, which proves nothing about today or about your account."
+  pt-BR: "O Google não documenta nem garante isso. Funcionou para outros projetos no passado, o que nada prova sobre hoje nem sobre a sua conta."
+settings.experimental:
+  en: "Allow experimental features"
+  pt-BR: "Permitir recursos experimentais"
+settings.experimental_hint:
+  en: "Uploads without quota and quota recovery."
+  pt-BR: "Envios sem cota e recuperação de cota."
+settings.experimental_title:
+  en: "Allow experimental features?"
+  pt-BR: "Permitir recursos experimentais?"
+settings.experimental_text:
+  en: "They rely on behavior that Google may change, charge for or act against. Start with an account and photos you can afford to lose."
+  pt-BR: "Eles dependem de um comportamento que o Google pode mudar, cobrar ou punir. Comece com uma conta e fotos que você possa perder."
+settings.experimental_accept:
+  en: "Allow"
+  pt-BR: "Permitir"
+settings.settle:
+  en: "Seconds between the two checks"
+  pt-BR: "Segundos entre as duas conferências"
+settings.settle_hint:
+  en: "A copy's cost is read again after this time."
+  pt-BR: "O custo da cópia é lido de novo depois desse tempo."
+settings.validation:
+  en: "Minutes a trial stays valid"
+  pt-BR: "Minutos de validade de um teste"
+settings.validation_hint:
+  en: "After this, a new trial item is needed."
+  pt-BR: "Depois disso, um novo item de teste é necessário."
+settings.network:
+  en: "Network"
+  pt-BR: "Rede"
+settings.proxy:
+  en: "Proxy"
+  pt-BR: "Proxy"
+settings.proxy_hint:
+  en: "Empty uses the system's."
+  pt-BR: "Vazio usa o do sistema."
+settings.proxy_example:
+  en: "http://localhost:8080"
+  pt-BR: "http://localhost:8080"
+settings.about:
+  en: "About"
+  pt-BR: "Sobre"
+settings.about_hint:
+  en: "Open source under Apache-2.0. No telemetry."
+  pt-BR: "Código aberto sob Apache-2.0. Sem telemetria."
+settings.check_now:
+  en: "Check for updates"
+  pt-BR: "Buscar atualizações"
+settings.check_updates:
+  en: "Check for updates at start"
+  pt-BR: "Buscar atualizações ao iniciar"
+settings.check_updates_hint:
+  en: "Asks GitHub for the latest version. Nothing is installed."
+  pt-BR: "Consulta a versão mais recente no GitHub. Nada é instalado."
+settings.up_to_date:
+  en: "This is the latest version."
+  pt-BR: "Esta é a versão mais recente."
+settings.update_title:
+  en: "Version %{version} is available"
+  pt-BR: "A versão %{version} está disponível"
+settings.update_text:
+  en: "The download page opens in your browser."
+  pt-BR: "A página de download abre no seu navegador."
+settings.update_open:
+  en: "Open page"
+  pt-BR: "Abrir página"
+settings.logs:
+  en: "Logs"
+  pt-BR: "Registros"
+settings.logs_hint:
+  en: "Kept on this computer, without tokens."
+  pt-BR: "Ficam neste computador, sem tokens."
+
+tray.show:
+  en: "Open Photon Harbor"
+  pt-BR: "Abrir o Photon Harbor"
+tray.pause:
+  en: "Pause all transfers"
+  pt-BR: "Pausar todas as transferências"
+tray.resume:
+  en: "Resume all transfers"
+  pt-BR: "Retomar todas as transferências"
+tray.quit:
+  en: "Quit"
+  pt-BR: "Sair"
+tray.idle:
+  en: "Photon Harbor: nothing running"
+  pt-BR: "Photon Harbor: nada em andamento"
+tray.busy:
+  en: "Photon Harbor: %{n} running, up %{up}, down %{down}"
+  pt-BR: "Photon Harbor: %{n} em andamento, envio %{up}, download %{down}"
+
+code.autostart_refused:
+  en: "The system did not accept the change."
+  pt-BR: "O sistema não aceitou a alteração."
+code.access_denied:
+  en: "Windows or the folder's owner denied access."
+  pt-BR: "O sistema ou o dono da pasta negou o acesso."
+code.account_busy:
+  en: "This account still has running work."
+  pt-BR: "Esta conta ainda tem trabalho em andamento."
+code.account_mismatch:
+  en: "The sign-in belongs to another account."
+  pt-BR: "O login pertence a outra conta."
+code.wrong_account:
+  en: "The item belongs to another account."
+  pt-BR: "O item pertence a outra conta."
+code.blocked_identity_ambiguous:
+  en: "It is unclear which item is which, so nothing was moved."
+  pt-BR: "Não está claro qual item é qual, então nada foi movido."
+code.blocked_original_missing:
+  en: "The old item was no longer there."
+  pt-BR: "O item antigo não estava mais lá."
+code.blocked_replacement_missing:
+  en: "The copy was no longer there, so the old item stays."
+  pt-BR: "A cópia não estava mais lá, então o item antigo fica."
+code.cache_cleanup:
+  en: "The temporary files could not be deleted."
+  pt-BR: "Não foi possível apagar os arquivos temporários."
+code.cache_oversized:
+  en: "The file is larger than the temporary space allowed."
+  pt-BR: "O arquivo é maior que o espaço temporário permitido."
+code.content_not_verified:
+  en: "The copy's content could not be verified."
+  pt-BR: "Não foi possível conferir o conteúdo da cópia."
+code.date_disagrees_with_name:
+  en: "Date differs from the file name"
+  pt-BR: "A data difere do nome do arquivo"
+code.date_in_future:
+  en: "Date is in the future"
+  pt-BR: "A data está no futuro"
+code.date_only_in_name:
+  en: "Date only in the file name"
+  pt-BR: "Data apenas no nome do arquivo"
+code.no_date:
+  en: "No date"
+  pt-BR: "Sem data"
+code.has_location:
+  en: "Has a place"
+  pt-BR: "Contém local"
+code.no_sidecar:
+  en: "There is no Takeout file next to it."
+  pt-BR: "Não há arquivo do Takeout ao lado."
+code.device_rejected:
+  en: "Google refused this sign-in method for the account."
+  pt-BR: "O Google recusou este método de login para a conta."
+code.disk_full:
+  en: "There is not enough free disk space."
+  pt-BR: "Não há espaço livre suficiente em disco."
+code.disk_unknown:
+  en: "Free disk space could not be determined."
+  pt-BR: "Não foi possível determinar o espaço livre em disco."
+code.experimental_disabled:
+  en: "Experimental features are turned off."
+  pt-BR: "Os recursos experimentais estão desativados."
+code.file_changing:
+  en: "The file is still being written."
+  pt-BR: "O arquivo ainda está sendo gravado."
+code.file_damaged:
+  en: "The file is damaged."
+  pt-BR: "O arquivo está danificado."
+code.file_exists:
+  en: "A file with this name already exists."
+  pt-BR: "Já existe um arquivo com esse nome."
+code.file_missing:
+  en: "The file no longer exists."
+  pt-BR: "O arquivo não existe mais."
+code.file_unreadable:
+  en: "The file could not be read."
+  pt-BR: "Não foi possível ler o arquivo."
+code.folder_missing:
+  en: "The folder is not available."
+  pt-BR: "A pasta não está disponível."
+code.format_not_supported:
+  en: "This format is not supported."
+  pt-BR: "Este formato não é compatível."
+code.hash_mismatch:
+  en: "The content does not match Google's fingerprint."
+  pt-BR: "O conteúdo não confere com a impressão digital do Google."
+code.size_mismatch:
+  en: "The size does not match."
+  pt-BR: "O tamanho não confere."
+code.identity_ambiguous:
+  en: "Several items match and it is unclear which one is the copy."
+  pt-BR: "Vários itens correspondem e não está claro qual é a cópia."
+code.incompatible_answer:
+  en: "Google Photos answered in an unknown way."
+  pt-BR: "O Google Fotos respondeu de forma desconhecida."
+code.internal:
+  en: "Something unexpected went wrong. The log has the details."
+  pt-BR: "Algo inesperado deu errado. O registro tem os detalhes."
+code.invalid_date:
+  en: "Type a date, such as 2026-12-31."
+  pt-BR: "Digite uma data, como 31/12/2026."
+code.invalid_time:
+  en: "Type a time, such as 02:30."
+  pt-BR: "Digite um horário, como 02:30."
+code.invalid_place:
+  en: "Type a latitude and a longitude, such as -23.55, -46.63."
+  pt-BR: "Digite latitude e longitude, como -23.55, -46.63."
+code.invalid_number:
+  en: "This number is not accepted here."
+  pt-BR: "Este número não é aceito aqui."
+code.invalid_size:
+  en: "Type a size, such as 20 GB."
+  pt-BR: "Digite um tamanho, como 20 GB."
+code.invalid_proxy:
+  en: "Type a proxy address, such as http://localhost:8080."
+  pt-BR: "Digite um endereço de proxy, como http://localhost:8080."
+code.invalid_token:
+  en: "This is not a valid sign-in value. Copy it again; it works only once."
+  pt-BR: "Este não é um valor de login válido. Copie de novo; ele funciona uma única vez."
+code.item_not_eligible:
+  en: "This item can no longer be recovered."
+  pt-BR: "Este item não pode mais ser recuperado."
+code.local_storage:
+  en: "The local database could not be used."
+  pt-BR: "Não foi possível usar o banco de dados local."
+code.vault:
+  en: "The system's credential store could not be used."
+  pt-BR: "Não foi possível usar o cofre de credenciais do sistema."
+code.marker_unsupported:
+  en: "This format cannot be modified safely."
+  pt-BR: "Este formato não pode ser modificado com segurança."
+code.metadata_missing:
+  en: "Google did not send the item's details."
+  pt-BR: "O Google não enviou os detalhes do item."
+code.metadata_not_kept:
+  en: "Not every detail could be kept."
+  pt-BR: "Nem todos os detalhes puderam ser mantidos."
+code.metadata_not_restored:
+  en: "Albums, favorite, archive or caption could not be restored on the copy."
+  pt-BR: "Álbuns, favorito, arquivamento ou legenda não puderam ser refeitos na cópia."
+code.capture_date:
+  en: "The copy shows another date."
+  pt-BR: "A cópia mostra outra data."
+code.name_empty:
+  en: "A name is needed."
+  pt-BR: "É preciso um nome."
+code.network:
+  en: "There is no connection to Google."
+  pt-BR: "Não há conexão com o Google."
+code.no_content_hash:
+  en: "Google did not send a fingerprint to compare."
+  pt-BR: "O Google não enviou uma impressão digital para comparar."
+code.no_recoverable_copy:
+  en: "There is no copy to continue from."
+  pt-BR: "Não há cópia a partir da qual continuar."
+code.not_authorized:
+  en: "The change was not authorized for this item."
+  pt-BR: "A alteração não foi autorizada para este item."
+code.not_confirmed:
+  en: "The upload could not be confirmed in the library."
+  pt-BR: "Não foi possível confirmar o envio na biblioteca."
+code.not_stabilized:
+  en: "The second check has not confirmed the copy yet."
+  pt-BR: "A segunda conferência ainda não confirmou a cópia."
+code.original_changed:
+  en: "The old item changed in the meantime."
+  pt-BR: "O item antigo mudou nesse meio-tempo."
+code.original_kept:
+  en: "The old item is still in the library."
+  pt-BR: "O item antigo continua na biblioteca."
+code.original_missing:
+  en: "The old item is no longer there."
+  pt-BR: "O item antigo não está mais lá."
+code.quota_changed:
+  en: "The copy's cost changed between the two checks."
+  pt-BR: "O custo da cópia mudou entre as duas conferências."
+code.quota_charged:
+  en: "The copy was charged to the account."
+  pt-BR: "A cópia foi cobrada da conta."
+code.quota_unknown:
+  en: "Google does not say what the copy costs."
+  pt-BR: "O Google não informa quanto a cópia custa."
+code.rate_limited:
+  en: "Google asked to slow down."
+  pt-BR: "O Google pediu para diminuir o ritmo."
+code.recovery_finishing:
+  en: "This recovery is already moving the old item and cannot be cancelled."
+  pt-BR: "Esta recuperação já está movendo o item antigo e não pode ser cancelada."
+code.recovery_stopped:
+  en: "The recovery was stopped."
+  pt-BR: "A recuperação foi interrompida."
+code.recovery_suspended:
+  en: "Quota recovery is stopped for this account."
+  pt-BR: "A recuperação de cota está parada nesta conta."
+code.replacement_is_original:
+  en: "The copy and the old item are the same."
+  pt-BR: "A cópia e o item antigo são o mesmo."
+code.replacement_lost:
+  en: "The copy is no longer in the library."
+  pt-BR: "A cópia não está mais na biblioteca."
+code.replacement_missing:
+  en: "The copy was not found."
+  pt-BR: "A cópia não foi encontrada."
+code.replacement_trashed:
+  en: "The copy is in the trash."
+  pt-BR: "A cópia está na lixeira."
+code.replacement_unavailable:
+  en: "The copy cannot be downloaded."
+  pt-BR: "A cópia não pode ser baixada."
+code.request_refused:
+  en: "Google refused the request."
+  pt-BR: "O Google recusou o pedido."
+code.same_account:
+  en: "Choose two different accounts."
+  pt-BR: "Escolha duas contas diferentes."
+code.server_deduplicates:
+  en: "Google recognized the file and gave back the old item, so nothing was gained."
+  pt-BR: "O Google reconheceu o arquivo e devolveu o item antigo, então nada foi ganho."
+code.server_error:
+  en: "Google Photos is having problems."
+  pt-BR: "O Google Fotos está com problemas."
+code.sign_in_required:
+  en: "Sign in again to continue."
+  pt-BR: "Entre novamente para continuar."
+code.source_sign_in_required:
+  en: "Sign in again to the source account."
+  pt-BR: "Entre novamente na conta de origem."
+code.stopped:
+  en: "Stopped."
+  pt-BR: "Interrompido."
+code.token_bound:
+  en: "Google tied this sign-in to one device, which is not supported."
+  pt-BR: "O Google vinculou este login a um dispositivo, o que não é compatível."
+code.trash_unconfirmed:
+  en: "It could not be confirmed whether the old item went to the trash. It is not tried again on its own."
+  pt-BR: "Não foi possível confirmar se o item antigo foi para a lixeira. Não há nova tentativa automática."
+code.unavailable:
+  en: "Google Photos no longer has this item."
+  pt-BR: "O Google Fotos não tem mais este item."
+code.unmetered_suspended:
+  en: "Uploads without quota are stopped for this account."
+  pt-BR: "Os envios sem cota estão parados nesta conta."
+code.untrusted_host:
+  en: "Google pointed to an address outside its own servers, which was refused."
+  pt-BR: "O Google apontou para um endereço fora dos servidores dele, que foi recusado."
+
+fix.other:
+  en: "Try again. If it goes on, the log has the details."
+  pt-BR: "Tente novamente. Se persistir, o registro tem os detalhes."
+fix.sign_in_required:
+  en: "Sign in again on the Accounts page. Waiting work then continues."
+  pt-BR: "Entre novamente na tela Contas. O trabalho em espera continua depois."
+fix.source_sign_in_required:
+  en: "Sign in again to the source account on the Accounts page."
+  pt-BR: "Entre novamente na conta de origem, na tela Contas."
+fix.network:
+  en: "Check the connection, the proxy and the firewall."
+  pt-BR: "Verifique a conexão, o proxy e o firewall."
+fix.rate_limited:
+  en: "Wait. Transfers go on by themselves at a slower pace."
+  pt-BR: "Aguarde. As transferências continuam sozinhas em ritmo menor."
+fix.server_error:
+  en: "Wait. Transfers are tried again by themselves."
+  pt-BR: "Aguarde. As transferências são tentadas de novo sozinhas."
+fix.disk_full:
+  en: "Free up space, or choose another folder for temporary files in Settings."
+  pt-BR: "Libere espaço ou escolha outra pasta de arquivos temporários em Configurações."
+fix.disk_unknown:
+  en: "Choose a folder on a local disk for temporary files in Settings."
+  pt-BR: "Escolha uma pasta em um disco local para os temporários em Configurações."
+fix.cache_oversized:
+  en: "Raise the temporary space in Settings, or allow single files above the limit."
+  pt-BR: "Aumente o espaço temporário em Configurações ou permita arquivos acima do limite."
+fix.file_missing:
+  en: "Put the file back, or cancel its transfer."
+  pt-BR: "Recoloque o arquivo ou cancele a transferência."
+fix.file_unreadable:
+  en: "Check that no other program is using the file and that you can open it."
+  pt-BR: "Verifique se outro programa não está usando o arquivo e se você consegue abri-lo."
+fix.file_changing:
+  en: "Wait until the program that writes it is done."
+  pt-BR: "Espere o programa que o grava terminar."
+fix.access_denied:
+  en: "Check the permissions of the file and its folder."
+  pt-BR: "Verifique as permissões do arquivo e da pasta."
+fix.format_not_supported:
+  en: "Google Photos would not accept it. Leave it out with a filter."
+  pt-BR: "O Google Fotos não aceitaria. Deixe-o de fora com um filtro."
+fix.hash_mismatch:
+  en: "Try again. If it goes on, Google changed the item."
+  pt-BR: "Tente novamente. Se persistir, o Google alterou o item."
+fix.incompatible_answer:
+  en: "Look for a newer version of this application."
+  pt-BR: "Procure uma versão mais nova deste aplicativo."
+fix.server_deduplicates:
+  en: "Only a modified copy avoids this. It is an option when a recovery starts."
+  pt-BR: "Só uma cópia modificada evita isso. É uma opção ao iniciar a recuperação."
+fix.quota_charged:
+  en: "The old item was kept. Remove the charged copy in Google Photos if you do not want it."
+  pt-BR: "O item antigo foi mantido. Remova a cópia cobrada no Google Fotos se não a quiser."
+fix.quota_changed:
+  en: "The old item was kept. Remove the copy in Google Photos if you do not want it."
+  pt-BR: "O item antigo foi mantido. Remova a cópia no Google Fotos se não a quiser."
+fix.quota_unknown:
+  en: "The old item was kept. Try again later, when Google may tell the cost."
+  pt-BR: "O item antigo foi mantido. Tente mais tarde, quando o Google talvez informe o custo."
+fix.unmetered_suspended:
+  en: "Look at what was charged, then allow it again on the Quota recovery page."
+  pt-BR: "Veja o que foi cobrado e permita novamente na tela Recuperação de cota."
+fix.recovery_suspended:
+  en: "Look at the cause on the Quota recovery page before allowing it again."
+  pt-BR: "Veja a causa na tela Recuperação de cota antes de permitir novamente."
+fix.experimental_disabled:
+  en: "Allow experimental features in Settings, or choose another quality."
+  pt-BR: "Permita recursos experimentais em Configurações ou escolha outra qualidade."
+fix.trash_unconfirmed:
+  en: "Look in Google Photos, in the library and in the trash, before trying again."
+  pt-BR: "Olhe no Google Fotos, na biblioteca e na lixeira, antes de tentar de novo."
+fix.unavailable:
+  en: "The item was deleted. Cancel its transfer."
+  pt-BR: "O item foi excluído. Cancele a transferência."
+fix.metadata_not_restored:
+  en: "The old item was kept. Compare both in Google Photos."
+  pt-BR: "O item antigo foi mantido. Compare os dois no Google Fotos."

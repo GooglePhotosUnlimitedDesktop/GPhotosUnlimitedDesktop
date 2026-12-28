@@ -1,0 +1,119 @@
+mod accounts;
+mod backup;
+mod doctor;
+mod downloads;
+mod duplicates;
+mod library;
+mod metadata;
+mod overview;
+mod recovery;
+mod replicate;
+mod settings;
+mod transfers;
+mod upload;
+
+use crate::text;
+use domain::AccountId;
+use gpui_kit::assets::IconName;
+use gpui_kit::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Destination {
+    Overview,
+    Upload,
+    Backup,
+    Downloads,
+    Library,
+    Recovery,
+    Replicate,
+    Duplicates,
+    Metadata,
+    Doctor,
+    Transfers,
+    Accounts,
+    Settings,
+}
+
+impl Destination {
+    pub const ALL: [Self; 13] = [
+        Self::Overview,
+        Self::Upload,
+        Self::Backup,
+        Self::Downloads,
+        Self::Library,
+        Self::Recovery,
+        Self::Replicate,
+        Self::Duplicates,
+        Self::Metadata,
+        Self::Doctor,
+        Self::Transfers,
+        Self::Accounts,
+        Self::Settings,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Overview => "overview",
+            Self::Upload => "upload",
+            Self::Backup => "backup",
+            Self::Downloads => "downloads",
+            Self::Library => "library",
+            Self::Recovery => "recovery",
+            Self::Replicate => "replicate",
+            Self::Duplicates => "duplicates",
+            Self::Metadata => "metadata",
+            Self::Doctor => "doctor",
+            Self::Transfers => "transfers",
+            Self::Accounts => "accounts",
+            Self::Settings => "settings",
+        }
+    }
+
+    pub fn title(self) -> String {
+        text::dynamic("nav", self.id())
+    }
+
+    pub fn icon(self) -> IconName {
+        match self {
+            Self::Overview => IconName::LayoutDashboard,
+            Self::Upload => IconName::Upload,
+            Self::Backup => IconName::FolderSync,
+            Self::Downloads => IconName::Download,
+            Self::Library => IconName::Images,
+            Self::Recovery => IconName::HardDriveUpload,
+            Self::Replicate => IconName::Replace,
+            Self::Duplicates => IconName::CopyCheck,
+            Self::Metadata => IconName::Tags,
+            Self::Doctor => IconName::Stethoscope,
+            Self::Transfers => IconName::ArrowUpDown,
+            Self::Accounts => IconName::UsersRound,
+            Self::Settings => IconName::Settings,
+        }
+    }
+}
+
+/// Opens a page. `None` when it needs an account and there is none.
+pub fn build(destination: Destination, account: Option<AccountId>, window: &mut Window, cx: &mut App) -> Option<AnyView> {
+    Some(match destination {
+        Destination::Accounts => cx.new(|cx| accounts::Accounts::new(window, cx)).into(),
+        Destination::Settings => cx.new(|cx| settings::Settings::new(window, cx)).into(),
+        Destination::Duplicates => cx.new(|cx| duplicates::Duplicates::new(window, cx)).into(),
+        Destination::Metadata => cx.new(|cx| metadata::Metadata::new(window, cx)).into(),
+        Destination::Transfers => cx.new(|cx| transfers::Transfers::new(window, cx)).into(),
+        _ => return build_for(destination, account?, window, cx),
+    })
+}
+
+fn build_for(destination: Destination, account: AccountId, window: &mut Window, cx: &mut App) -> Option<AnyView> {
+    Some(match destination {
+        Destination::Overview => cx.new(|cx| overview::Overview::new(account, window, cx)).into(),
+        Destination::Upload => cx.new(|cx| upload::Upload::new(account, window, cx)).into(),
+        Destination::Backup => cx.new(|cx| backup::Backup::new(account, window, cx)).into(),
+        Destination::Downloads => cx.new(|cx| downloads::Downloads::new(account, window, cx)).into(),
+        Destination::Library => cx.new(|cx| library::Library::new(account, window, cx)).into(),
+        Destination::Recovery => cx.new(|cx| recovery::Recovery::new(account, window, cx)).into(),
+        Destination::Replicate => cx.new(|cx| replicate::Replicate::new(account, window, cx)).into(),
+        Destination::Doctor => cx.new(|cx| doctor::Doctor::new(account, window, cx)).into(),
+        _ => return None,
+    })
+}
