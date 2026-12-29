@@ -540,6 +540,7 @@ mod tests {
             first_check: None,
             second_check: None,
             trash_requested: false,
+            delete_requested: false,
         }
     }
 

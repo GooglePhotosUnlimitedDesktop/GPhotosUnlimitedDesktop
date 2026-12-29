@@ -1,5 +1,5 @@
 use crate::material::Button;
-use crate::services;
+use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{Page, a_folder, card, choice, figure, figures, note, pick, setting, switch_setting, toggle};
@@ -84,42 +84,49 @@ pub struct Downloads {
     years: Vec<i32>,
     albums: Vec<Album>,
     form: Entity<DownloadForm>,
+    reload: Reload,
 }
 
 impl Downloads {
     pub fn new(account: AccountId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let own = account.clone();
-        cx.subscribe_in(&session(cx), window, move |this, _, change, window, cx| {
+        cx.subscribe_in(&session(cx), window, move |this, _, change, _, cx| {
             if *change == Changed::Library(own.clone()) {
-                this.load(window, cx);
+                this.reload.want(cx);
             }
         })
         .detach();
         let form = DownloadForm::new(cx);
-        let mut this = Self { account, filter: MediaFilter::default(), matching: (0, 0), years: Vec::new(), albums: Vec::new(), form };
-        this.load(window, cx);
-        this
+        Self {
+            account,
+            filter: MediaFilter::default(),
+            matching: (0, 0),
+            years: Vec::new(),
+            albums: Vec::new(),
+            form,
+            reload: Reload::wanted(),
+        }
     }
 
-    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn load(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
         let (account, filter) = (self.account.clone(), self.filter.clone());
         let read = move |hub: &application::Hub| {
             let db = hub.db();
             Ok((filter.clone(), db.count_media(&account, &filter)?, db.years(&account)?, db.albums(&account)?))
         };
-        services::read(window, cx, read, |this, (filter, matching, years, albums), _, cx| {
+        services::read(window, cx, read, move |this, (filter, matching, years, albums), _, cx| {
+            let _reading = reading;
             if filter == this.filter {
                 (this.matching, this.years, this.albums) = (matching, years, albums);
-                cx.notify();
             }
+            cx.notify();
         });
     }
 
-    fn change(view: &WeakEntity<Self>, window: &mut Window, cx: &mut App, change: impl FnOnce(&mut MediaFilter)) {
+    fn change(view: &WeakEntity<Self>, cx: &mut App, change: impl FnOnce(&mut MediaFilter)) {
         let _ = view.update(cx, |this, cx| {
             change(&mut this.filter);
-            this.load(window, cx);
-            cx.notify();
+            this.reload.want(cx);
         });
     }
 
@@ -137,7 +144,10 @@ impl Downloads {
 }
 
 impl Render for Downloads {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(reading) = self.reload.begin() {
+            self.load(reading, window, cx);
+        }
         let everything = t!("common.everything").into_owned();
         let view = cx.entity().downgrade();
         let kinds = vec![
@@ -145,23 +155,20 @@ impl Render for Downloads {
             (Some(MediaKind::Photo), t!("common.photos").into_owned()),
             (Some(MediaKind::Video), t!("common.videos").into_owned()),
         ];
-        let kind = choice("kind", &self.filter.kind, kinds, move |kind, window, cx| Self::change(&view, window, cx, |f| f.kind = kind));
+        let kind = choice("kind", &self.filter.kind, kinds, move |kind, _, cx| Self::change(&view, cx, |f| f.kind = kind));
         let view = cx.entity().downgrade();
         let years =
             std::iter::once((None, everything.clone())).chain(self.years.iter().map(|year| (Some(*year), year.to_string()))).collect();
-        let year = choice("year", &self.filter.year, years, move |year, window, cx| Self::change(&view, window, cx, |f| f.year = year));
+        let year = choice("year", &self.filter.year, years, move |year, _, cx| Self::change(&view, cx, |f| f.year = year));
         let view = cx.entity().downgrade();
         let albums = self.albums.iter().map(|album| (Some(album.collection_id.clone()), album.title.clone()));
         let albums = std::iter::once((None, everything)).chain(albums).collect();
-        let album = choice("album", &self.filter.collection_id, albums, move |album, window, cx| {
-            Self::change(&view, window, cx, |f| f.collection_id = album)
-        });
+        let album =
+            choice("album", &self.filter.collection_id, albums, move |album, _, cx| Self::change(&view, cx, |f| f.collection_id = album));
         let (charged_view, favorites_view) = (cx.entity().downgrade(), cx.entity().downgrade());
-        let charged =
-            toggle("charged", self.filter.charged, move |on, window, cx| Self::change(&charged_view, window, cx, |f| f.charged = on));
-        let favorites = toggle("favorites", self.filter.favorites, move |on, window, cx| {
-            Self::change(&favorites_view, window, cx, |f| f.favorites = on)
-        });
+        let charged = toggle("charged", self.filter.charged, move |on, _, cx| Self::change(&charged_view, cx, |f| f.charged = on));
+        let favorites =
+            toggle("favorites", self.filter.favorites, move |on, _, cx| Self::change(&favorites_view, cx, |f| f.favorites = on));
         let (items, size) = self.matching;
         let what = card(t!("downloads.what"), cx)
             .gap_0()

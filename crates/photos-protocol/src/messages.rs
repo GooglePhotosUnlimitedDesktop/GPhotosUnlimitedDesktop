@@ -231,6 +231,15 @@ pub fn restore_request(dedup_keys: &[String]) -> Vec<u8> {
     }))
 }
 
+/// Deletes items that are in the trash, with no way back.
+pub fn delete_forever_request(dedup_keys: &[String]) -> Vec<u8> {
+    mask::encode(&json!({
+        "2": 2, "3": dedup_keys, "4": 2,
+        "8": {"4": {"2": {}, "3": {"1": {}}, "4": {}, "5": {"1": {}}}},
+        "9": "",
+    }))
+}
+
 pub fn set_caption_request(dedup_key: &str, caption: &str) -> Vec<u8> {
     mask::encode(&json!({"2": caption, "3": dedup_key}))
 }
@@ -329,12 +338,18 @@ mod tests {
     }
 
     #[test]
-    fn trash_and_restore_differ_in_the_action() {
+    fn trash_requests_differ_in_the_action() {
         let keys = vec!["a".to_owned(), "b".to_owned()];
         let (trash, restore) = (trash_request(&keys), restore_request(&keys));
         let (trash, restore) = (Message::parse(&trash).unwrap(), Message::parse(&restore).unwrap());
         assert_eq!((trash.int(2), restore.int(2)), (Ok(Some(1)), Ok(Some(3))));
         assert_eq!(trash.repeated(3).count(), 2);
+        // The exact bytes of the reference client, since nothing undoes it.
+        let deletion = [
+            0x10, 2, 0x1a, 1, b'a', 0x1a, 1, b'b', 0x20, 2, 0x42, 14, 0x22, 12, 0x12, 0, 0x1a, 2, 0x0a, 0, 0x22, 0, 0x2a, 2, 0x0a, 0, 0x4a,
+            0,
+        ];
+        assert_eq!(delete_forever_request(&keys), deletion);
     }
 
     #[test]

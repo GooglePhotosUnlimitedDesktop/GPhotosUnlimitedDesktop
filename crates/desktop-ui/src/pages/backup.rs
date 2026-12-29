@@ -1,6 +1,6 @@
 use crate::material::{Button, dialog_actions, dialog_surface, dialog_title, list, text_field};
 use crate::pages::upload::Placement;
-use crate::services;
+use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{
@@ -23,6 +23,7 @@ pub struct Backup {
     account: AccountId,
     rules: Vec<BackupRule>,
     running: Vec<i64>,
+    reload: Reload,
 }
 
 fn schedule_text(schedule: Schedule) -> String {
@@ -41,23 +42,22 @@ fn clock(minute: u16) -> String {
 
 impl Backup {
     pub fn new(account: AccountId, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.subscribe_in(&session(cx), window, |this, _, change, window, cx| {
+        cx.subscribe_in(&session(cx), window, |this, _, change, _, cx| {
             if *change == Changed::Backup {
-                this.load(window, cx);
+                this.reload.want(cx);
             }
         })
         .detach();
-        let mut this = Self { account, rules: Vec::new(), running: Vec::new() };
-        this.load(window, cx);
-        this
+        Self { account, rules: Vec::new(), running: Vec::new(), reload: Reload::wanted() }
     }
 
-    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn load(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
         services::read(
             window,
             cx,
             |hub| Ok(hub.db().backup_rules()?),
-            |this, rules, _, cx| {
+            move |this, rules, _, cx| {
+                let _reading = reading;
                 this.rules = rules.into_iter().filter(|rule| rule.account == this.account).collect();
                 cx.notify();
             },
@@ -239,7 +239,10 @@ impl Backup {
 }
 
 impl Render for Backup {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(reading) = self.reload.begin() {
+            self.load(reading, window, cx);
+        }
         let add = Button::new("add-rule")
             .primary()
             .label(t!("backup.add").into_owned())

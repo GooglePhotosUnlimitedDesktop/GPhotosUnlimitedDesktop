@@ -7,6 +7,7 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::{App, Context, Global, Window};
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::runtime::Handle;
 use tokio::task::{JoinError, JoinHandle};
 
@@ -68,6 +69,43 @@ pub fn read<V: 'static, T: Send + 'static>(
         Ok(Err(error)) => show_error(&error, window, cx),
         Err(error) => tracing::error!(%error, "background task"),
     });
+}
+
+/// When a page reads its data again. Changes only mark it: the reading starts
+/// when the page is drawn, so pages nobody sees cost nothing, and never while
+/// an earlier one runs, so a burst of changes does not pile up.
+#[derive(Default)]
+pub struct Reload {
+    wanted: bool,
+    running: Arc<AtomicBool>,
+}
+
+/// Dropped with the result, or with the error, of the reading.
+pub struct Reading(Arc<AtomicBool>);
+
+impl Reload {
+    pub fn wanted() -> Self {
+        Self { wanted: true, ..Default::default() }
+    }
+
+    pub fn want<V: 'static>(&mut self, cx: &mut Context<V>) {
+        self.wanted = true;
+        cx.notify();
+    }
+
+    pub fn begin(&mut self) -> Option<Reading> {
+        if !self.wanted || self.running.swap(true, Ordering::Relaxed) {
+            return None;
+        }
+        self.wanted = false;
+        Some(Reading(self.running.clone()))
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Relaxed);
+    }
 }
 
 /// Changes something in the core; only failures need an answer.

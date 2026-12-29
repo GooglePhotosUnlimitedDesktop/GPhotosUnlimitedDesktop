@@ -9,7 +9,7 @@ use desktop_ui::text;
 use domain::{Language, TransferState};
 use fake::jpeg;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{ElementId, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext, point, px};
+use gpui_kit::{ElementId, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext, Window, point, px};
 use screen::{LANGUAGE, Screen, some_photos};
 
 #[gpui_kit::test]
@@ -120,6 +120,83 @@ fn a_dialog_is_accepted_with_its_button(cx: &mut TestAppContext) {
     screen.click(cx, "ok");
     let server = screen.world.server_a.clone();
     screen.wait(cx, "the album", |_, _| server.state().albums.iter().any(|album| album.title == "Trip"));
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn recovery_deletes_old_items_forever_only_when_turned_on(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    let old: Vec<_> = screen.world.server_a.active().into_iter().map(|item| item.media_key).collect();
+    screen.go(cx, Destination::Recovery);
+    screen.click(cx, "scan");
+    screen.click(cx, "mark");
+    // Turning off what it needs turns it off as well: the review is back.
+    screen.click(cx, "forever");
+    screen.click(cx, "trash");
+    screen.click(cx, "check-all");
+    screen.click(cx, "start-recovery");
+    screen.click(cx, "ok");
+    let world = &screen.world;
+    screen.wait(cx, "the copies", |_, _| {
+        let transfers = world.transfers(&world.a);
+        transfers.len() == 5 && transfers.iter().all(|t| t.state == TransferState::AwaitingReview)
+    });
+    assert!(world.server_a.state().delete_requests.is_empty());
+    assert!(old.iter().all(|key| !world.server_a.item(key).is_trashed()));
+    screen.close(cx);
+
+    let screen = Screen::open(cx, some_photos);
+    screen.go(cx, Destination::Recovery);
+    screen.click(cx, "scan");
+    screen.click(cx, "mark");
+    screen.click(cx, "forever");
+    screen.click(cx, "check-all");
+    screen.click(cx, "start-recovery");
+    assert!(screen.world.transfers(&screen.world.a).is_empty(), "nothing starts before the answer");
+    screen.click(cx, "ok");
+    let world = &screen.world;
+    screen.wait(cx, "the deletion", |_, _| {
+        let transfers = world.transfers(&world.a);
+        transfers.len() == 5 && transfers.iter().all(|t| t.state == TransferState::Completed)
+    });
+    let state = world.server_a.state();
+    assert_eq!(state.delete_requests.len(), 5);
+    assert!(state.items.len() == 5 && state.items.iter().all(|item| !item.is_trashed()));
+    drop(state);
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn each_account_keeps_its_own_work(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    let (a, b) = (screen.world.a.clone(), screen.world.b.clone());
+    let can_start = |window: &mut Window| window.try_find("start-recovery").is_some_and(|button| button.disabled() != Some(true));
+    screen.go(cx, Destination::Recovery);
+    // Switched away while the scan still runs.
+    screen.click(cx, "scan");
+    screen.select(cx, &b);
+    screen.settle(cx);
+    screen.update(cx, |window, _| assert!(window.try_find("check-all").is_none(), "the other account has no scan"));
+    screen.select(cx, &a);
+    screen.click(cx, "mark");
+    screen.click(cx, "check-all");
+    screen.wait(cx, "the selection", |window, _| can_start(window));
+
+    // Switching reads the other library by itself.
+    screen.world.server_b.add("new.jpg", jpeg(77));
+    screen.select(cx, &b);
+    let world = &screen.world;
+    screen.wait(cx, "the new photo", |_, _| world.hub.db().count_media(&b, &Default::default()).unwrap().0 == 6);
+    screen.update(cx, |window, _| assert!(!can_start(window), "the selection stays with its account"));
+
+    screen.select(cx, &a);
+    screen.wait(cx, "the same selection", |window, _| can_start(window));
+    screen.click(cx, "start-recovery");
+    screen.click(cx, "ok");
+    screen.wait(cx, "the recoveries", |_, _| world.transfers(&a).len() == 5);
+    assert!(world.transfers(&b).is_empty());
     screen.close(cx);
 }
 

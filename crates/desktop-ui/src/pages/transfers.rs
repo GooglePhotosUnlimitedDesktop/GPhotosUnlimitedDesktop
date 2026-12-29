@@ -1,6 +1,6 @@
 use crate::grid::{Grid, Order, View, table};
 use crate::material::{Button, Segments, Tabs, dialog_surface, dialog_title, progress};
-use crate::services;
+use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{Page, Question, Tone, announce_saved, ask, figure, figures, note, save_as, status};
@@ -37,6 +37,7 @@ pub struct Transfers {
     only: Option<AccountId>,
     group: usize,
     grid: Entity<TableState<Grid<Row>>>,
+    reload: Reload,
 }
 
 pub fn state_tone(state: TransferState) -> Tone {
@@ -205,8 +206,8 @@ fn show_errors(id: i64, window: &mut Window, cx: &mut App) {
 
 impl Transfers {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.subscribe_in(&session(cx), window, |this, session, change, window, cx| match change {
-            Changed::Transfers | Changed::Accounts => this.load(window, cx),
+        cx.subscribe_in(&session(cx), window, |this, session, change, _, cx| match change {
+            Changed::Transfers | Changed::Accounts => this.reload.want(cx),
             Changed::Live => {
                 let live: HashMap<_, _> = session.read(cx).live.running.iter().map(|r| (r.id, *r)).collect();
                 this.grid.update(cx, |state, cx| {
@@ -218,16 +219,16 @@ impl Transfers {
         })
         .detach();
         let grid = Grid::new(view(), t!("transfers.empty")).checkable().menu(row_menu).build(window, cx);
-        let mut this = Self { only: None, group: 0, grid };
-        this.load(window, cx);
-        this
+        Self { only: None, group: 0, grid, reload: Reload::wanted() }
     }
 
-    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn load(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
         let (only, group) = (self.only.clone(), self.group);
         let read = move |hub: &application::Hub| Ok(hub.db().transfers_in(only.as_ref(), GROUPS[group].1, LIMIT)?);
         let asked = self.only.clone();
         services::read(window, cx, read, move |this, records, _, cx| {
+            let _reading = reading;
+            cx.notify();
             if (this.group, &this.only) != (group, &asked) {
                 return;
             }
@@ -292,7 +293,10 @@ impl Transfers {
 }
 
 impl Render for Transfers {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(reading) = self.reload.begin() {
+            self.load(reading, window, cx);
+        }
         let session = session(cx);
         let state = session.read(cx);
         let (current, several, totals) = (state.account.clone(), state.profiles.len() > 1, state.totals);
@@ -312,10 +316,10 @@ impl Render for Transfers {
             if self.only.is_none() && index < 2 { format!("{name} ({})", text::count(count)) } else { name }
         });
         let view = cx.entity().downgrade();
-        let tabs = Tabs::new("groups", tabs.collect(), self.group, move |index: usize, window, cx| {
+        let tabs = Tabs::new("groups", tabs.collect(), self.group, move |index: usize, _, cx| {
             let _ = view.update(cx, |this, cx| {
                 this.group = index;
-                this.load(window, cx);
+                this.reload.want(cx);
                 cx.notify();
             });
         });
@@ -324,11 +328,11 @@ impl Render for Transfers {
             "scope",
             vec![t!("common.all_accounts").into_owned(), t!("common.this_account").into_owned()],
             usize::from(self.only.is_some()),
-            move |index: usize, window, cx| {
+            move |index: usize, _, cx| {
                 let only = current.clone().filter(|_| index == 1);
                 let _ = view.update(cx, |this, cx| {
                     this.only = only;
-                    this.load(window, cx);
+                    this.reload.want(cx);
                     cx.notify();
                 });
             },

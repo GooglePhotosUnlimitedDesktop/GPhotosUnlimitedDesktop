@@ -77,7 +77,6 @@ fn parse_deletion(entry: &Message<'_>) -> Result<Option<String>> {
 fn parse_album(entry: &Message<'_>) -> Result<Option<Album>> {
     let Some(album_key) = entry.str(1)?.filter(|key| !key.is_empty()) else { return Ok(None) };
     let info = entry.message(2)?.unwrap_or_default();
-    let collection_id = entry.at(&[4, 2])?.map(|ids| ids.str(3)).transpose()?.flatten().unwrap_or(album_key);
     let sharing = match info.message(14)?.map(|state| state.int(1)).transpose()?.flatten() {
         Some(1) => AlbumSharing::Private,
         Some(2) => AlbumSharing::Shared,
@@ -85,7 +84,8 @@ fn parse_album(entry: &Message<'_>) -> Result<Option<Album>> {
     };
     Ok(Some(Album {
         album_key: album_key.to_owned(),
-        collection_id: collection_id.to_owned(),
+        // What the entries of the album carry as their collection.
+        collection_id: album_key.to_owned(),
         title: info.str(5)?.unwrap_or_default().to_owned(),
         total_items: info.int(7)?.unwrap_or_default(),
         sharing,
@@ -156,7 +156,8 @@ fn parse_item(entry: &Message<'_>) -> Result<Option<MediaItem>> {
             Some(_) => Origin::Unknown,
         },
         taken_at_ms: info.int(7)?.unwrap_or_default() as i64,
-        timezone_offset_s: info.int(8)?.unwrap_or_default() as i64,
+        // In milliseconds, like the time itself.
+        timezone_offset_s: info.int(8)?.unwrap_or_default() as i64 / 1000,
         uploaded_at_ms: info.int(9)?.unwrap_or_default() as i64,
         trashed_at_ms: nested_int(&info, 16, 3)?.unwrap_or_default() as i64,
         is_archived: nested_int(&info, 29, 1)? == Some(1),
@@ -244,6 +245,12 @@ mod tests {
     }
 
     #[test]
+    fn the_time_zone_comes_in_milliseconds() {
+        let parsed = page(json!({"1": "K", "2": {"7": 1_788_404_197_000u64, "8": -10_800_000i64 as u64}}));
+        assert_eq!((parsed.items[0].taken_at_ms, parsed.items[0].timezone_offset_s), (1_788_404_197_000, -10_800));
+    }
+
+    #[test]
     fn type_changes_are_counted_not_defaulted() {
         let parsed = page(json!({"1": "K", "2": {"35": {"2": "text"}}}));
         assert_eq!((parsed.items.len(), parsed.undecoded), (0, 1));
@@ -256,7 +263,11 @@ mod tests {
             "9": [{"1": {"1": 1, "2": {"1": "GONE"}}}, {"1": {"1": 4}}],
         }}));
         let parsed = parse_page(&raw).unwrap();
-        assert_eq!((parsed.albums[0].collection_id.as_str(), parsed.albums[0].sharing), ("COL", AlbumSharing::Private));
+        assert_eq!(parsed.albums[0].sharing, AlbumSharing::Private);
+        // As seen in two real libraries: entries carry the key of the album,
+        // not the number in its record.
+        let entry = page(json!({"1": "K", "2": {"1": {"1": "ALB"}, "5": {"1": 27}}}));
+        assert_eq!(parsed.albums[0].collection_id, entry.items[0].collection_id);
         assert_eq!(parsed.albums[1].sharing, AlbumSharing::Unknown);
         assert_eq!(parsed.deleted_media_keys, ["GONE"]);
     }

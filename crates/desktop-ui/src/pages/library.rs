@@ -1,7 +1,7 @@
 use crate::catalog::{Catalog, Thumbnail};
 use crate::material::{Button, Segments, checkbox, dialog_actions, dialog_surface, dialog_title, row_checkbox, search_field, text_field};
 use crate::pages::downloads::{DownloadForm, announce_queued};
-use crate::services;
+use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{Page, Question, announce_saved, ask, empty, filter_choice, note, save_as};
@@ -18,6 +18,7 @@ use gpui_kit::*;
 use gpui_kit_material::components::MaterialCheckbox;
 use gpui_kit_material::components::MaterialMenuItem;
 use rust_i18n::t;
+use std::collections::HashSet;
 use std::ops::Range;
 use std::time::Duration;
 use storage::{MediaFilter, SortBy};
@@ -90,6 +91,9 @@ pub struct Library {
     albums: Vec<Album>,
     table: Entity<TableState<Rows>>,
     busy: bool,
+    /// Items whose star is being changed.
+    marking: HashSet<String>,
+    reload: Reload,
 }
 
 pub fn quota_text(quota: QuotaState) -> String {
@@ -199,6 +203,39 @@ fn check(catalog: &Entity<Catalog>, item: &MediaItem, cx: &App) -> MaterialCheck
     })
 }
 
+/// Marks one item, whatever is selected, and says whether that was confirmed.
+fn set_favorite<V: 'static>(
+    account: AccountId,
+    item: MediaItem,
+    on: bool,
+    window: &Window,
+    cx: &mut Context<V>,
+    done: impl FnOnce(&mut V, bool) + 'static,
+) {
+    services::run(
+        window,
+        cx,
+        move |hub| async move { hub.set_favorite(&account, &[item], on).await },
+        move |view, result, window, cx| {
+            let confirmed = match result {
+                Ok(outcome) if outcome.unconfirmed.is_empty() => true,
+                Ok(outcome) => {
+                    let why = outcome.error.map(text::code).unwrap_or_default();
+                    let words = format!("{} {why}", t!("library.unconfirmed", n = "1"));
+                    window.push_notification(Notification::warning(words).autohide(false), cx);
+                    false
+                }
+                Err(error) => {
+                    services::show_error(&error, window, cx);
+                    false
+                }
+            };
+            done(view, confirmed);
+            cx.notify();
+        },
+    );
+}
+
 #[derive(Clone, Copy)]
 enum Change {
     Favorite(bool),
@@ -210,9 +247,9 @@ enum Change {
 impl Library {
     pub fn new(account: AccountId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let own = account.clone();
-        cx.subscribe_in(&session(cx), window, move |this, _, change, window, cx| {
+        cx.subscribe_in(&session(cx), window, move |this, _, change, _, cx| {
             if *change == Changed::Library(own.clone()) {
-                this.load_groups(window, cx);
+                this.reload.want(cx);
             }
         })
         .detach();
@@ -242,7 +279,7 @@ impl Library {
             }
         })
         .detach();
-        let mut this = Self {
+        Self {
             catalog,
             layout: Layout::Grid,
             width: px(900.),
@@ -252,18 +289,19 @@ impl Library {
             albums: Vec::new(),
             table,
             busy: false,
-        };
-        this.load_groups(window, cx);
-        this
+            marking: HashSet::new(),
+            reload: Reload::wanted(),
+        }
     }
 
-    fn load_groups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn load_groups(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
         let account = self.catalog.read(cx).account.clone();
         services::read(
             window,
             cx,
             move |hub| Ok((hub.db().years(&account)?, hub.db().albums(&account)?)),
-            |this, (years, albums), _, cx| {
+            move |this, (years, albums), _, cx| {
+                let _reading = reading;
                 (this.years, this.albums) = (years, albums);
                 cx.notify();
             },
@@ -498,6 +536,7 @@ impl Library {
     }
 
     fn tile(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let star = self.catalog.read(cx).item(index).cloned().map(|item| self.star(&item, cx));
         let catalog = self.catalog.read(cx);
         let shape = catalog.item(index).map_or(1., shape);
         let frame = grows(div(), shape).h(px(TILE.0)).rounded(px(12.)).bg(cx.theme().muted).overflow_hidden();
@@ -536,12 +575,33 @@ impl Library {
                     .size(px(32.))
                     .rounded(px(16.))
                     .bg(cx.theme().background.opacity(0.7))
-                    .when(!selected && catalog.selected.is_empty(), |this| this.opacity(0.).group_hover(group, |style| style.opacity(1.)))
+                    .when(!selected && catalog.selected.is_empty(), |this| {
+                        this.opacity(0.).group_hover(group.clone(), |style| style.opacity(1.))
+                    })
                     // The checkbox is larger than it looks, to be easy to hit.
                     .child(div().flex_shrink_0().child(check(&self.catalog, &item, cx))),
             )
+            .child(
+                div()
+                    .absolute()
+                    .top_2()
+                    .right_2()
+                    .rounded(px(20.))
+                    .bg(cx.theme().background.opacity(0.7))
+                    .opacity(0.)
+                    .group_hover(group.clone(), |style| style.opacity(1.))
+                    .children(star),
+            )
             .when(item.is_favorite, |this| {
-                this.child(div().absolute().top_2().right_2().child(Icon::new(IconName::Star).small().text_color(cx.theme().warning)))
+                this.child(
+                    div()
+                        .absolute()
+                        .top_2()
+                        .right_2()
+                        .p(px(8.))
+                        .group_hover(group.clone(), |style| style.opacity(0.))
+                        .child(Icon::new(IconName::Star).small().text_color(cx.theme().warning)),
+                )
             })
             .child(
                 v_flex()
@@ -566,6 +626,7 @@ impl Library {
     }
 
     fn line(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let star = self.catalog.read(cx).item(index).cloned().map(|item| self.star(&item, cx));
         let catalog = self.catalog.read(cx);
         let row = h_flex().h(px(LINE)).px(px(24.)).gap(px(12.)).border_b_1().border_color(cx.theme().border);
         let Some(item) = catalog.item(index).cloned() else { return row.into_any_element() };
@@ -590,9 +651,32 @@ impl Library {
             )
             .child(div().w(px(90.)).text_right().text_color(muted).child(text::bytes(item.size_bytes)))
             .child(div().w(px(130.)).text_right().child(quota_text(item.quota)))
+            .when(item.is_favorite, |this| this.child(Icon::new(IconName::Star).small().text_color(cx.theme().warning)))
+            .children(star)
             .on_click(cx.listener(move |this, _, window, cx| this.open(shown.clone(), window, cx)))
             .context_menu(Self::item_menu(cx.entity().downgrade(), item))
             .into_any_element()
+    }
+
+    /// The star of one item. It leaves the selection alone.
+    fn star(&self, item: &MediaItem, cx: &mut Context<Self>) -> Button {
+        let on = item.is_favorite;
+        let (key, item) = (item.media_key.clone(), item.clone());
+        Button::new(ElementId::Name(format!("star-{key}").into()))
+            .small()
+            .ghost()
+            .icon(if on { IconName::StarOff } else { IconName::Star })
+            .tooltip(text::dynamic("library", if on { "unfavorite" } else { "favorite" }))
+            .disabled(self.marking.contains(&key))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                let (account, key) = (this.catalog.read(cx).account.clone(), key.clone());
+                this.marking.insert(key.clone());
+                set_favorite(account, item.clone(), !on, window, cx, move |this: &mut Self, _| {
+                    this.marking.remove(&key);
+                });
+                cx.notify();
+            }))
     }
 
     /// Reads and draws the items `range` of the grid or the list.
@@ -674,10 +758,19 @@ impl Library {
         let (a, b, c, d, e, f) = (view(), view(), view(), view(), view(), view());
         h_flex()
             .px(px(24.))
-            .py(px(8.))
+            .pt(px(8.))
+            .pb(px(16.))
             .gap(px(8.))
             .flex_wrap()
             .child(div().w(px(280.)).child(search_field(&self.search)))
+            .child({
+                let (on, view) = (filter.favorites, view());
+                let button = Button::new("only-favorites").icon(IconName::Star).label(t!("library.show_favorites").into_owned());
+                (if on { button.primary() } else { button.ghost() }).on_click(move |_, window, cx| {
+                    let show = if on { Show::Everything } else { Show::Favorites };
+                    Self::filter_from(&view, window, cx, |f| show.apply(f));
+                })
+            })
             .child(filter_choice("show", &Show::of(&filter), shows, move |show: Show, window, cx| {
                 Self::filter_from(&a, window, cx, |f| show.apply(f))
             }))
@@ -702,7 +795,7 @@ impl Library {
     fn selection_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let catalog = self.catalog.read(cx);
         let (chosen, size) = (catalog.selected.len(), catalog.selected.values().sum());
-        let trashed = catalog.filter.trashed;
+        let (trashed, favorites) = (catalog.filter.trashed, catalog.filter.favorites);
         let off = chosen == 0 || self.busy;
         let count = if chosen == 0 {
             t!("library.total", n = text::count(catalog.total as u64), size = text::bytes(catalog.bytes))
@@ -728,7 +821,13 @@ impl Library {
                 let export = MaterialMenuItem::new(t!("library.export").into_owned()).on_click(move |_, window, cx| {
                     let _ = export.update(cx, |this, cx| this.export(window, cx));
                 });
-                [vec![item("unfavorite", Change::Favorite(false)), item("unarchive", Change::Archive(false))], vec![export]]
+                [
+                    vec![
+                        if favorites { item("favorite", Change::Favorite(true)) } else { item("unfavorite", Change::Favorite(false)) },
+                        item("unarchive", Change::Archive(false)),
+                    ],
+                    vec![export],
+                ]
             });
         // Buttons answer a little outside what they show: lines stay apart.
         h_flex()
@@ -752,7 +851,10 @@ impl Library {
             )
             .child(button("download").on_click(cx.listener(|this, _, window, cx| this.download(window, cx))))
             .child(button("add_to_album").on_click(cx.listener(|this, _, window, cx| this.add_to_album(window, cx))))
-            .child(button("favorite").on_click(cx.listener(|this, _, window, cx| this.change(Change::Favorite(true), window, cx))))
+            .child(
+                button(if favorites { "unfavorite" } else { "favorite" })
+                    .on_click(cx.listener(move |this, _, window, cx| this.change(Change::Favorite(!favorites), window, cx))),
+            )
             .child(button("archive").on_click(cx.listener(|this, _, window, cx| this.change(Change::Archive(true), window, cx))))
             .when(!trashed, |this| this.child(button("trash").on_click(cx.listener(|this, _, window, cx| this.ask_trash(window, cx)))))
             .when(trashed, |this| {
@@ -763,7 +865,11 @@ impl Library {
 }
 
 impl Render for Library {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(reading) = self.reload.begin() {
+            self.load_groups(reading, window, cx);
+        }
+        self.catalog.update(cx, |catalog, cx| catalog.catch_up(window, cx));
         let view = cx.entity().downgrade();
         let layouts = [Layout::Grid, Layout::List, Layout::Table];
         let layout = Segments::new(
@@ -803,6 +909,7 @@ struct Details {
     catalog: Entity<Catalog>,
     caption: Entity<InputState>,
     saving: bool,
+    marking: bool,
 }
 
 impl Details {
@@ -811,7 +918,7 @@ impl Details {
         let caption = item.caption.clone().unwrap_or_default();
         let caption = cx.new(|cx| InputState::new(window, cx).default_value(caption));
         cx.subscribe(&caption, |_, _, _: &InputEvent, cx| cx.notify()).detach();
-        Self { account, item, catalog, caption, saving: false }
+        Self { account, item, catalog, caption, saving: false, marking: false }
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -876,14 +983,41 @@ impl Render for Details {
             )
             .child(
                 v_flex().gap(px(8.)).child(t!("library.caption").into_owned()).child(text_field(&self.caption)).child(
-                    h_flex().child(
-                        Button::new("save-caption")
-                            .small()
-                            .label(t!("common.save").into_owned())
-                            .loading(self.saving)
-                            .disabled(unchanged || self.saving)
-                            .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
-                    ),
+                    h_flex()
+                        .justify_between()
+                        .child(
+                            Button::new("save-caption")
+                                .small()
+                                .label(t!("common.save").into_owned())
+                                .loading(self.saving)
+                                .disabled(unchanged || self.saving)
+                                .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
+                        )
+                        .child(
+                            Button::new("star-details")
+                                .small()
+                                .ghost()
+                                .icon(if item.is_favorite { IconName::StarOff } else { IconName::Star })
+                                .label(text::dynamic("library", if item.is_favorite { "unfavorite" } else { "favorite" }))
+                                .loading(self.marking)
+                                .disabled(self.marking)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.marking = true;
+                                    let on = !this.item.is_favorite;
+                                    set_favorite(
+                                        this.account.clone(),
+                                        this.item.clone(),
+                                        on,
+                                        window,
+                                        cx,
+                                        move |this: &mut Self, confirmed| {
+                                            this.marking = false;
+                                            this.item.is_favorite ^= confirmed;
+                                        },
+                                    );
+                                    cx.notify();
+                                })),
+                        ),
                 ),
             )
             .child(v_flex().gap(px(8.)).text_size(px(14.)).children(facts))

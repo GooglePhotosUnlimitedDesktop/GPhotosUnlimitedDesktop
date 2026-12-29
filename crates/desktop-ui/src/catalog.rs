@@ -12,7 +12,7 @@ use storage::MediaFilter;
 
 const CHUNK: usize = 200;
 const CHUNKS_KEPT: usize = 16;
-const THUMBNAILS_KEPT: usize = 800;
+const THUMBNAILS_KEPT: usize = 300;
 const THUMBNAILS_AT_ONCE: usize = 12;
 const THUMBNAIL_SIZE: u32 = 320;
 
@@ -41,17 +41,26 @@ pub struct Catalog {
     thumbnails: HashMap<String, Thumbnail>,
     thumbnail_order: VecDeque<String>,
     wanted: Vec<String>,
+    /// Pictures on screen, which must fit in what is kept.
+    shown: usize,
     loading: usize,
+    /// The library changed since it was read.
+    changed: bool,
 }
 
 impl Catalog {
     pub fn new(account: AccountId, window: &mut Window, cx: &mut gpui_kit::App) -> Entity<Self> {
         cx.new(|cx| {
             let own = account.clone();
-            cx.subscribe_in(&session(cx), window, move |this: &mut Self, _, change, window, cx| {
-                if *change == Changed::Library(own.clone()) {
-                    this.read_again(window, cx);
+            cx.subscribe(&session(cx), move |this: &mut Self, session, change, cx| match change {
+                Changed::Library(account) if *account == own => {
+                    this.changed = true;
+                    cx.notify();
                 }
+                // The pictures are the largest part of the memory, and are
+                // fetched again when their library is back on screen.
+                Changed::Accounts if session.read(cx).account.as_ref() != Some(&own) => this.forget_thumbnails(cx),
+                _ => {}
             })
             .detach();
             let mut this = Self {
@@ -66,7 +75,9 @@ impl Catalog {
                 thumbnails: HashMap::new(),
                 thumbnail_order: VecDeque::new(),
                 wanted: Vec::new(),
+                shown: 0,
                 loading: 0,
+                changed: false,
             };
             this.read_again(window, cx);
             this
@@ -81,6 +92,23 @@ impl Catalog {
             self.chunks.clear();
             self.selected.clear();
             self.read_again(window, cx);
+        }
+    }
+
+    /// Called when the library is drawn, so that one nobody sees costs nothing.
+    pub fn catch_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.changed) {
+            self.read_again(window, cx);
+        }
+    }
+
+    fn forget_thumbnails(&mut self, cx: &mut Context<Self>) {
+        self.wanted.clear();
+        self.thumbnail_order.clear();
+        for thumbnail in std::mem::take(&mut self.thumbnails).into_values() {
+            if let Thumbnail::Ready(image) = thumbnail {
+                image.remove_asset(cx);
+            }
         }
     }
 
@@ -150,6 +178,7 @@ impl Catalog {
 
     /// Replaces the list of pictures to fetch by the ones now on screen.
     pub fn want_thumbnails(&mut self, media_keys: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = media_keys.len();
         self.wanted = media_keys.into_iter().filter(|key| !self.thumbnails.contains_key(key)).rev().collect();
         self.fetch_thumbnails(window, cx);
     }
@@ -181,7 +210,7 @@ impl Catalog {
     fn keep_thumbnail(&mut self, key: String, thumbnail: Thumbnail, cx: &mut Context<Self>) {
         self.thumbnail_order.push_back(key.clone());
         self.thumbnails.insert(key, thumbnail);
-        while self.thumbnail_order.len() > THUMBNAILS_KEPT {
+        while self.thumbnail_order.len() > THUMBNAILS_KEPT.max(self.shown * 2) {
             let oldest = self.thumbnail_order.pop_front().and_then(|key| self.thumbnails.remove(&key));
             if let Some(Thumbnail::Ready(image)) = oldest {
                 image.remove_asset(cx);

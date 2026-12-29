@@ -26,12 +26,15 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema/002_lanes.sql"),
     include_str!("schema/003_timeline.sql"),
     include_str!("schema/004_uploads.sql"),
+    include_str!("schema/005_corrections.sql"),
 ];
 
 /// Handle to the database. Cheap to clone; statements are short.
 #[derive(Clone)]
 pub struct Db {
     connection: Arc<Mutex<Connection>>,
+    /// For reports over a whole library, so that they never hold up the rest.
+    reports: Arc<Mutex<Connection>>,
 }
 
 impl Db {
@@ -41,7 +44,12 @@ impl Db {
         if verdict != "ok" {
             return Err(StorageError::Integrity);
         }
-        Self::prepare(connection)
+        let mut db = Self::prepare(connection)?;
+        let reports = Connection::open(path)?;
+        reports.busy_timeout(Duration::from_secs(10))?;
+        reports.execute_batch("PRAGMA query_only = ON;")?;
+        db.reports = Arc::new(Mutex::new(reports));
+        Ok(db)
     }
 
     pub fn in_memory() -> Result<Self> {
@@ -51,7 +59,10 @@ impl Db {
     fn prepare(mut connection: Connection) -> Result<Self> {
         connection.busy_timeout(Duration::from_secs(10))?;
         // FULL: a recorded trash intent must survive a power cut.
-        connection.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")?;
+        connection.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;
+             PRAGMA cache_size = -16384;",
+        )?;
         connection.set_prepared_statement_cache_capacity(64);
         let version: usize = connection.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))? as usize;
         if version > MIGRATIONS.len() {
@@ -63,12 +74,18 @@ impl Db {
             transaction.pragma_update(None, "user_version", (index + 1) as i64)?;
             transaction.commit()?;
         }
-        Ok(Self { connection: Arc::new(Mutex::new(connection)) })
+        let connection = Arc::new(Mutex::new(connection));
+        Ok(Self { reports: connection.clone(), connection })
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, Connection> {
         // A panic while holding the lock rolled its transaction back.
         self.connection.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Reads what was committed, without waiting for [`Self::lock`].
+    pub(crate) fn lock_reports(&self) -> MutexGuard<'_, Connection> {
+        self.reports.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

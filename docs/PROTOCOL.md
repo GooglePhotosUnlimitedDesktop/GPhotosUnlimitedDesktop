@@ -15,12 +15,11 @@ simulated server; this project has not confirmed it on a live account.
 | Download | `download_urls`, `open_download` | Resumes with a range request |
 | Thumbnails | `thumbnail` | |
 | Albums | `create_album`, `add_to_album` | |
-| Trash | `trash`, `restore` | By dedup key |
+| Trash | `trash`, `restore`, `delete_forever` | By dedup key. The last one was taken from `gpmc` and only acts on items already in the trash here |
 | Properties | `set_favorite`, `set_archived`, `set_caption` | By dedup key |
 
 No request is known for: resuming an upload session, removing an item from an
-album, changing the date or location, permanently deleting, or reading the
-account's total storage.
+album, changing the date or location, or reading the account's total storage.
 
 ## Rules of the client
 
@@ -30,7 +29,7 @@ account's total storage.
 - Reads are retried up to 5 times with exponential delay and jitter, up to 60
   s. A delay asked for by the server is a minimum. Rate limits also reduce the
   number of parallel operations.
-- A commit or trash request is sent once. After an unclear answer the caller
+- A commit, trash or delete request is sent once. After an unclear answer the caller
   asks the server what happened.
 - Redirects are not followed, TLS is always verified, download addresses must
   be HTTPS on known hosts, and answers have a size limit.

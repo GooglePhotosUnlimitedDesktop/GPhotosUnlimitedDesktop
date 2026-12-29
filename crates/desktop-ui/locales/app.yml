@@ -866,8 +866,8 @@ recovery.hint:
   en: "Replaces charged items with copies that do not count."
   pt-BR: "Troca itens cobrados por cópias que não contam."
 recovery.disabled:
-  en: "Quota recovery depends on behavior Google does not document, so it is turned off until you agree to it in Settings. Scanning is always possible."
-  pt-BR: "A recuperação de cota depende de um comportamento que o Google não documenta e fica desativada até você concordar em Configurações. A análise está sempre disponível."
+  en: "Quota recovery depends on behavior Google does not document, and it is turned off in Settings. Scanning is always possible."
+  pt-BR: "A recuperação de cota depende de um comportamento que o Google não documenta e está desativada em Configurações. A análise está sempre disponível."
 recovery.open_settings:
   en: "Open settings"
   pt-BR: "Abrir configurações"
@@ -917,8 +917,8 @@ recovery.step_4:
   en: "Albums, favorite, archive and caption are restored on the copy."
   pt-BR: "Álbuns, favorito, arquivamento e legenda são refeitos na cópia."
 recovery.step_5:
-  en: "You review the result. Only then does the old item go to the trash, which is never emptied."
-  pt-BR: "Você revisa o resultado. Só então o item antigo vai para a lixeira, que nunca é esvaziada."
+  en: "You review the result. Only then does the old item go to the trash. It is deleted forever only if you turn that on."
+  pt-BR: "Você revisa o resultado. Só então o item antigo vai para a lixeira. Ele só é excluído de vez se você ligar essa opção."
 recovery.read_only:
   en: "Scanning only reads the library."
   pt-BR: "A análise apenas lê a biblioteca."
@@ -967,6 +967,15 @@ recovery.trash:
 recovery.trash_hint:
   en: "Only for this selection, and only after every check passes."
   pt-BR: "Somente para esta seleção e só depois que todas as conferências passarem."
+recovery.forever:
+  en: "Delete old items forever (sensitive)"
+  pt-BR: "Excluir antigos de vez (sensível)"
+recovery.forever_hint:
+  en: "After the trash, deletes only these old items from Google Photos. Turns on the trash without review and the byte by byte check."
+  pt-BR: "Depois da lixeira, exclui do Google Fotos só estes itens antigos. Liga também a lixeira sem revisão e a conferência byte a byte."
+recovery.forever_warning:
+  en: "There is no way to get them back. Only the uploaded copies remain."
+  pt-BR: "Não há como trazê-los de volta. Só as cópias enviadas permanecem."
 recovery.start:
   en: "Recover"
   pt-BR: "Recuperar"
@@ -991,6 +1000,12 @@ recovery.start_review:
 recovery.start_trash:
   en: "Old items go to the trash without review once every check passes."
   pt-BR: "Os itens antigos vão para a lixeira sem revisão quando todas as conferências passarem."
+recovery.start_forever:
+  en: "Once every check passes, the old items go to the trash and are then DELETED FOREVER, without review. This cannot be undone. The temporary files on this computer are removed too."
+  pt-BR: "Quando todas as conferências passarem, os itens antigos vão para a lixeira e depois são EXCLUÍDOS DE VEZ, sem revisão. Isso não pode ser desfeito. Os arquivos temporários neste computador também são apagados."
+recovery.start_forever_accept:
+  en: "Start and delete forever"
+  pt-BR: "Iniciar e excluir de vez"
 recovery.queued:
   en: "%{n} recoveries queued."
   pt-BR: "%{n} recuperações na fila."
@@ -2163,6 +2178,12 @@ code.stopped:
 code.token_bound:
   en: "Google tied this sign-in to one device, which is not supported."
   pt-BR: "O Google vinculou este login a um dispositivo, o que não é compatível."
+code.delete_unconfirmed:
+  en: "It could not be confirmed whether the old item was deleted forever. It is not tried again on its own."
+  pt-BR: "Não foi possível confirmar se o item antigo foi excluído de vez. Não há nova tentativa automática."
+code.original_in_trash:
+  en: "The old item was not deleted forever because a check did not pass. It is in the trash."
+  pt-BR: "O item antigo não foi excluído de vez porque uma conferência não passou. Ele está na lixeira."
 code.trash_unconfirmed:
   en: "It could not be confirmed whether the old item went to the trash. It is not tried again on its own."
   pt-BR: "Não foi possível confirmar se o item antigo foi para a lixeira. Não há nova tentativa automática."
@@ -2245,6 +2266,12 @@ fix.recovery_suspended:
 fix.experimental_disabled:
   en: "Allow experimental features in Settings, or choose another quality."
   pt-BR: "Permita recursos experimentais em Configurações ou escolha outra qualidade."
+fix.delete_unconfirmed:
+  en: "Look in the trash of Google Photos. Trying again only finishes the recovery and leaves the old item where it is."
+  pt-BR: "Olhe na lixeira do Google Fotos. Tentar de novo só conclui a recuperação e deixa o item antigo onde está."
+fix.original_in_trash:
+  en: "Look at the copy in Google Photos. If something is wrong, restore the old item from the trash."
+  pt-BR: "Veja a cópia no Google Fotos. Se algo estiver errado, restaure o item antigo da lixeira."
 fix.trash_unconfirmed:
   en: "Look in Google Photos, in the library and in the trash, before trying again."
   pt-BR: "Olhe no Google Fotos, na biblioteca e na lixeira, antes de tentar de novo."

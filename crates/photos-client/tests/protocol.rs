@@ -154,7 +154,7 @@ async fn http_200_with_a_foreign_body_is_not_success() {
 async fn ambiguous_commits_and_trashes_are_sent_once() {
     let server = MockServer::start().await;
     mount_auth(&server).await;
-    for endpoint in [paths::CREATE_MEDIA_ITEMS, paths::TRASH_OR_RESTORE] {
+    for endpoint in [paths::CREATE_MEDIA_ITEMS, paths::TRASH] {
         Mock::given(path(endpoint)).respond_with(ResponseTemplate::new(503)).expect(1).mount(&server).await;
     }
     let receipt = photos_protocol::messages::UploadReceipt::parse(&[8, 2, 0x12, 1, 9]).unwrap();

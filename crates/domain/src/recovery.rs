@@ -148,11 +148,15 @@ pub struct RecoveryOptions {
     pub deep_verify: bool,
     /// The user reviewed the selection and approved trashing its originals.
     pub trash_authorized: bool,
+    /// Experimental. The user also approved deleting those originals forever
+    /// once they are in the trash. Means nothing without `trash_authorized`.
+    #[serde(default)]
+    pub delete_forever: bool,
 }
 
 impl Default for RecoveryOptions {
     fn default() -> Self {
-        Self { mode: StorageMode::OriginalUnmetered, mark_copies: false, deep_verify: true, trash_authorized: false }
+        Self { mode: StorageMode::OriginalUnmetered, mark_copies: false, deep_verify: true, trash_authorized: false, delete_forever: false }
     }
 }
 
@@ -184,6 +188,9 @@ pub struct RecoveryItem {
     /// A trash request was sent at some point, whatever came of it.
     #[serde(default)]
     pub trash_requested: bool,
+    /// The same for the request to delete the original forever.
+    #[serde(default)]
+    pub delete_requested: bool,
 }
 
 /// What one look at the server said about a replacement.
@@ -393,6 +400,37 @@ pub fn may_trash_original(e: &TrashEvidence<'_>) -> Result<(), TrashBlocker> {
     {
         return Err(TrashBlocker::OriginalChanged);
     }
+    replacement_is_proven(e, original)
+}
+
+/// The only gate in front of deleting an original forever. There is no way
+/// back, so the copy must have been compared byte by byte whatever the options
+/// say, and everything that allowed the trash must still be true.
+pub fn may_delete_forever(e: &TrashEvidence<'_>) -> Result<(), TrashBlocker> {
+    if !e.authorized {
+        return Err(TrashBlocker::NotAuthorized);
+    }
+    if e.job_account != e.client_account {
+        return Err(TrashBlocker::WrongAccount);
+    }
+    let original = e.original_now.ok_or(TrashBlocker::OriginalMissing)?;
+    if original.media_key != e.reviewed.media_key
+        || original.dedup_key != e.reviewed.dedup_key
+        || original.size_bytes != e.reviewed.size_bytes
+        || !original.is_trashed()
+        || original.is_locked
+    {
+        return Err(TrashBlocker::OriginalChanged);
+    }
+    if !e.deep_verified {
+        return Err(TrashBlocker::ContentNotVerified);
+    }
+    // The trash may have changed the original's own properties.
+    replacement_is_proven(e, e.reviewed)
+}
+
+/// The copy is there, is the expected one, is free and lacks nothing.
+fn replacement_is_proven(e: &TrashEvidence<'_>, original: &MediaItem) -> Result<(), TrashBlocker> {
     let new = e.replacement_now.ok_or(TrashBlocker::ReplacementMissing)?;
     if new.media_key == original.media_key {
         return Err(TrashBlocker::ReplacementIsOriginal);
@@ -453,8 +491,17 @@ mod tests {
         }
     }
 
-    /// Runs the gate on otherwise perfect evidence after `change`.
+    type Change = fn(&mut MediaItem, &mut MediaItem, &mut TrashEvidence<'_>);
+
+    /// Runs the trash gate on otherwise perfect evidence after `change`.
     fn gate(change: impl FnOnce(&mut MediaItem, &mut MediaItem, &mut TrashEvidence<'_>)) -> Result<(), TrashBlocker> {
+        judge(may_trash_original, change)
+    }
+
+    fn judge(
+        gate: fn(&TrashEvidence<'_>) -> Result<(), TrashBlocker>,
+        change: impl FnOnce(&mut MediaItem, &mut MediaItem, &mut TrashEvidence<'_>),
+    ) -> Result<(), TrashBlocker> {
         let account = AccountId::from_email("a@example.com");
         let reviewed = item("old", 1, QuotaState::Charged(100));
         let expected = dedup_key_from_sha1(&[2; 20]);
@@ -480,7 +527,45 @@ mod tests {
         };
         change(&mut original, &mut new, &mut evidence);
         let evidence = TrashEvidence { original_now: Some(&original), replacement_now: Some(&new), ..evidence };
-        may_trash_original(&evidence)
+        gate(&evidence)
+    }
+
+    #[test]
+    fn only_a_trashed_original_with_a_proven_copy_is_deleted_forever() {
+        use TrashBlocker::*;
+        let gate = |change: Change| {
+            judge(may_delete_forever, |o, n, e| {
+                o.trashed_at_ms = 5;
+                change(o, n, e);
+            })
+        };
+        assert_eq!(gate(|_, _, _| {}), Ok(()));
+        let cases: [(Change, TrashBlocker); 14] = [
+            (|_, _, e| e.authorized = false, NotAuthorized),
+            (|o, _, _| o.trashed_at_ms = 0, OriginalChanged),
+            (|o, _, _| o.media_key = "other".into(), OriginalChanged),
+            (|o, _, _| o.size_bytes = 1, OriginalChanged),
+            (|o, _, _| o.is_locked = true, OriginalChanged),
+            (|_, n, _| n.trashed_at_ms = 5, ReplacementTrashed),
+            (|_, n, _| n.media_key = "other".into(), IdentityAmbiguous),
+            (|o, n, _| n.dedup_key = o.dedup_key.clone(), IdentityAmbiguous),
+            (|_, n, _| n.size_bytes = 99, SizeMismatch),
+            (|_, n, _| n.quota = QuotaState::Unknown, QuotaUnknown),
+            (|_, n, _| n.quota = QuotaState::Charged(1), QuotaCharged),
+            (|_, n, _| n.is_favorite = true, MetadataMissing),
+            (|_, _, e| e.second_check = None, NotStabilized),
+            (
+                |_, _, e| {
+                    // Not even when the options did not ask for the comparison.
+                    e.deep_verify_required = false;
+                    e.deep_verified = false;
+                },
+                ContentNotVerified,
+            ),
+        ];
+        for (change, blocker) in cases {
+            assert_eq!(gate(change), Err(blocker));
+        }
     }
 
     #[test]

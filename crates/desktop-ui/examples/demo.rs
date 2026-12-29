@@ -65,8 +65,13 @@ async fn prepare(world: &World) {
     hub.add_to_album(&world.a, "Serra trip", &trip).await.unwrap();
     // The first items are small and whole, so they can really be recovered.
     let small: Vec<_> = world.server_a.active().into_iter().take(6).collect();
-    let options =
-        domain::RecoveryOptions { mode: StorageMode::OriginalUnmetered, mark_copies: true, deep_verify: true, trash_authorized: false };
+    let options = domain::RecoveryOptions {
+        mode: StorageMode::OriginalUnmetered,
+        mark_copies: true,
+        deep_verify: true,
+        trash_authorized: false,
+        ..Default::default()
+    };
     let _ = hub.start_recovery(&world.a, &small, &options);
     let photos: Vec<_> = (0..60).map(|index| world.file(&format!("Camera/DSC_{index:04}.jpg"), &jpeg(200 - index))).collect();
     for (index, photo) in (1_u64..).zip(&photos) {

@@ -72,6 +72,8 @@ pub trait PhotosApi: Send + Sync {
     async fn add_to_album(&self, album_key: &str, media_keys: &[String]) -> Result<()>;
     async fn trash(&self, dedup_keys: &[String]) -> Result<()>;
     async fn restore(&self, dedup_keys: &[String]) -> Result<()>;
+    /// Deletes trashed items for good. Sent once, like `trash`.
+    async fn delete_forever(&self, dedup_keys: &[String]) -> Result<()>;
     async fn set_caption(&self, dedup_key: &str, caption: &str) -> Result<()>;
     async fn set_favorite(&self, dedup_key: &str, favorite: bool) -> Result<()>;
     async fn set_archived(&self, dedup_keys: &[String], archived: bool) -> Result<()>;

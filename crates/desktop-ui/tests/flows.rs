@@ -219,6 +219,30 @@ fn a_photo_opens_and_its_menu_works(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn favorites_are_shown_added_and_removed(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    let (a, server) = (screen.world.a.clone(), screen.world.server_a.clone());
+    let keys: Vec<_> =
+        screen.world.hub.db().list_media(&a, &Default::default(), 10, 0).unwrap().into_iter().map(|item| item.media_key).collect();
+    screen.go(cx, Destination::Library);
+    let star = named(format!("star-{}", keys[0]));
+    screen.wait(cx, "the photos", |window, _| window.try_find(star.clone()).is_some());
+    screen.click(cx, star.clone());
+    screen.wait(cx, "the favorite", |_, _| server.item(&keys[0]).is_favorite);
+    assert_eq!(keys.iter().filter(|key| server.item(key).is_favorite).count(), 1);
+
+    screen.click(cx, "only-favorites");
+    screen.wait(cx, "only the favorite", |window, _| {
+        window.try_find(star.clone()).is_some() && window.try_find(named(format!("star-{}", keys[1]))).is_none()
+    });
+    screen.click(cx, named(format!("select-{}", keys[0])));
+    screen.click(cx, "unfavorite");
+    screen.wait(cx, "none left", |window, _| !server.item(&keys[0]).is_favorite && window.try_find(star.clone()).is_none());
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
 fn shortcuts_work_wherever_the_focus_was(cx: &mut TestAppContext) {
     let screen = english(cx, some_photos);
     let open = |cx: &mut TestAppContext, id: &'static str| {

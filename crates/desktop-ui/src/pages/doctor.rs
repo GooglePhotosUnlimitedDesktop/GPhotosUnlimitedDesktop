@@ -1,5 +1,5 @@
 use crate::material::Button;
-use crate::services;
+use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{Page, Question, Tone, ask, card, figure, figures, note, setting, status};
@@ -21,6 +21,7 @@ pub struct Doctor {
     /// Size of temporary folders nothing needs any more.
     orphaned: u64,
     rebuilding: bool,
+    failures: Reload,
 }
 
 fn finding_text(finding: &Finding) -> String {
@@ -36,13 +37,14 @@ fn finding_text(finding: &Finding) -> String {
 
 impl Doctor {
     pub fn new(account: AccountId, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.subscribe_in(&session(cx), window, |this, _, change, window, cx| {
+        cx.subscribe_in(&session(cx), window, |this, _, change, _, cx| {
             if *change == Changed::Transfers && this.report.is_some() {
-                this.load_failures(window, cx);
+                this.failures.want(cx);
             }
         })
         .detach();
-        let mut this = Self { account, checking: false, asked: false, report: None, orphaned: 0, rebuilding: false };
+        let mut this =
+            Self { account, checking: false, asked: false, report: None, orphaned: 0, rebuilding: false, failures: Reload::default() };
         this.check(window, cx);
         this
     }
@@ -87,13 +89,14 @@ impl Doctor {
         );
     }
 
-    fn load_failures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn load_failures(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
         let account = self.account.clone();
         services::read(
             window,
             cx,
             move |hub| Ok(hub.db().failure_groups(&account)?),
-            |this, failures, _, cx| {
+            move |this, failures, _, cx| {
+                let _reading = reading;
                 if let Some(report) = &mut this.report {
                     report.failures = failures;
                     cx.notify();
@@ -223,7 +226,10 @@ impl Doctor {
 }
 
 impl Render for Doctor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(reading) = self.failures.begin() {
+            self.load_failures(reading, window, cx);
+        }
         let mut body = v_flex().max_w(px(900.)).gap(px(24.));
         if let Some(report) = &self.report {
             let findings = report.findings.iter().map(|finding| {

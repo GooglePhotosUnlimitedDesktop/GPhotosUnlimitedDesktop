@@ -1,7 +1,7 @@
 use crate::grid::{Grid, Order, View, table};
 use crate::material::{Button, Tabs};
 use crate::pages::accounts::mode_name;
-use crate::services;
+use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::shell::GoSettings;
 use crate::text;
@@ -50,6 +50,7 @@ pub struct Recovery {
     status: Option<RecoveryStatus>,
     items: Entity<TableState<Grid<MediaItem>>>,
     jobs: Entity<TableState<Grid<Job>>>,
+    reload: Reload,
 }
 
 /// The scan's result, without the items: the table holds them.
@@ -171,20 +172,18 @@ fn jobs_view() -> View<Job> {
 
 impl Recovery {
     pub fn new(account: AccountId, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.subscribe_in(&session(cx), window, |this, _, change, window, cx| match change {
-            Changed::Transfers | Changed::Settings => this.load(window, cx),
+        cx.subscribe_in(&session(cx), window, |this, _, change, _, cx| match change {
+            Changed::Transfers | Changed::Settings => this.reload.want(cx),
             _ => {}
         })
         .detach();
         let items = Grid::new(items_view(), t!("recovery.empty_scan")).checkable().build(window, cx);
         let jobs = Grid::new(jobs_view(), t!("recovery.empty_jobs")).checkable().build(window, cx);
         let options = RecoveryOptions::default();
-        let mut this = Self { account, progress: false, scanning: false, plan: None, options, status: None, items, jobs };
-        this.load(window, cx);
-        this
+        Self { account, progress: false, scanning: false, plan: None, options, status: None, items, jobs, reload: Reload::wanted() }
     }
 
-    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn load(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
         let account = self.account.clone();
         let read = move |hub: &application::Hub| {
             let mut transfers = std::collections::HashMap::new();
@@ -197,7 +196,8 @@ impl Recovery {
             let jobs: Vec<_> = stored.into_iter().map(|stored| Job { transfer: transfers.remove(&stored.id), stored }).collect();
             Ok((hub.recovery_status(&account)?, jobs))
         };
-        services::read(window, cx, read, |this, (status, jobs), _, cx| {
+        services::read(window, cx, read, move |this, (status, jobs), _, cx| {
+            let _reading = reading;
             this.status = Some(status);
             this.jobs.update(cx, |grid, cx| {
                 grid.delegate_mut().set_rows(jobs);
@@ -207,9 +207,31 @@ impl Recovery {
         });
     }
 
+    fn show_plan(&mut self, plan: RecoveryPlan, cx: &mut Context<Self>) {
+        let RecoveryPlan { eligible, excluded, unknown_quota_items } = plan;
+        self.plan = Some(Plan { excluded, unknown: unknown_quota_items });
+        self.items.update(cx, |grid, cx| {
+            grid.delegate_mut().set_rows(eligible);
+            cx.notify();
+        });
+        cx.notify();
+    }
+
     fn scan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scanning = true;
         cx.notify();
+        // What is known already shows at once, while the changes are read.
+        let account = self.account.clone();
+        services::read(
+            window,
+            cx,
+            move |hub| hub.plan_recovery(&account),
+            |this, plan, _, cx| {
+                if this.scanning {
+                    this.show_plan(plan, cx);
+                }
+            },
+        );
         let account = self.account.clone();
         services::run(
             window,
@@ -218,13 +240,7 @@ impl Recovery {
             |this, result, window, cx| {
                 this.scanning = false;
                 match result {
-                    Ok(RecoveryPlan { eligible, excluded, unknown_quota_items }) => {
-                        this.plan = Some(Plan { excluded, unknown: unknown_quota_items });
-                        this.items.update(cx, |grid, cx| {
-                            grid.delegate_mut().set_rows(eligible);
-                            cx.notify();
-                        });
-                    }
+                    Ok(plan) => this.show_plan(plan, cx),
                     Err(error) => services::show_error(&error, window, cx),
                 }
                 cx.notify();
@@ -240,11 +256,17 @@ impl Recovery {
             t!("recovery.start_text", n = text::count(count), size = text::bytes(size), mode = mode_name(self.options.mode)).into_owned(),
         ];
         words.push(if self.options.mark_copies { t!("recovery.start_marked") } else { t!("recovery.start_unmarked") }.into_owned());
-        words.push(if self.options.trash_authorized { t!("recovery.start_trash") } else { t!("recovery.start_review") }.into_owned());
+        let ending = match (self.options.trash_authorized, self.options.delete_forever) {
+            (true, true) => t!("recovery.start_forever"),
+            (true, false) => t!("recovery.start_trash"),
+            _ => t!("recovery.start_review"),
+        };
+        words.push(ending.into_owned());
         let question = Question {
             title: t!("recovery.start_title").into_owned(),
             text: words.join("\n\n"),
-            accept: t!("recovery.start_accept").into_owned(),
+            accept: if self.options.delete_forever { t!("recovery.start_forever_accept") } else { t!("recovery.start_accept") }
+                .into_owned(),
             danger: self.options.trash_authorized,
         };
         let (view, options) = (cx.entity().downgrade(), self.options.clone());
@@ -263,6 +285,7 @@ impl Recovery {
             |this, count, window, cx| {
                 // An authorization covers one reviewed selection only.
                 this.options.trash_authorized = false;
+                this.options.delete_forever = false;
                 this.progress = true;
                 this.items.update(cx, |grid, cx| {
                     grid.delegate_mut().check_where(|_| false);
@@ -318,7 +341,7 @@ impl Recovery {
                 )
                 .into_any_element();
         }
-        let Some(state) = &self.status else { return Empty.into_any_element() };
+        let Some(state) = &self.status else { return note(t!("common.loading"), cx).into_any_element() };
         if let Some(cause) = &state.suspended {
             return h_flex()
                 .gap(px(12.))
@@ -405,15 +428,45 @@ impl Recovery {
             .child(switch_setting(
                 t!("recovery.deep"),
                 t!("recovery.deep_hint"),
-                toggle("deep", self.options.deep_verify, change(weak.clone(), |o, on| o.deep_verify = on)),
+                toggle(
+                    "deep",
+                    self.options.deep_verify,
+                    change(weak.clone(), |o, on| {
+                        o.deep_verify = on;
+                        o.delete_forever &= on;
+                    }),
+                ),
                 cx,
             ))
             .child(switch_setting(
                 t!("recovery.trash"),
                 t!("recovery.trash_hint"),
-                toggle("trash", self.options.trash_authorized, change(weak, |o, on| o.trash_authorized = on)),
+                toggle(
+                    "trash",
+                    self.options.trash_authorized,
+                    change(weak.clone(), |o, on| {
+                        o.trash_authorized = on;
+                        o.delete_forever &= on;
+                    }),
+                ),
                 cx,
-            ));
+            ))
+            .child(switch_setting(
+                t!("recovery.forever"),
+                t!("recovery.forever_hint"),
+                toggle(
+                    "forever",
+                    self.options.delete_forever,
+                    change(weak, |o, on| {
+                        o.delete_forever = on;
+                        // It needs both; turning it off leaves them as they are.
+                        o.trash_authorized |= on;
+                        o.deep_verify |= on;
+                    }),
+                ),
+                cx,
+            ))
+            .when(self.options.delete_forever, |this| this.child(notice(Tone::Warning, t!("recovery.forever_warning"), cx)));
         let side = v_flex()
             .id("recovery-options")
             .flex_shrink_0()
@@ -476,6 +529,9 @@ impl Recovery {
 
 impl Render for Recovery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(reading) = self.reload.begin() {
+            self.load(reading, window, cx);
+        }
         let view = cx.entity().downgrade();
         let tabs = Tabs::new(
             "recovery-tabs",
@@ -509,7 +565,7 @@ impl Render for Recovery {
                 Button::new("start-recovery")
                     .primary()
                     .label(t!("recovery.start").into_owned())
-                    .disabled(blocked || chosen == 0)
+                    .disabled(blocked || chosen == 0 || self.scanning)
                     .on_click(cx.listener(|this, _, window, cx| this.confirm_start(window, cx))),
             )
     }

@@ -44,6 +44,7 @@ threads. Pages never block on either.
 ## Persistence
 
 One SQLite database in WAL mode with numbered migrations in
-`crates/storage/src/schema`. Every account-owned row carries its account, and
+`crates/storage/src/schema`. Reports over a whole library read through a second
+connection, so that no page waits for them. Every account-owned row carries its account, and
 queries require it. The database is checked when opened; a damaged one is
 refused instead of being used.

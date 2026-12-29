@@ -1,5 +1,5 @@
 use crate::material::{Button, Segments, progress};
-use crate::services;
+use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{Page, Tone, announce_saved, card, choice, figure, figures, note, save_as, status};
@@ -40,25 +40,25 @@ pub struct Overview {
     by: By,
     audit: Option<Audit>,
     refreshing: bool,
+    reload: Reload,
 }
 
 impl Overview {
     pub fn new(account: AccountId, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.subscribe_in(&session(cx), window, |this, _, change, window, cx| match change {
-            Changed::Library(_) | Changed::Accounts => this.load(window, cx),
+        cx.subscribe_in(&session(cx), window, |this, _, change, _, cx| match change {
+            Changed::Library(account) if this.all || *account == this.account => this.reload.want(cx),
+            Changed::Accounts => this.reload.want(cx),
             _ => {}
         })
         .detach();
-        let mut this = Self { account, all: false, by: By::Year, audit: None, refreshing: false };
-        this.load(window, cx);
-        this
+        Self { account, all: false, by: By::Year, audit: None, refreshing: false, reload: Reload::wanted() }
     }
 
     fn scope(&self, cx: &App) -> Vec<AccountId> {
         if self.all { session(cx).read(cx).profiles.iter().map(|p| p.id.clone()).collect() } else { vec![self.account.clone()] }
     }
 
-    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn load(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
         let (all, accounts, single) = (self.all, self.scope(cx), (!self.all).then(|| self.account.clone()));
         let read = move |hub: &application::Hub| {
             let db = hub.db();
@@ -78,10 +78,11 @@ impl Overview {
             Ok(audit)
         };
         services::read(window, cx, read, move |this, audit, _, cx| {
+            let _reading = reading;
             if this.all == all {
                 this.audit = Some(audit);
-                cx.notify();
             }
+            cx.notify();
         });
     }
 
@@ -174,12 +175,11 @@ impl Overview {
             "scope",
             vec![t!("common.this_account").into_owned(), t!("common.all_accounts").into_owned()],
             usize::from(self.all),
-            move |index: usize, window, cx| {
+            move |index: usize, _, cx| {
                 let all = index == 1;
                 let _ = view.update(cx, |this, cx| {
                     this.all = all;
-                    this.load(window, cx);
-                    cx.notify();
+                    this.reload.want(cx);
                 });
             },
         );
@@ -260,7 +260,10 @@ impl Overview {
 }
 
 impl Render for Overview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(reading) = self.reload.begin() {
+            self.load(reading, window, cx);
+        }
         let body = match &self.audit {
             Some(audit) => self.body(audit, cx).into_any_element(),
             None => note(t!("common.loading"), cx).into_any_element(),

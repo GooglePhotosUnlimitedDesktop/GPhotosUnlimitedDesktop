@@ -73,6 +73,11 @@ impl Destination {
         text::dynamic("nav", self.id())
     }
 
+    /// Whether the page shows one account, instead of files or all of them.
+    pub fn is_of_an_account(self) -> bool {
+        !matches!(self, Self::Accounts | Self::Settings | Self::Duplicates | Self::Metadata | Self::Transfers)
+    }
+
     pub fn icon(self) -> IconName {
         match self {
             Self::Overview => IconName::LayoutDashboard,

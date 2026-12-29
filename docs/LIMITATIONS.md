@@ -20,6 +20,7 @@ thumbnails were confirmed** (2026-12-28, one account).
 | Duplicate finder, metadata studio, clean copies | Implemented, local only |
 | Uploads that do not use storage | Experimental |
 | Quota recovery, marked copies | Experimental |
+| Deleting recovered originals forever | Experimental, off by default |
 | Notification area | Implemented on Windows and macOS, tried by hand only on Windows; not on Linux, where closing the window quits |
 | Start with the system | Implemented, not tried after a real restart |
 | Command line | Planned |

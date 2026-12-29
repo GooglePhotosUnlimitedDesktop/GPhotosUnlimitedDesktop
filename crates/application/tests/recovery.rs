@@ -64,6 +64,9 @@ async fn a_charged_trial_stops_the_batch_and_only_that_account() {
     assert_eq!((status.suspended.as_deref(), status.validation), (Some("quota_charged"), None));
     assert_eq!(temporary_files(&world), 1, "the trial keeps its files");
     let plan = world.hub.scan_recovery(&world.a).await.unwrap();
+    // Without asking the server again, the same is known at once.
+    let known = world.hub.plan_recovery(&world.a).unwrap();
+    assert_eq!((&known.eligible, &known.excluded), (&plan.eligible, &plan.excluded));
     assert!(world.hub.start_recovery(&world.a, &plan.eligible, &authorized()).is_err());
 
     assert_eq!(states(&world.settled(&world.b).await), [(T::Completed, None)]);
@@ -301,4 +304,102 @@ async fn cancelling_leaves_the_library_alone() {
     world.server_a.state().upload_delay = Duration::ZERO;
     assert!(world.server_a.state().trash_requests.is_empty());
     assert_eq!(world.server_a.state().commits, 0);
+}
+
+fn forever() -> RecoveryOptions {
+    RecoveryOptions { delete_forever: true, ..authorized() }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn originals_are_deleted_forever_only_when_asked() {
+    let world = World::new().await;
+    let kept = world.server_a.add("kept.jpg", jpeg(1));
+    world.recover(&world.a, &authorized()).await;
+    world.settled(&world.a).await;
+    assert!(world.server_a.state().delete_requests.is_empty());
+
+    let original = world.server_a.add("photo.jpg", jpeg(2));
+    // The comparison is made even if it was turned off.
+    world.recover(&world.a, &RecoveryOptions { deep_verify: false, ..forever() }).await;
+    assert!(world.settled(&world.a).await.iter().all(|t| t.state == T::Completed));
+    let state = world.server_a.state();
+    assert_eq!(state.delete_requests, [[original.dedup_key.clone()]]);
+    assert_eq!(state.trash_requests.len(), 2, "it goes through the trash first");
+    assert!(state.items.iter().all(|item| item.media_key != original.media_key));
+    assert!(state.items.iter().any(|item| item.media_key == kept.media_key && item.is_trashed()), "the trash is not emptied");
+    assert_eq!(state.items.iter().filter(|item| !item.is_trashed() && item.quota == QuotaState::Free).count(), 2);
+    drop(state);
+    assert_eq!(temporary_files(&world), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_forever_needs_the_authorization_to_trash() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &RecoveryOptions { trash_authorized: false, ..forever() }).await;
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(states(&transfers), [(T::AwaitingReview, None)]);
+    world.hub.approve_recoveries(&[transfers[0].id]).unwrap();
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert!(world.server_a.state().delete_requests.is_empty(), "the review only covers the trash");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ignored_delete_request_is_never_repeated() {
+    let mut world = World::new().await;
+    let original = world.server_a.add("photo.jpg", jpeg(1));
+    world.server_a.state().ignore_deletes = true;
+    world.recover(&world.a, &forever()).await;
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(states(&transfers), [(T::NeedsAttention, Some("delete_unconfirmed"))]);
+    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some());
+    world.restart().await;
+    world.hub.lift_suspensions(&world.a).unwrap();
+    world.hub.retry(transfers[0].id).unwrap();
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert_eq!(world.server_a.state().delete_requests.len(), 1);
+    assert!(world.server_a.item(&original.media_key).is_trashed(), "it stays in the trash");
+}
+
+/// Stops right after the original was trashed, changes something and goes on.
+async fn interrupted_before_deleting(change: impl FnOnce(&World, &mut storage::StoredRecovery)) -> World {
+    let mut world = World::new().await;
+    let original = world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &RecoveryOptions { trash_authorized: false, ..authorized() }).await;
+    let id = world.settled(&world.a).await[0].id;
+    world.hub.shutdown().await;
+    let db = world.hub.db();
+    let mut item = db.recovery_items(&world.a, 1).unwrap().remove(0);
+    (item.item.options.trash_authorized, item.item.options.delete_forever) = (true, true);
+    item.item.trash_requested = true;
+    world.server_a.edit(&original.media_key, |item| item.trashed_at_ms = 5);
+    change(&world, &mut item);
+    for state in [RecoveryState::TrashRequested, RecoveryState::OriginalTrashed, RecoveryState::RemoteRemovalVerified] {
+        db.advance_recovery(&mut item, state, None).unwrap();
+    }
+    db.set_transfer_state(id, T::Running, None).unwrap();
+    world.restart().await;
+    world
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_finishes_the_deletion_without_asking_twice() {
+    let world = interrupted_before_deleting(|_, _| {}).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert_eq!(world.server_a.state().delete_requests.len(), 1);
+
+    let world = interrupted_before_deleting(|_, item| item.item.delete_requested = true).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("delete_unconfirmed"))]);
+    assert!(world.server_a.state().delete_requests.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_charged_after_the_trash_keeps_the_original_there() {
+    let world = interrupted_before_deleting(|world, item| {
+        world.server_a.edit(item.item.new_media_key.as_deref().unwrap(), |copy| copy.quota = QuotaState::Charged(5));
+    })
+    .await;
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(transfers[0].state, T::NeedsAttention, "{:?}", transfers[0].error);
+    assert!(world.server_a.state().delete_requests.is_empty());
 }

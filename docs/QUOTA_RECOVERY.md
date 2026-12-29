@@ -51,6 +51,26 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
 The trash is never emptied. Google keeps items there for a limited time, during
 which they still can be restored and may still count against storage.
 
+The downloaded original and the temporary copy are removed from the computer as
+soon as they are no longer needed, with or without the option below. Files the
+user keeps elsewhere are never touched.
+
+## Deleting originals forever (sensitive)
+
+Off by default, chosen for one selection and confirmed before it starts. It
+turns on trashing without review and the byte by byte comparison. After step 8:
+
+1. The library is read again and `may_delete_forever` repeats the checks: the
+   original is in the trash and is the reviewed one, and the copy is there, is
+   identical, is free and has the metadata and albums.
+2. One request names only that original. The rest of the trash is not touched.
+3. The library is read until the original is gone. An unclear result suspends
+   recovery on the account and is never repeated: a retry ends the recovery and
+   leaves the original in the trash.
+
+A retry or a later approval in the review never deletes forever. The request
+comes from an open source client and **was not tried on a live account**.
+
 ## What is not known
 
 - Whether an item free today stays free.

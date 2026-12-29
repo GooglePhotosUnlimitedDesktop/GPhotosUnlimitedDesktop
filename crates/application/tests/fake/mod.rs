@@ -49,6 +49,10 @@ pub struct State {
 
     pub commits: usize,
     pub trash_requests: Vec<Vec<String>>,
+    pub delete_requests: Vec<Vec<String>>,
+    /// Requests to delete forever succeed but change nothing.
+    pub ignore_deletes: bool,
+    deleted: Vec<String>,
     pub uploading: usize,
     pub most_uploads: usize,
     pub downloaded: usize,
@@ -164,6 +168,7 @@ impl PhotosApi for Api {
             sync_token: "same".into(),
             items: state.items.iter().chain(&state.entries).cloned().collect(),
             albums: state.albums.clone(),
+            deleted_media_keys: state.deleted.clone(),
             ..Default::default()
         })
     }
@@ -303,6 +308,17 @@ impl PhotosApi for Api {
         self.change(dedup_keys, |item| item.trashed_at_ms = 0)
     }
 
+    async fn delete_forever(&self, dedup_keys: &[String]) -> Result<()> {
+        let mut state = self.state()?;
+        state.delete_requests.push(dedup_keys.to_vec());
+        if !state.ignore_deletes {
+            let (gone, kept) = std::mem::take(&mut state.items).into_iter().partition(|item| dedup_keys.contains(&item.dedup_key));
+            state.items = kept;
+            state.deleted.extend(Vec::into_iter(gone).map(|item: MediaItem| item.media_key));
+        }
+        Ok(())
+    }
+
     async fn set_caption(&self, dedup_key: &str, caption: &str) -> Result<()> {
         self.change(&[dedup_key.to_owned()], |item| item.caption = Some(caption.to_owned()))
     }
@@ -413,7 +429,13 @@ impl World {
 
 /// Marked copies, trashing authorized.
 pub fn authorized() -> RecoveryOptions {
-    RecoveryOptions { mode: StorageMode::OriginalUnmetered, mark_copies: true, deep_verify: true, trash_authorized: true }
+    RecoveryOptions {
+        mode: StorageMode::OriginalUnmetered,
+        mark_copies: true,
+        deep_verify: true,
+        trash_authorized: true,
+        delete_forever: false,
+    }
 }
 
 pub fn states(transfers: &[TransferRecord]) -> Vec<(TransferState, Option<&str>)> {

@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that Google did not say; and a filter for free items.
 - Library order "Recently uploaded", with the upload date, whatever the date of
   the photo.
+- Quota recovery can delete the old items forever after the trash. Off by
+  default, chosen for each selection.
+- A star on every photo of the library, and a button that shows only the
+  favorites.
 - Starting with the system on Linux.
 - Scripts, portable package, installer and continuous integration.
 - Linux and macOS: the window is built and opened by continuous integration,
@@ -35,6 +39,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Each account keeps its pages: a scan, a selection or a choice is still there
+  after switching to another account and back. Switching reads the library.
+- The quota scan shows what is known at once, and completes it with what
+  changed on the server.
+- Reports use a connection of their own and compare indexes only. The pages no
+  longer wait for them, also with 100 000 photos in an account.
+- Pages that are not shown read nothing, the window is not drawn again while
+  nothing changes, and fewer pictures are kept in memory.
 - Experimental features are allowed by default. Uploads still start in original
   quality, and quota recovery still asks for a review.
 - The program is called GPhotosUnlimitedDesktop, like its repository. The data,
@@ -43,6 +55,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The storage report no longer blocks the library, which looked empty and did
+  not answer to F5 in accounts with many albums.
+- Photos show the date they were taken. The time zone was read in the wrong
+  unit, which moved dates by months, also in the folders of downloads by date.
+- Albums list their photos, and recovery no longer leaves out every photo that
+  is in an album.
 - The taskbar and the window switcher show the name of the program.
 - Photos are selected with their box again.
 - Pausing or cancelling an upload no longer waits for a slow server.

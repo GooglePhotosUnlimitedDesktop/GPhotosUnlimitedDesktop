@@ -330,11 +330,15 @@ impl PhotosApi for GooglePhotos {
     }
 
     async fn trash(&self, dedup_keys: &[String]) -> Result<()> {
-        self.post(paths::TRASH_OR_RESTORE, messages::trash_request(dedup_keys), Retry::No).await.map(|_| ())
+        self.post(paths::TRASH, messages::trash_request(dedup_keys), Retry::No).await.map(|_| ())
     }
 
     async fn restore(&self, dedup_keys: &[String]) -> Result<()> {
-        self.post(paths::TRASH_OR_RESTORE, messages::restore_request(dedup_keys), Retry::Yes).await.map(|_| ())
+        self.post(paths::TRASH, messages::restore_request(dedup_keys), Retry::Yes).await.map(|_| ())
+    }
+
+    async fn delete_forever(&self, dedup_keys: &[String]) -> Result<()> {
+        self.post(paths::TRASH, messages::delete_forever_request(dedup_keys), Retry::No).await.map(|_| ())
     }
 
     async fn set_caption(&self, dedup_key: &str, caption: &str) -> Result<()> {

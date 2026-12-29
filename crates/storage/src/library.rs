@@ -3,6 +3,7 @@ use domain::{AccountId, Album, AlbumSharing, MediaItem, MediaKind, Origin, Quota
 use rusqlite::types::Value;
 use rusqlite::{OptionalExtension as _, Row, Transaction, params, params_from_iter};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -426,6 +427,22 @@ impl Db {
         Ok(rows)
     }
 
+    /// The same for all content that costs storage, by content, in one pass.
+    pub fn charged_collections(&self, account: &AccountId) -> Result<HashMap<String, Vec<String>>> {
+        let db = self.lock_reports();
+        let mut statement = db.prepare_cached(
+            "SELECT DISTINCT m.dedup_key, e.collection_id FROM media m
+             CROSS JOIN media e INDEXED BY media_entries ON e.account_id = m.account_id AND e.dedup_key = m.dedup_key
+             WHERE m.account_id = ?1 AND m.canonical = 1 AND m.quota > 0 AND e.canonical = 0 AND e.trashed_at = 0",
+        )?;
+        let mut rows = statement.query([account.as_str()])?;
+        let mut out: HashMap<String, Vec<String>> = HashMap::new();
+        while let Some(row) = rows.next()? {
+            out.entry(row.get(0)?).or_default().push(row.get(1)?);
+        }
+        Ok(out)
+    }
+
     /// Items of `source` whose content `target` does not hold. Content in the
     /// target's trash counts as held: it is never brought back unasked.
     pub fn missing_in(&self, source: &AccountId, target: &AccountId) -> Result<Vec<MediaItem>> {
@@ -434,7 +451,7 @@ impl Db {
              AND NOT EXISTS (SELECT 1 FROM media t WHERE t.account_id = ?2 AND t.dedup_key = s.dedup_key AND t.canonical = 1)
              ORDER BY taken_at DESC"
         );
-        let db = self.lock();
+        let db = self.lock_reports();
         let mut statement = db.prepare_cached(&sql)?;
         let rows = statement.query_map(params![source.as_str(), target.as_str()], media)?.collect::<rusqlite::Result<_>>()?;
         Ok(rows)
@@ -442,7 +459,7 @@ impl Db {
 
     /// Content present in more than one account: name, size and accounts.
     pub fn shared_content(&self) -> Result<Vec<(String, u64, Vec<AccountId>)>> {
-        let db = self.lock();
+        let db = self.lock_reports();
         let mut statement = db.prepare_cached(
             "SELECT MIN(file_name), MAX(size), json_group_array(DISTINCT account_id) FROM media
              WHERE canonical = 1 AND trashed_at = 0 AND length(dedup_key) = 27
@@ -471,7 +488,7 @@ impl Db {
     pub fn quota_report(&self, account: &AccountId) -> Result<QuotaReport> {
         // Items in the trash still cost storage until it is emptied.
         const SCOPE: &str = "account_id = ?1 AND canonical = 1";
-        let db = self.lock();
+        let db = self.lock_reports();
         let mut report = db.query_row(
             &format!(
                 "SELECT COUNT(*), COALESCE(SUM(quota > 0), 0), COALESCE(SUM(MAX(quota, 0)), 0), COALESCE(SUM(quota = 0), 0),
@@ -515,11 +532,17 @@ impl Db {
         report.by_month = group("COALESCE(strftime('%Y-%m', taken_at / 1000, 'unixepoch'), '')", "label DESC")?;
         report.by_album = {
             let mut statement = db.prepare_cached(
-                "SELECT a.title, COUNT(*), SUM(m.quota) AS bytes FROM albums a
-                 JOIN (SELECT DISTINCT collection_id, dedup_key FROM media WHERE account_id = ?1 AND canonical = 0) e
-                   ON e.collection_id = a.collection_id
-                 JOIN media m ON m.account_id = ?1 AND m.dedup_key = e.dedup_key AND m.canonical = 1 AND m.quota > 0
-                 WHERE a.account_id = ?1 GROUP BY a.album_key ORDER BY bytes DESC",
+                // CROSS JOIN fixes the order: from the few charged items to their
+                // entries. The planner's own choice compared every album with
+                // every item and every entry, and took minutes.
+                "WITH sums AS MATERIALIZED (
+                   SELECT collection_id, COUNT(*) AS items, SUM(quota) AS bytes FROM (
+                     SELECT DISTINCT e.collection_id, m.media_key, m.quota FROM media m
+                     CROSS JOIN media e INDEXED BY media_entries ON e.account_id = m.account_id AND e.dedup_key = m.dedup_key
+                     WHERE m.account_id = ?1 AND m.canonical = 1 AND m.quota > 0 AND e.canonical = 0)
+                   GROUP BY collection_id)
+                 SELECT a.title, s.items, s.bytes FROM sums s JOIN albums a ON a.collection_id = s.collection_id
+                 WHERE a.account_id = ?1 ORDER BY s.bytes DESC",
             )?;
             let rows = statement.query_map([account.as_str()], |row| {
                 Ok(Breakdown { label: row.get(0)?, items: row.get::<_, i64>(1)? as u64, bytes: row.get::<_, i64>(2)? as u64 })

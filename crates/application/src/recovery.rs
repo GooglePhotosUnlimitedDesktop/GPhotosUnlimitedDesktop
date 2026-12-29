@@ -10,7 +10,8 @@ use crate::job::{Job, NewFile, dedup_of, sha1_of};
 use crate::queue::{Finish, new_batch};
 use domain::{
     AccountId, Album, AlbumLink, Eligibility, Ineligible, MediaItem, MediaKind, QuotaCheck, QuotaState, RecoveryItem, RecoveryOptions,
-    RecoveryState, TransferState, TrashEvidence, Validation, Verdict, eligibility, judge_replacement, may_trash_original, metadata_gaps,
+    RecoveryState, TransferState, TrashBlocker, TrashEvidence, Validation, Verdict, eligibility, judge_replacement, may_delete_forever,
+    may_trash_original, metadata_gaps,
 };
 use media_engine::MarkerError;
 use photos_protocol::PROTOCOL_REVISION;
@@ -43,10 +44,19 @@ pub fn plan_totals(items: &[MediaItem]) -> (u64, u64) {
     (items.len() as u64, items.iter().map(|item| item.quota.charged_bytes()).sum())
 }
 
+type AlbumIndex<'a> = HashMap<&'a str, &'a Album>;
+
+fn by_collection(albums: &[Album]) -> AlbumIndex<'_> {
+    albums.iter().map(|album| (album.collection_id.as_str(), album)).collect()
+}
+
+fn links<'a>(albums: &AlbumIndex<'a>, collections: &[String]) -> Vec<Option<&'a Album>> {
+    collections.iter().map(|id| albums.get(id.as_str()).copied()).collect()
+}
+
 impl Hub {
-    fn album_links<'a>(&self, account: &AccountId, albums: &'a [Album], dedup_key: &str) -> Result<Vec<Option<&'a Album>>, HubError> {
-        let ids = self.db.collections_of(account, dedup_key)?;
-        Ok(ids.iter().map(|id| albums.iter().find(|album| album.collection_id == *id)).collect())
+    fn album_links<'a>(&self, account: &AccountId, albums: &AlbumIndex<'a>, dedup_key: &str) -> Result<Vec<Option<&'a Album>>, HubError> {
+        Ok(links(albums, &self.db.collections_of(account, dedup_key)?))
     }
 
     pub fn recovery_status(&self, account: &AccountId) -> Result<RecoveryStatus, HubError> {
@@ -66,7 +76,14 @@ impl Hub {
     /// Classifies the items that cost storage. Reads only.
     pub async fn scan_recovery(&self, account: &AccountId) -> Result<RecoveryPlan, HubError> {
         self.refresh(account).await?;
+        self.plan_recovery(account)
+    }
+
+    /// The same from what this computer knows already. Good enough to look
+    /// at: every item is read again from the server before it is touched.
+    pub fn plan_recovery(&self, account: &AccountId) -> Result<RecoveryPlan, HubError> {
         let albums = self.db.albums(account)?;
+        let (albums, collections) = (by_collection(&albums), self.db.charged_collections(account)?);
         let charged = MediaFilter { charged: true, sort: SortBy::Largest, ..Default::default() };
         let mut excluded: HashMap<Ineligible, (u64, u64)> = HashMap::new();
         let mut plan = RecoveryPlan {
@@ -74,7 +91,7 @@ impl Hub {
             ..Default::default()
         };
         for item in self.db.list_media(account, &charged, i64::MAX as usize, 0)? {
-            match eligibility(&item, &self.album_links(account, &albums, &item.dedup_key)?) {
+            match eligibility(&item, &links(&albums, collections.get(&item.dedup_key).map_or(&[], Vec::as_slice))) {
                 Eligibility::Eligible => plan.eligible.push(item),
                 Eligibility::No(reason) => {
                     let entry = excluded.entry(reason).or_default();
@@ -100,7 +117,12 @@ impl Hub {
             return Err(HubError::Refused("experimental_disabled"));
         }
         crate::error::check_mode(options.mode, true, suspended).map_err(HubError::Refused)?;
+        let mut options = options.clone();
+        options.delete_forever &= options.trash_authorized;
+        // Without the original only a proven copy is acceptable.
+        options.deep_verify |= options.delete_forever;
         let albums = self.db.albums(account)?;
+        let albums = by_collection(&albums);
         let mut recoveries = Vec::with_capacity(items.len());
         for item in items {
             let links = self.album_links(account, &albums, &item.dedup_key)?;
@@ -122,6 +144,7 @@ impl Hub {
                 first_check: None,
                 second_check: None,
                 trash_requested: false,
+                delete_requested: false,
             });
         }
         // The trial is the cheapest item to lose time on: the smallest photo.
@@ -166,6 +189,7 @@ impl Hub {
     pub(crate) fn reset_recovery(&self, item_id: i64) -> Result<(), HubError> {
         if let Some(mut item) = self.db.recovery_item(item_id)?.filter(|item| item.state.is_terminal()) {
             item.item.options.trash_authorized = false;
+            item.item.options.delete_forever = false;
             item.item.deep_verified = false;
             item.item.first_check = None;
             item.item.second_check = None;
@@ -191,8 +215,15 @@ impl Hub {
 }
 
 /// Outcomes that question every further recovery on the account.
-const ALARMING: &[&str] =
-    &["quota_charged", "quota_changed", "blocked_identity_ambiguous", "incompatible_answer", "trash_unconfirmed", "replacement_lost"];
+const ALARMING: &[&str] = &[
+    "quota_charged",
+    "quota_changed",
+    "blocked_identity_ambiguous",
+    "incompatible_answer",
+    "trash_unconfirmed",
+    "delete_unconfirmed",
+    "replacement_lost",
+];
 /// Outcomes that only say something about the item, unless it is the trial.
 const ALARMING_IN_TRIAL: &[&str] =
     &["quota_unknown", "server_deduplicates", "blocked_replacement_missing", "replacement_unavailable", "not_confirmed"];
@@ -366,6 +397,7 @@ impl Job {
             self.poll_pause(attempt).await?;
         }
         stored.item.options.trash_authorized = false;
+        stored.item.options.delete_forever = false;
         self.advance(stored, RecoveryState::RemoteVerifying)
     }
 
@@ -379,8 +411,10 @@ impl Job {
         let key = stored.item.original.media_key.clone();
         let original = self.hub.db.media_by_key(&stored.account, &key)?.ok_or(JobError::Attention("blocked_original_missing"))?;
         let albums = self.hub.db.albums(&stored.account)?;
-        let links =
-            self.hub.album_links(&stored.account, &albums, &original.dedup_key).map_err(|_| JobError::Attention("local_storage"))?;
+        let links = self
+            .hub
+            .album_links(&stored.account, &by_collection(&albums), &original.dedup_key)
+            .map_err(|_| JobError::Attention("local_storage"))?;
         if eligibility(&original, &links) != Eligibility::Eligible || original.dedup_key != stored.item.original.dedup_key {
             return Err(JobError::Attention("item_not_eligible"));
         }
@@ -567,8 +601,8 @@ impl Job {
         Ok(stored.item.albums.iter().filter(|album| !present.contains(&album.collection_id)).cloned().collect())
     }
 
-    async fn trash_original(&self, stored: &mut StoredRecovery) -> Result<(), JobError> {
-        self.refresh().await?;
+    /// Asks `gate` with what the library and the disk say now.
+    fn judge(&self, stored: &StoredRecovery, gate: Gate, authorized: bool) -> Result<Result<(), TrashBlocker>, JobError> {
         let db = &self.hub.db;
         let item = &stored.item;
         let original = db.media_by_key(&stored.account, &item.original.media_key)?;
@@ -586,7 +620,7 @@ impl Job {
         let now = db.collections_of(&stored.account, &item.original.dedup_key)?;
         let albums_ok = now.iter().all(|id| known.contains(id))
             && new.as_ref().is_some_and(|new| self.missing_albums(stored, &new.dedup_key).is_ok_and(|missing| missing.is_empty()));
-        may_trash_original(&TrashEvidence {
+        Ok(gate(&TrashEvidence {
             job_account: &stored.account,
             client_account: self.api.account(),
             reviewed: &item.original,
@@ -599,19 +633,23 @@ impl Job {
             deep_verified: item.deep_verified,
             albums_restored: albums_ok,
             recoverable_copy_exists: local_ok || item.deep_verified,
-            authorized: item.options.trash_authorized,
+            authorized,
             first_check: item.first_check,
             second_check: item.second_check,
             settle_ms: self.settle_ms(),
-        })
-        .map_err(|blocker| {
+        }))
+    }
+
+    async fn trash_original(&self, stored: &mut StoredRecovery) -> Result<(), JobError> {
+        self.refresh().await?;
+        self.judge(stored, may_trash_original, stored.item.options.trash_authorized)?.map_err(|blocker| {
             tracing::warn!(id = stored.id, blocker = blocker.code(), "original kept");
             JobError::Attention("original_kept")
         })?;
         self.check()?;
         // The watchdog may have stopped the account since this item started.
         self.check_not_suspended()?;
-        let dedup_key = item.original.dedup_key.clone();
+        let dedup_key = stored.item.original.dedup_key.clone();
         stored.item.trash_requested = true;
         self.advance(stored, RecoveryState::TrashRequested)?;
         // Sent once. Whatever the answer, the library decides what happened.
@@ -629,6 +667,40 @@ impl Job {
         Err(JobError::Attention("trash_unconfirmed"))
     }
 
+    /// Deletes the trashed original for good, only it, after every check was
+    /// made once more. Any doubt leaves it in the trash.
+    async fn delete_original(&self, stored: &mut StoredRecovery) -> Result<(), JobError> {
+        self.refresh().await?;
+        let key = stored.item.original.media_key.clone();
+        if self.hub.db.media_by_key(&stored.account, &key)?.is_none() {
+            return Ok(());
+        }
+        // After a restart the first request may still have worked: only look.
+        if !stored.item.delete_requested {
+            let authorized = stored.item.options.trash_authorized && stored.item.options.delete_forever;
+            self.judge(stored, may_delete_forever, authorized)?.map_err(|blocker| {
+                tracing::warn!(id = stored.id, blocker = blocker.code(), "original kept in the trash");
+                JobError::Attention("original_in_trash")
+            })?;
+            self.check()?;
+            self.check_not_suspended()?;
+            stored.item.delete_requested = true;
+            self.advance(stored, RecoveryState::RemoteRemovalVerified)?;
+            // Sent once, like the trash request.
+            if let Err(error) = self.api.delete_forever(std::slice::from_ref(&stored.item.original.dedup_key)).await {
+                tracing::warn!(id = stored.id, code = crate::error::api_code(&error), "delete request unclear");
+            }
+        }
+        for attempt in 0..self.hub.tuning.polls {
+            self.hub.refresh(&stored.account).await.map_err(|_| JobError::Transient("network"))?;
+            if self.hub.db.media_by_key(&stored.account, &key)?.is_none() {
+                return Ok(());
+            }
+            tokio::time::sleep(self.hub.tuning.poll * 2u32.pow(attempt.min(3))).await;
+        }
+        Err(JobError::Attention("delete_unconfirmed"))
+    }
+
     async fn finish(&self, stored: &mut StoredRecovery) -> Result<Finish, JobError> {
         use RecoveryState as S;
         if stored.state == S::OriginalTrashed {
@@ -643,6 +715,9 @@ impl Job {
             self.advance(stored, S::RemoteRemovalVerified)?;
         }
         if stored.state == S::RemoteRemovalVerified {
+            if stored.item.options.delete_forever {
+                self.delete_original(stored).await?;
+            }
             self.advance(stored, S::CleaningLocalCache)?;
         }
         self.hub.remove_recovery_files(stored).map_err(|_| JobError::Transient("cache_cleanup"))?;
@@ -652,6 +727,8 @@ impl Job {
         Ok(Finish::Done)
     }
 }
+
+type Gate = fn(&TrashEvidence<'_>) -> Result<(), TrashBlocker>;
 
 /// Hash and size the uploaded copy must have.
 fn expected_copy(stored: &StoredRecovery) -> Result<([u8; 20], u64), JobError> {

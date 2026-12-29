@@ -12,7 +12,7 @@ pub use account::{AccountId, Profile, normalize_email};
 pub use media::{Album, AlbumSharing, MediaItem, MediaKind, Origin, QuotaState, dedup_key_from_sha1, sha1_from_dedup_key};
 pub use recovery::{
     AlbumLink, Eligibility, Ineligible, QuotaCheck, RecoveryItem, RecoveryOptions, RecoveryState, TrashBlocker, TrashEvidence, Verdict,
-    eligibility, judge_replacement, may_trash_original, metadata_gaps,
+    eligibility, judge_replacement, may_delete_forever, may_trash_original, metadata_gaps,
 };
 pub use settings::{
     AccountSettings, AlbumChoice, BackupFilter, BackupRule, Concurrency, FileKinds, GlobalSettings, InvalidSize, Language, OutputLayout,

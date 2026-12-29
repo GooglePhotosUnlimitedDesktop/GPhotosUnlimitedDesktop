@@ -150,6 +150,10 @@ impl PhotosApi for Governed {
         self.small(self.api.restore(dedup_keys)).await
     }
 
+    async fn delete_forever(&self, dedup_keys: &[String]) -> Result<()> {
+        self.small(self.api.delete_forever(dedup_keys)).await
+    }
+
     async fn set_caption(&self, dedup_key: &str, caption: &str) -> Result<()> {
         self.small(self.api.set_caption(dedup_key, caption)).await
     }

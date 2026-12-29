@@ -4,14 +4,18 @@
 use crate::services;
 use application::{Event, Hub, Live, Notice, Update};
 use domain::{AccountId, GlobalSettings, Profile};
+use futures_util::future::{Either, select};
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Global};
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use storage::QueueTotals;
-use tokio::sync::broadcast::error::TryRecvError;
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::mpsc;
 
 const TICK: Duration = Duration::from_millis(250);
 const MEASURE: Duration = Duration::from_secs(1);
+const IDLE_MEASURE: Duration = Duration::from_secs(5);
 
 /// Something to read again. Bursts of the same change arrive as one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,37 +90,66 @@ impl Session {
     }
 
     fn listen(hub: Arc<Hub>, cx: &mut Context<Self>) {
-        let mut events = hub.subscribe();
+        // Handed over by the runtime: the core reports from many threads, and
+        // only the runtime itself wakes the window. A full channel makes the
+        // core's own one overflow, which is noticed and answered.
+        let mut source = hub.subscribe();
+        let (sender, mut events) = mpsc::channel(256);
+        services::runtime(cx).spawn(async move {
+            loop {
+                let event = match source.recv().await {
+                    Ok(event) => Some(event),
+                    Err(RecvError::Lagged(_)) => None,
+                    Err(RecvError::Closed) => break,
+                };
+                if sender.send(event).await.is_err() {
+                    break;
+                }
+            }
+        });
         cx.spawn(async move |session, cx| {
             let mut measured = Instant::now();
+            let mut busy = false;
             loop {
-                cx.background_executor().timer(TICK).await;
+                // Asleep until something happens; only running transfers are
+                // measured every second.
+                let measure = cx.background_executor().timer(if busy { MEASURE } else { IDLE_MEASURE });
+                let mut first = match select(pin!(events.recv()), measure).await {
+                    Either::Left((event, _)) => {
+                        // Changes come in bursts, and are answered together.
+                        cx.background_executor().timer(TICK).await;
+                        event
+                    }
+                    Either::Right(_) => None,
+                };
                 let mut changes: Vec<Changed> = Vec::new();
                 let mut add = |change| {
                     if !changes.contains(&change) {
                         changes.push(change);
                     }
                 };
-                loop {
-                    match events.try_recv() {
-                        Ok(Event::Accounts) => add(Changed::Accounts),
-                        Ok(Event::Settings) => add(Changed::Settings),
-                        Ok(Event::Library(account)) => add(Changed::Library(account)),
-                        Ok(Event::Transfers) => add(Changed::Transfers),
-                        Ok(Event::Backup) => add(Changed::Backup),
-                        Ok(Event::Notice(notice)) => add(Changed::Notice(notice)),
-                        Err(TryRecvError::Lagged(_)) => {
+                while let Some(event) = first.take().or_else(|| events.try_recv().ok()) {
+                    match event {
+                        Some(Event::Accounts) => add(Changed::Accounts),
+                        Some(Event::Settings) => add(Changed::Settings),
+                        Some(Event::Library(account)) => add(Changed::Library(account)),
+                        Some(Event::Transfers) => add(Changed::Transfers),
+                        Some(Event::Backup) => add(Changed::Backup),
+                        Some(Event::Notice(notice)) => add(Changed::Notice(notice)),
+                        None => {
                             // Too much happened to follow it: read everything.
                             [Changed::Accounts, Changed::Settings, Changed::Transfers, Changed::Backup].into_iter().for_each(&mut add);
                             for profile in hub.profiles().unwrap_or_default() {
                                 add(Changed::Library(profile.id));
                             }
                         }
-                        Err(TryRecvError::Empty | TryRecvError::Closed) => break,
                     }
                 }
                 let live =
                     (measured.elapsed() >= MEASURE).then(|| (hub.live(), std::mem::replace(&mut measured, Instant::now()).elapsed()));
+                if let Some((live, _)) = &live {
+                    busy = !live.running.is_empty();
+                }
                 if changes.is_empty() && live.is_none() {
                     continue;
                 }
@@ -160,12 +193,15 @@ impl Session {
             (self.upload_speed, self.download_speed, self.live) = (up, down, live);
             if !idle {
                 cx.emit(Changed::Live);
+                cx.notify();
             }
+        }
+        if !changes.is_empty() {
+            cx.notify();
         }
         for change in changes {
             cx.emit(change);
         }
-        cx.notify();
     }
 }
 

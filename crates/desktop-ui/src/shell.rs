@@ -7,7 +7,7 @@ use crate::session::{Changed, Session, session};
 use crate::widgets::empty;
 use crate::{services, text, theme};
 use application::Notice;
-use domain::{Language, ThemeChoice};
+use domain::{AccountId, Language, ThemeChoice};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button as KitButton, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -68,9 +68,9 @@ const LARGE: Pixels = px(1200.);
 
 pub struct Shell {
     destination: Destination,
-    /// Open pages. All of them belong to the current account: switching
-    /// drops them, so a selection never acts on another account.
-    open: HashMap<Destination, AnyView>,
+    /// Open pages, each account with its own: work goes on where it was left
+    /// after switching, and a selection never acts on another account.
+    open: HashMap<(Option<AccountId>, Destination), AnyView>,
     /// What the user chose. Unset, it follows the width of the window.
     collapsed: Option<bool>,
     /// Whether the window was in the large class when last drawn.
@@ -88,10 +88,15 @@ impl Shell {
         let mut account = session.read(cx).account.clone();
         cx.subscribe_in(&session, window, move |this, session, change: &Changed, window, cx| match change {
             Changed::Accounts => {
-                let now = session.read(cx).account.clone();
+                let state = session.read(cx);
+                this.open.retain(|(owner, _), _| owner.as_ref().is_none_or(|owner| state.profile(owner).is_some()));
+                let now = state.account.clone();
                 if now != account {
+                    let signed_in = now.as_ref().and_then(|now| state.profile(now)).is_some_and(|profile| !profile.needs_sign_in);
                     account = now;
-                    this.open.clear();
+                    if signed_in {
+                        refresh(window, cx);
+                    }
                 }
                 cx.notify();
             }
@@ -136,13 +141,14 @@ impl Shell {
     }
 
     fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        if let Some(view) = self.open.get(&self.destination) {
+        let account = session(cx).read(cx).account.clone();
+        let key = (account.clone().filter(|_| self.destination.is_of_an_account()), self.destination);
+        if let Some(view) = self.open.get(&key) {
             return view.clone().into_any_element();
         }
-        let account = session(cx).read(cx).account.clone();
         match pages::build(self.destination, account, window, cx) {
             Some(view) => {
-                self.open.insert(self.destination, view.clone());
+                self.open.insert(key, view.clone());
                 view.into_any_element()
             }
             None => v_flex()

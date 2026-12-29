@@ -6,7 +6,7 @@
 
 /// Raised whenever messages change in a way that can alter how the server
 /// treats uploads. Earlier trial results stop counting.
-pub const PROTOCOL_REVISION: u32 = 1;
+pub const PROTOCOL_REVISION: u32 = 2;
 
 pub mod endpoints;
 pub mod library;
