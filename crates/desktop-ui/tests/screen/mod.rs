@@ -82,7 +82,8 @@ impl Screen {
     /// is simulated.
     pub fn wait(&self, cx: &mut TestAppContext, what: &str, mut done: impl FnMut(&mut Window, &mut App) -> bool) {
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(10) {
+        // Long, since the computers of the CI can be many times slower.
+        while start.elapsed() < Duration::from_secs(60) {
             cx.executor().advance_clock(Duration::from_millis(300));
             cx.run_until_parked();
             if self.update(cx, &mut done) {
@@ -90,7 +91,8 @@ impl Screen {
             }
             self.turn();
         }
-        panic!("still waiting for {what}");
+        let work: Vec<_> = self.world.transfers(&self.world.a).into_iter().map(|t| (t.state, t.error)).collect();
+        panic!("still waiting for {what}; the transfers: {work:?}");
     }
 
     /// Time for the window to show what the core already did.
