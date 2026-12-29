@@ -288,25 +288,27 @@ async fn a_long_upload_is_not_cut_while_it_moves() {
     let (address, begun) = upload_server(|mut stream, _| {
         Box::pin(async move {
             use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-            // Reads slowly: the connection itself is what takes long.
+            // 12 MiB/s, however small the reads are: the connection
+            // itself is what takes long.
             let mut left = 24 << 20;
             let mut part = vec![0; 1 << 20];
             while left > 0 {
-                left -= stream.read(&mut part).await.unwrap();
-                tokio::time::sleep(Duration::from_millis(15)).await;
+                let read = stream.read(&mut part).await.unwrap();
+                left -= read;
+                tokio::time::sleep(Duration::from_secs_f64(read as f64 / f64::from(12 << 20))).await;
             }
             stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n\x08\x02\x12\x01\x09").await.unwrap();
         })
     })
     .await;
-    let mut options = HttpOptions { quiet: Duration::from_millis(200), ..options(&auth) };
+    let mut options = HttpOptions { quiet: Duration::from_secs(1), ..options(&auth) };
     options.endpoints.upload = address;
     let api = GooglePhotos::new(Credential::parse(CREDENTIAL).unwrap(), options).unwrap();
     let file = tempfile::NamedTempFile::new().unwrap();
     file.as_file().set_len(24 << 20).unwrap();
     let start = std::time::Instant::now();
     let sent = api.upload(file.path(), 24 << 20, &[0; 20], Arc::new(Slow(Duration::from_millis(5)))).await;
-    assert!(start.elapsed() > Duration::from_millis(400), "longer than the allowed silence: {:?}", start.elapsed());
+    assert!(start.elapsed() > Duration::from_secs(1), "longer than the allowed silence: {:?}", start.elapsed());
     sent.unwrap();
     assert_eq!(begun.load(Ordering::SeqCst), 1, "it never starts over");
 }
