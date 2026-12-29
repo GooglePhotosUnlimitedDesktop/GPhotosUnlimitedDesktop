@@ -57,6 +57,8 @@ pub fn window_options(cx: &App) -> WindowOptions {
         window_min_size: Some(size(px(600.), px(560.))),
         // The name of the desktop entry, which gives the window its icon on Linux.
         app_id: Some(crate::NAME.into()),
+        // Drawn by the title bar itself, but read by the taskbar and the window switcher.
+        titlebar: Some(TitlebarOptions { title: Some(crate::NAME.into()), ..TitleBar::title_bar_options() }),
         ..TitleBar::window_options()
     }
 }

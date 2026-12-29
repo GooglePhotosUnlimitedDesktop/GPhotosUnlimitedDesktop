@@ -13,6 +13,12 @@ use gpui_kit::{ElementId, ExternalPaths, FileDropEvent, PlatformInput, TestAppCo
 use screen::{LANGUAGE, Screen, some_photos};
 
 #[gpui_kit::test]
+fn the_window_has_the_name_of_the_program(cx: &mut TestAppContext) {
+    let options = cx.update(|cx| desktop_ui::shell::window_options(cx));
+    assert_eq!(options.titlebar.and_then(|bar| bar.title).as_deref(), Some("GPhotosUnlimitedDesktop"));
+}
+
+#[gpui_kit::test]
 fn every_page_opens_in_both_languages(cx: &mut TestAppContext) {
     let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);

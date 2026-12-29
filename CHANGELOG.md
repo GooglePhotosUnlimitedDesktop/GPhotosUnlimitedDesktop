@@ -41,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The taskbar and the window switcher show the name of the program.
 - Photos are selected with their box again.
 - Pausing or cancelling an upload no longer waits for a slow server.
 - Boxes in table rows are no longer cut.
