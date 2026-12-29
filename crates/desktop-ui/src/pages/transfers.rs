@@ -16,6 +16,7 @@ use gpui_kit::*;
 use gpui_kit_material::components::MaterialMenuItem;
 use rust_i18n::t;
 use std::collections::HashMap;
+use std::time::Duration;
 
 /// More rows than anyone reads; the export has all of them.
 const LIMIT: usize = 5000;
@@ -62,6 +63,10 @@ fn state_text(row: &Row) -> String {
     }
 }
 
+fn took(row: &Row) -> Duration {
+    Duration::from_millis(row.record.took_ms(storage::now_ms()))
+}
+
 fn view() -> View<Row> {
     let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("transfers", key)).width(px(width)).sortable();
     View {
@@ -72,6 +77,7 @@ fn view() -> View<Row> {
             column("size", 90.),
             column("kind", 130.),
             column("account", 150.),
+            column("time", 90.),
             column("attempts", 90.),
             column("updated", 140.),
         ],
@@ -83,7 +89,8 @@ fn view() -> View<Row> {
             3 => text::bytes(row.record.size),
             4 => text::dynamic("transfer_kind", row.record.payload.kind().as_str()),
             5 => row.owner.clone(),
-            6 => text::count(row.record.attempts.into()),
+            6 => Some(took(row)).filter(|took| !took.is_zero()).map(text::clock).unwrap_or_default(),
+            7 => text::count(row.record.attempts.into()),
             _ => text::date_time(row.record.updated_at_ms),
         },
         order: |row, column| match column {
@@ -93,7 +100,8 @@ fn view() -> View<Row> {
             3 => Order::Number(row.record.size as i64),
             4 => Order::Text(row.record.payload.kind().as_str().into()),
             5 => Order::Text(row.owner.to_lowercase()),
-            6 => Order::Number(row.record.attempts.into()),
+            6 => Order::Number(took(row).as_millis() as i64),
+            7 => Order::Number(row.record.attempts.into()),
             _ => Order::Number(row.record.updated_at_ms),
         },
         draw: Some(|row, column, _, cx| match column {
@@ -341,8 +349,21 @@ impl Render for Transfers {
         let numbers = figures()
             .child(figure(text::speed(state.upload_speed), t!("transfers.uploading"), cx))
             .child(figure(text::speed(state.download_speed), t!("transfers.downloading"), cx))
-            .child(figure(text::count(state.live.running.iter().filter(|r| !r.parked).count() as u64), t!("transfers.now"), cx))
-            .child(figure(text::bytes(state.live.cache_in_use), t!("transfers.cache"), cx));
+            .child(figure(text::bytes(state.live.cache_in_use), t!("transfers.cache"), cx))
+            .when_some(state.pace.elapsed(), |this, elapsed| {
+                let left = state.pace.left();
+                let ends = left.map(|left| t!("transfers.left_until", at = text::done_at(left)));
+                let left = left.map_or_else(|| "–".to_owned(), |left| text::duration(left.as_secs()));
+                this.child(figure(text::clock(elapsed), t!("transfers.elapsed"), cx)).child(figure(
+                    left,
+                    ends.unwrap_or_else(|| t!("transfers.left")),
+                    cx,
+                ))
+            })
+            .when_some(state.pace.last(), |this, last| {
+                let what = text::counted(&t!("transfers.took", n = text::count(last.items)));
+                this.child(figure(text::clock(last.took), what, cx))
+            });
         let counts = [
             totals.running + totals.queued + totals.paused,
             totals.awaiting_review + totals.needs_attention + totals.failed,

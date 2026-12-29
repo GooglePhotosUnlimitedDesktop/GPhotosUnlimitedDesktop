@@ -1,10 +1,22 @@
-//! Every sentence the interface asks for exists, in both languages and with
+//! Every sentence the interface asks for exists, in every language and with
 //! the same values to fill in.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const LOCALES: &str = include_str!("../locales/app.yml");
+
+/// The languages with a file of their own.
+const OTHERS: [(&str, &str); 8] = [
+    ("es", include_str!("../locales/es.yml")),
+    ("fr", include_str!("../locales/fr.yml")),
+    ("de", include_str!("../locales/de.yml")),
+    ("id", include_str!("../locales/id.yml")),
+    ("ru", include_str!("../locales/ru.yml")),
+    ("hi", include_str!("../locales/hi.yml")),
+    ("zh-CN", include_str!("../locales/zh-CN.yml")),
+    ("ja", include_str!("../locales/ja.yml")),
+];
 
 /// Sentences by key, as English and Portuguese.
 fn sentences() -> BTreeMap<String, (String, String)> {
@@ -37,10 +49,41 @@ fn values(text: &str) -> BTreeSet<&str> {
     text.split("%{").skip(1).filter_map(|rest| rest.split_once('}')).map(|(name, _)| name).collect()
 }
 
+/// The words to choose from by number, such as `{item|items}`.
+fn forms(text: &str) -> Vec<usize> {
+    let braces = text.match_indices('{').filter(|(at, _)| !text[..*at].ends_with('%'));
+    braces.map(|(at, _)| text[at..].split('}').next().unwrap().split('|').count()).collect()
+}
+
 #[test]
-fn both_languages_fill_in_the_same_values() {
-    for (key, (english, portuguese)) in sentences() {
-        assert_eq!(values(&english), values(&portuguese), "{key}");
+fn every_language_says_everything_with_the_same_values() {
+    let all = sentences();
+    for (key, (english, portuguese)) in &all {
+        assert_eq!(values(english), values(portuguese), "{key}");
+        assert!(forms(english).iter().chain(&forms(portuguese)).all(|n| *n == 2), "{key}");
+    }
+    assert_eq!(OTHERS.len() + 2, desktop_ui::text::LANGUAGES.len());
+    for (tag, file) in OTHERS {
+        assert!(desktop_ui::text::LANGUAGES.iter().any(|(_, known, _)| *known == tag), "{tag}");
+        let expected = match tag {
+            "ru" => 3,
+            "id" | "zh-CN" | "ja" => 0,
+            _ => 2,
+        };
+        let mut known = BTreeSet::new();
+        for line in file.lines().skip(1).filter(|line| !line.is_empty()) {
+            let (key, text) = line.split_once(": ").unwrap();
+            let (key, text): (String, String) = (serde_json::from_str(key).unwrap(), serde_json::from_str(text).unwrap());
+            let (english, _) = all.get(&key).unwrap_or_else(|| panic!("{tag}: {key} is not used"));
+            assert!(!text.trim().is_empty(), "{tag}: {key}");
+            assert_eq!(values(english), values(&text), "{tag}: {key}");
+            assert!(forms(&text).iter().all(|n| *n == expected), "{tag}: {key} has the wrong number of forms");
+            // What the program really shows, not only what the file has.
+            assert_eq!(desktop_ui::text::in_language(tag, &key), text, "{tag}: {key}");
+            assert!(known.insert(key), "{tag}: a key appears twice");
+        }
+        let missing: Vec<_> = all.keys().filter(|key| !known.contains(*key)).collect();
+        assert!(missing.is_empty(), "{tag} lacks {missing:#?}");
     }
 }
 

@@ -51,11 +51,11 @@ fn fill(server: &fake::Server, seed: u64, items: u64) {
     }
 }
 
-async fn prepare(world: &World) {
+async fn prepare(world: &World, slow: bool) {
     let hub = &world.hub;
     fill(&world.server_a, 1, 4000);
     fill(&world.server_b, 2, 300);
-    world.server_a.state().upload_delay = std::time::Duration::from_millis(700);
+    world.server_a.state().upload_delay = std::time::Duration::from_millis(if slow { 6000 } else { 700 });
     hub.rename_account(&world.a, "Family").unwrap();
     hub.rename_account(&world.b, "Work").unwrap();
     for account in [&world.a, &world.b] {
@@ -112,12 +112,16 @@ fn main() {
     } else {
         ThemeChoice::Light
     };
-    let language = if has("pt") { Language::BrazilianPortuguese } else { Language::English };
+    // By the start of its tag: "pt", "es", "zh".
+    let known = text::LANGUAGES.iter().find(|(_, tag, _)| has(tag.split('-').next().unwrap_or(tag)));
+    let language = known.map_or(Language::English, |(language, ..)| *language);
 
+    // Transfers that last, to see their progress.
+    let slow = has("slow");
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let world = runtime.block_on(async {
         let world = World::new().await;
-        prepare(&world).await;
+        prepare(&world, slow).await;
         world
     });
     world

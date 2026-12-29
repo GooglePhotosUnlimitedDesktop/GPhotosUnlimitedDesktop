@@ -193,11 +193,8 @@ impl Render for Settings {
         let current = session(cx).read(cx).settings.clone();
         let label = |key: &str| text::dynamic("settings", key);
         let field = |field: &Entity<Field>| div().w(px(140.)).child(field.clone());
-        let languages = vec![
-            (Language::System, label("system")),
-            (Language::English, "English".into()),
-            (Language::BrazilianPortuguese, "Português (Brasil)".into()),
-        ];
+        let own_names = text::LANGUAGES.map(|(language, _, name)| (language, name.to_owned()));
+        let languages = std::iter::once((Language::System, label("system"))).chain(own_names).collect();
         let themes = vec![
             (ThemeChoice::System, label("system")),
             (ThemeChoice::Light, label("light")),

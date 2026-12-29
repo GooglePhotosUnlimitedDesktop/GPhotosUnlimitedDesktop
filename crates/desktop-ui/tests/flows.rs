@@ -181,6 +181,7 @@ fn a_photo_opens_and_its_menu_works(cx: &mut TestAppContext) {
     let server = screen.world.server_a.clone();
     let key = server.active()[1].media_key.clone();
     screen.go(cx, Destination::Library);
+    screen.wait(cx, "the photo", |window, _| window.try_find(named(format!("select-{key}"))).is_some());
     screen.settle(cx);
     let at = screen.update(cx, |window, _| window.find(named(format!("select-{key}"))).bounds().center())
         + gpui_kit::point(gpui_kit::px(80.), gpui_kit::px(60.));

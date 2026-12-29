@@ -6,7 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Desktop window with 14 pages, four themes, English and Brazilian Portuguese.
+- Desktop window with 14 pages and four themes.
+- Ten languages: English, Brazilian Portuguese, Spanish, French, German,
+  Indonesian, Russian, Hindi, Simplified Chinese and Japanese, each with its own
+  plurals, number separators and date order. The last eight were not reviewed by
+  native speakers yet.
+- Transfers show how long the work has taken, how much time is left and when it
+  should end, and, once it is over, how long it really took. Each transfer has
+  its own time. Pauses and waiting in the queue do not count.
 - Several accounts with isolated queues, settings, history and credentials.
 - Library with search, filters, albums, favorites, archive, trash and restore.
 - Uploads and downloads with resume, integrity checks and adaptive limits.
@@ -70,6 +77,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Quota recovery scrolls as a whole in a low window, where its options were left
+  with a strip that hid them.
 - The button that folds the sidebar answers to the mouse on Windows. It was on
   the title bar, where a press moves the window; it is now at the top of the page.
 - An original never stays in the trash for a copy that is not free: the copy is

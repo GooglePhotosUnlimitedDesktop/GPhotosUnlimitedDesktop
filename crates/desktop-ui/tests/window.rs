@@ -19,12 +19,12 @@ fn the_window_has_the_name_of_the_program(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn every_page_opens_in_both_languages(cx: &mut TestAppContext) {
+fn every_page_opens_in_every_language(cx: &mut TestAppContext) {
     let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
-    for language in [Language::English, Language::BrazilianPortuguese] {
+    for (language, tag, _) in text::LANGUAGES {
         screen.world.hub.update_settings(|settings| settings.language = language).unwrap();
-        let title = if language == Language::English { "Transfers" } else { "Transferências" };
+        let title = text::in_language(tag, "nav.transfers");
         screen.wait(cx, "the language", |_, _| Destination::Transfers.title() == title);
         for page in Destination::ALL {
             screen.go(cx, page);
@@ -356,7 +356,10 @@ fn the_sidebar_folds_from_the_top_of_the_page(cx: &mut TestAppContext) {
     let screen = Screen::open(cx, some_photos);
     let place = |id: &'static str, cx: &mut TestAppContext| screen.update(cx, |window, _| window.find(id).bounds());
     let open = place("toggle-sidebar", cx);
+    // Only Windows and some Linux desktops draw their buttons inside the window.
+    #[cfg(windows)]
     assert!(open.top() >= place("close", cx).bottom(), "{open:?} is on the title bar");
+    assert!(open.top() >= gpui_kit::component::TITLE_BAR_HEIGHT, "{open:?} is on the title bar");
     assert!(open.right() <= place("account", cx).left() && open.left() >= px(240.), "{open:?} is not first on the page");
     screen.click(cx, "toggle-sidebar");
     screen.settle(cx);

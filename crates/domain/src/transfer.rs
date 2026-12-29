@@ -115,4 +115,15 @@ pub struct TransferRecord {
     pub round: u32,
     /// Earliest time of the next automatic attempt. Zero: no wait.
     pub next_attempt_ms: i64,
+    /// When it began to run, while it does.
+    pub began_at_ms: Option<i64>,
+    /// Time it ran before, without its time in the queue.
+    pub worked_ms: u64,
+}
+
+impl TransferRecord {
+    /// How long the work on it took until now.
+    pub fn took_ms(&self, now_ms: i64) -> u64 {
+        self.worked_ms + self.began_at_ms.map_or(0, |began| now_ms.saturating_sub(began).max(0) as u64)
+    }
 }

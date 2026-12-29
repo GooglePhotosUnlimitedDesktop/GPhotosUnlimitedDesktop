@@ -72,7 +72,6 @@ common.minutes:
 common.hours:
   en: "%{h} h %{m} min"
   pt-BR: "%{h} h %{m} min"
-
 nav.overview:
   en: "Overview"
   pt-BR: "Visão geral"
@@ -127,7 +126,6 @@ nav.group_tools:
 nav.group_application:
   en: "Application"
   pt-BR: "Aplicativo"
-
 shell.no_account:
   en: "No account"
   pt-BR: "Nenhuma conta"
@@ -152,7 +150,9 @@ shell.cache:
 shell.unofficial:
   en: "Unofficial, not affiliated with Google"
   pt-BR: "Não oficial, sem vínculo com o Google"
-
+shell.left:
+  en: "%{time} left"
+  pt-BR: "faltam %{time}"
 overview.usage:
   en: "What takes up storage"
   pt-BR: "O que ocupa armazenamento"
@@ -228,7 +228,6 @@ overview.history:
 overview.export:
   en: "Export"
   pt-BR: "Exportar"
-
 upload.drop:
   en: "Drop photos, videos or folders here"
   pt-BR: "Solte fotos, vídeos ou pastas aqui"
@@ -307,7 +306,6 @@ upload.nothing:
 upload.queued:
   en: "%{n} {upload|uploads} queued."
   pt-BR: "%{n} {envio|envios} na fila."
-
 mode.original:
   en: "Original quality"
   pt-BR: "Qualidade original"
@@ -323,7 +321,6 @@ mode.unmetered_notice:
 mode.unmetered_disabled:
   en: "This mode is experimental and turned off. Turn it on in Settings first."
   pt-BR: "Este modo é experimental e está desativado. Ative-o antes em Configurações."
-
 accounts.hint:
   en: "Credentials are kept in the operating system's credential store."
   pt-BR: "As credenciais ficam no cofre de credenciais do sistema operacional."
@@ -405,7 +402,6 @@ accounts.remove_title:
 accounts.remove_text:
   en: "Its transfers stop, and its credentials, settings and history are deleted from this computer. Your photos stay in Google Photos and in your folders."
   pt-BR: "As transferências param, e as credenciais, configurações e histórico são apagados deste computador. Suas fotos continuam no Google Fotos e nas suas pastas."
-
 backup.empty:
   en: "No folders yet"
   pt-BR: "Nenhuma pasta ainda"
@@ -526,7 +522,6 @@ backup.clean_accept:
 backup.cleaned:
   en: "%{n} {file|files} moved to the recycle bin (%{size}); %{kept} kept."
   pt-BR: "%{n} {arquivo movido|arquivos movidos} para a Lixeira (%{size}); %{kept} {mantido|mantidos}."
-
 downloads.what:
   en: "What to download"
   pt-BR: "O que baixar"
@@ -602,7 +597,6 @@ downloads.queued:
 downloads.nothing:
   en: "There is nothing to download."
   pt-BR: "Não há nada para baixar."
-
 library.search:
   en: "Search by name or caption"
   pt-BR: "Buscar por nome ou legenda"
@@ -759,7 +753,6 @@ library.original:
 library.compressed:
   en: "Storage saver"
   pt-BR: "Economia de armazenamento"
-
 column.name:
   en: "Name"
   pt-BR: "Nome"
@@ -817,7 +810,6 @@ column.issues:
 column.folder:
   en: "Folder"
   pt-BR: "Pasta"
-
 kind.photo:
   en: "Photos"
   pt-BR: "Fotos"
@@ -827,7 +819,6 @@ kind.video:
 kind.unknown:
   en: "Unknown"
   pt-BR: "Desconhecido"
-
 month.1:
   en: "January"
   pt-BR: "Janeiro"
@@ -864,7 +855,6 @@ month.11:
 month.12:
   en: "December"
   pt-BR: "Dezembro"
-
 recovery.hint:
   en: "Replaces charged items with copies that do not count."
   pt-BR: "Troca itens cobrados por cópias que não contam."
@@ -1045,7 +1035,6 @@ recovery.check_unavailable:
 recovery.check_ambiguous:
   en: "Unclear which item"
   pt-BR: "Item ambíguo"
-
 recovery_state.pending:
   en: "Waiting"
   pt-BR: "Aguardando"
@@ -1106,7 +1095,6 @@ recovery_state.needs_attention:
 recovery_state.cancelled:
   en: "Cancelled"
   pt-BR: "Cancelado"
-
 ineligible.not_charged:
   en: "Already free"
   pt-BR: "Já gratuitos"
@@ -1137,7 +1125,6 @@ ineligible.no_content_hash:
 ineligible.shared_album:
   en: "In shared albums"
   pt-BR: "Em álbuns compartilhados"
-
 replicate.hint:
   en: "From %{account} to another of your accounts"
   pt-BR: "De %{account} para outra conta sua"
@@ -1177,7 +1164,6 @@ replicate.start:
 replicate.queued:
   en: "%{n} {copy|copies} queued."
   pt-BR: "%{n} {cópia|cópias} na fila."
-
 duplicates.here:
   en: "On this computer"
   pt-BR: "Neste computador"
@@ -1241,7 +1227,6 @@ duplicates.recycle_text:
 duplicates.recycled:
   en: "%{n} {file|files} moved, %{kept} kept."
   pt-BR: "%{n} {arquivo movido|arquivos movidos}, %{kept} {mantido|mantidos}."
-
 metadata.hint:
   en: "Reads local files. Corrections go to copies."
   pt-BR: "Lê arquivos locais. As correções vão para cópias."
@@ -1326,7 +1311,6 @@ metadata.place_hint:
 metadata.correct_hint:
   en: "Only JPEG copies can be corrected. The originals are not touched."
   pt-BR: "Somente cópias JPEG podem ser corrigidas. Os originais não são tocados."
-
 doctor.hint:
   en: "Checks the account, its folders and its transfers. Changes nothing."
   pt-BR: "Confere a conta, as pastas e as transferências. Não altera nada."
@@ -1420,7 +1404,6 @@ doctor.rebuild_name:
 doctor.rebuild_hint:
   en: "Replaces the local index with a fresh one. Useful when numbers look wrong."
   pt-BR: "Substitui o índice local por um novo. Útil quando os números parecem errados."
-
 folder.backed_up:
   en: "Backed up"
   pt-BR: "Com backup"
@@ -1448,7 +1431,6 @@ folder.unsupported:
 folder.filtered:
   en: "Left out by filters"
   pt-BR: "Fora dos filtros"
-
 finding.session_ok:
   en: "Signed in, and Google Photos answers."
   pt-BR: "Conectado, e o Google Fotos responde."
@@ -1494,7 +1476,6 @@ finding.disk_unknown:
 finding.folder_missing:
   en: "This folder is not available: %{value}"
   pt-BR: "Esta pasta não está disponível: %{value}"
-
 transfers.name:
   en: "Name"
   pt-BR: "Nome"
@@ -1537,9 +1518,6 @@ transfers.uploading:
 transfers.downloading:
   en: "Download"
   pt-BR: "Download"
-transfers.now:
-  en: "Running"
-  pt-BR: "Em andamento"
 transfers.cache:
   en: "Temporary space"
   pt-BR: "Espaço temporário"
@@ -1597,7 +1575,6 @@ transfers.resume_all:
 transfers.first_rows:
   en: "Showing the first %{n}"
   pt-BR: "Mostrando as primeiras %{n}"
-
 transfer_kind.upload:
   en: "Upload"
   pt-BR: "Envio"
@@ -1610,7 +1587,6 @@ transfer_kind.recovery:
 transfer_kind.replicate:
   en: "Copy"
   pt-BR: "Cópia"
-
 state.queued:
   en: "Queued"
   pt-BR: "Na fila"
@@ -1638,7 +1614,6 @@ state.needs_attention:
 state.cancelled:
   en: "Cancelled"
   pt-BR: "Cancelada"
-
 stage.hashing:
   en: "Reading the file"
   pt-BR: "Lendo o arquivo"
@@ -1666,7 +1641,6 @@ stage.finishing:
 stage.metadata:
   en: "Restoring details"
   pt-BR: "Refazendo os detalhes"
-
 history.uploaded:
   en: "Uploaded"
   pt-BR: "Enviado"
@@ -1700,7 +1674,6 @@ history.recovery_suspended:
 history.unmetered_suspended:
   en: "Uploads without quota stopped"
   pt-BR: "Envios sem cota parados"
-
 notice.backup:
   en: "New files are being backed up:"
   pt-BR: "Backup de novos arquivos:"
@@ -1728,7 +1701,6 @@ notice.folder_missing:
 notice.local_storage:
   en: "The local database could not be written."
   pt-BR: "Não foi possível gravar no banco de dados local."
-
 settings.appearance:
   en: "Appearance"
   pt-BR: "Aparência"
@@ -1933,7 +1905,6 @@ settings.logs:
 settings.logs_hint:
   en: "Kept on this computer, without tokens."
   pt-BR: "Ficam neste computador, sem tokens."
-
 tray.show:
   en: "Open GPhotosUnlimitedDesktop"
   pt-BR: "Abrir o GPhotosUnlimitedDesktop"
@@ -1952,7 +1923,6 @@ tray.idle:
 tray.busy:
   en: "GPhotosUnlimitedDesktop: %{n} running, up %{up}, down %{down}"
   pt-BR: "GPhotosUnlimitedDesktop: %{n} em andamento, envio %{up}, download %{down}"
-
 code.autostart_refused:
   en: "The system did not accept the change."
   pt-BR: "O sistema não aceitou a alteração."
@@ -2205,7 +2175,6 @@ code.unmetered_suspended:
 code.untrusted_host:
   en: "Google pointed to an address outside its own servers, which was refused."
   pt-BR: "O Google apontou para um endereço fora dos servidores dele, que foi recusado."
-
 fix.other:
   en: "Try again. If it goes on, the log has the details."
   pt-BR: "Tente novamente. Se persistir, o registro tem os detalhes."
@@ -2434,6 +2403,21 @@ transfers.cleared:
 transfers.kept:
   en: "%{n} {stayed: it is|stayed: they are} not settled yet."
   pt-BR: "%{n} {ficou: ainda não está resolvido|ficaram: ainda não estão resolvidos}."
+transfers.time:
+  en: "Time"
+  pt-BR: "Tempo"
+transfers.elapsed:
+  en: "Time so far"
+  pt-BR: "Tempo decorrido"
+transfers.left:
+  en: "Time left"
+  pt-BR: "Tempo que falta"
+transfers.left_until:
+  en: "Time left, until %{at}"
+  pt-BR: "Falta, termina às %{at}"
+transfers.took:
+  en: "Total time, %{n} {item|items}"
+  pt-BR: "Tempo total, %{n} {item|itens}"
 recovery.clear:
   en: "Clear"
   pt-BR: "Limpar"

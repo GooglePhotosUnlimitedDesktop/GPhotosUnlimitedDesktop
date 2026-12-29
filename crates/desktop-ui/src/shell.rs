@@ -304,13 +304,14 @@ impl Shell {
             .when(state.live.cache_in_use > 0, |this| {
                 this.child(t!("shell.cache", size = text::bytes(state.live.cache_in_use)).into_owned())
             })
+            .when_some(state.pace.left(), |this, left| this.child(t!("shell.left", time = text::duration(left.as_secs())).into_owned()))
             .child(div().flex_1())
             .when_some(state.update.clone(), |this, update| {
                 let label = t!("settings.update_title", version = update.version).into_owned();
                 this.child(KitButton::new("update").link().xsmall().label(label).on_click(move |_, _, cx| cx.open_url(&update.page)))
             })
             // The first to give way in a narrow window.
-            .child(div().min_w_0().truncate().child(t!("shell.unofficial").into_owned()))
+            .child(div().min_w_0().truncate().pr(px(4.)).child(t!("shell.unofficial").into_owned()))
     }
 }
 
@@ -325,7 +326,11 @@ pub fn notice_text(notice: &Notice) -> String {
 /// in front and the user agreed, as a system notification.
 fn announce(notice: &Notice, session: &Entity<Session>, window: &mut Window, cx: &mut App) {
     let state = session.read(cx);
-    let message = notice_text(notice);
+    let mut message = notice_text(notice);
+    if let Some(last) = state.pace.last().filter(|_| notice.code == "queue") {
+        let what = text::counted(&t!("transfers.took", n = text::count(last.items)));
+        message = format!("{message} {what}: {}", text::clock(last.took));
+    }
     let calm = matches!(notice.code, "backup" | "queue");
     let kind = if calm { NotificationType::Info } else { NotificationType::Warning };
     let mut shown = Notification::new().message(message).with_type(kind).autohide(calm);
@@ -358,8 +363,9 @@ impl Render for Shell {
                 $element$(.on_action(cx.listener(move |this, _: &$action, _, cx| go(Destination::$destination)(this, cx))))*
             };
         }
-        let root =
+        let mut root =
             v_flex().size_full().track_focus(&self.focus).bg(cx.theme().sidebar).text_color(cx.theme().foreground).text_size(px(16.));
+        root.style().text.font_fallbacks = text::script_fonts();
         let root = go_on!(root, GoOverview => Overview, GoUpload => Upload, GoDownloads => Downloads, GoLibrary => Library,
             GoTransfers => Transfers, GoSettings => Settings, GoAccounts => Accounts, GoRecovery => Recovery);
         root.on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| this.toggle_sidebar(window, cx)))

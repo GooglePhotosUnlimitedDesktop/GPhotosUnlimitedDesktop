@@ -36,6 +36,13 @@ pub struct QueueTotals {
     pub completed: u64,
     pub failed: u64,
     pub needs_attention: u64,
+    /// Bytes to move, counted once for each time they travel: a recovery
+    /// downloads and uploads.
+    pub queued_bytes: u64,
+    pub running_bytes: u64,
+    pub paused_bytes: u64,
+    /// Recoveries that are queued or running.
+    pub recoveries: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,8 +67,7 @@ pub struct FailureGroup {
     pub retrying: u64,
 }
 
-const TRANSFER: &str =
-    "id, account_id, batch, name, size, payload, state, stage, priority, attempts, error, media_key, updated_at, round, not_before";
+const TRANSFER: &str = "id, account_id, batch, name, size, payload, state, stage, priority, attempts, error, media_key, updated_at, round, not_before, began_at, worked_ms";
 
 fn json<T: serde::de::DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result<T> {
     serde_json::from_str(row.get_ref(index)?.as_str()?)
@@ -85,6 +91,8 @@ fn transfer(row: &Row<'_>) -> rusqlite::Result<TransferRecord> {
         updated_at_ms: row.get(12)?,
         round: row.get(13)?,
         next_attempt_ms: row.get(14)?,
+        began_at_ms: row.get(15)?,
+        worked_ms: row.get::<_, i64>(16)? as u64,
     })
 }
 
@@ -340,7 +348,10 @@ impl Db {
     }
 
     pub fn set_transfer_stage(&self, id: i64, stage: &str) -> Result<()> {
-        self.lock().prepare_cached("UPDATE transfers SET stage = ?2 WHERE id = ?1")?.execute(params![id, stage])?;
+        // Each step also keeps the time worked so far, in case the program closes.
+        let sql = "UPDATE transfers SET stage = ?2, worked_ms = worked_ms + COALESCE(MAX(0, ?3 - began_at), 0),
+             began_at = CASE WHEN began_at IS NULL THEN NULL ELSE ?3 END WHERE id = ?1";
+        self.lock().prepare_cached(sql)?.execute(params![id, stage, now_ms()])?;
         Ok(())
     }
 
@@ -380,6 +391,8 @@ impl Db {
 
     /// After a crash nothing is running: what was goes back to the queue.
     pub fn requeue_interrupted(&self) -> Result<usize> {
+        // The time while the program was closed is not work.
+        self.lock().execute("UPDATE transfers SET began_at = NULL WHERE state = 'running'", [])?;
         self.move_transfers(&[TransferState::Running], TransferState::Queued, None, None)
     }
 
@@ -419,16 +432,23 @@ impl Db {
 
     pub fn queue_totals(&self, account: Option<&AccountId>) -> Result<QueueTotals> {
         let db = self.lock();
-        let mut statement =
-            db.prepare_cached("SELECT state, COUNT(*) FROM transfers WHERE ?1 IS NULL OR account_id = ?1 GROUP BY state")?;
+        let mut statement = db.prepare_cached(
+            "SELECT state, COUNT(*), kind, SUM(size) FROM transfers WHERE ?1 IS NULL OR account_id = ?1 GROUP BY state, kind",
+        )?;
         let mut rows = statement.query([account.map(AccountId::as_str)])?;
         let mut totals = QueueTotals::default();
         while let Some(row) = rows.next()? {
             let count = row.get::<_, i64>(1)? as u64;
-            match TransferState::from_stored(row.get_ref(0)?.as_str().unwrap_or_default()) {
-                TransferState::Queued => totals.queued += count,
-                TransferState::Running => totals.running += count,
-                TransferState::Paused => totals.paused += count,
+            let (kind, size) = (row.get_ref(2)?.as_str().unwrap_or_default(), row.get::<_, i64>(3)? as u64);
+            let bytes = if matches!(kind, "recovery" | "replicate") { size.saturating_mul(2) } else { size };
+            let state = TransferState::from_stored(row.get_ref(0)?.as_str().unwrap_or_default());
+            if kind == "recovery" && matches!(state, TransferState::Queued | TransferState::Running) {
+                totals.recoveries += count;
+            }
+            match state {
+                TransferState::Queued => (totals.queued, totals.queued_bytes) = (totals.queued + count, totals.queued_bytes + bytes),
+                TransferState::Running => (totals.running, totals.running_bytes) = (totals.running + count, totals.running_bytes + bytes),
+                TransferState::Paused => (totals.paused, totals.paused_bytes) = (totals.paused + count, totals.paused_bytes + bytes),
                 TransferState::AwaitingReview => totals.awaiting_review += count,
                 TransferState::Completed | TransferState::Skipped => totals.completed += count,
                 TransferState::Failed => totals.failed += count,
@@ -656,6 +676,33 @@ mod tests {
         assert_eq!(db.requeue_interrupted().unwrap(), 1);
         assert_eq!(db.transfers(None, 10).unwrap().len(), 3);
         assert_eq!(db.pause_unmetered(&a, "x").unwrap(), 0);
+    }
+
+    #[test]
+    fn only_the_time_at_work_counts() {
+        let db = Db::in_memory().unwrap();
+        let a = db.add_profile("a@example.com").unwrap().id;
+        let id = db.enqueue(&[upload(&a, 0)]).unwrap()[0];
+        let read = || db.transfers(None, 1).unwrap().remove(0);
+        // Moves the clock instead of waiting.
+        let earlier = |ms: i64| db.lock().execute("UPDATE transfers SET began_at = began_at - ?1", [ms]).unwrap();
+        assert_eq!(read().took_ms(now_ms()), 0);
+        db.start_transfer(id).unwrap();
+        earlier(5_000);
+        assert!((5_000..8_000).contains(&read().took_ms(now_ms())));
+        db.requeue_at(id, "network", 0).unwrap();
+        let first = read();
+        assert!(first.began_at_ms.is_none() && (5_000..8_000).contains(&first.worked_ms));
+        assert_eq!(first.took_ms(now_ms() + 60_000), first.worked_ms, "waiting is not work");
+        // Each step keeps the time so far; what follows a crash is unknown.
+        db.start_transfer(id).unwrap();
+        earlier(1_000);
+        db.set_transfer_stage(id, "hashing").unwrap();
+        earlier(9_000_000);
+        assert_eq!(db.requeue_interrupted().unwrap(), 1);
+        assert!((1_000..4_000).contains(&(read().worked_ms - first.worked_ms)));
+        let totals = db.queue_totals(None).unwrap();
+        assert_eq!((totals.queued, totals.queued_bytes, totals.recoveries), (1, read().size, 0));
     }
 
     #[test]

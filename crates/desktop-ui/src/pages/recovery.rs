@@ -774,7 +774,9 @@ impl Render for Recovery {
             },
         );
         // A small window has no room for a list below all this: everything scrolls.
-        let narrow = window.viewport_size().width < px(900.);
+        // A low window has no room either: the header would leave a strip.
+        let room = window.viewport_size();
+        let narrow = room.width < px(900.) || room.height < px(780.);
         let content = if self.progress { self.jobs(narrow, cx) } else { self.find(narrow, cx) };
         let body = v_flex()
             .id("recovery-plan")

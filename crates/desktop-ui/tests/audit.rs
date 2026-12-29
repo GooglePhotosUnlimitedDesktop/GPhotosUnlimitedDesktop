@@ -72,7 +72,7 @@ fn fits(width: f32, height: f32, cx: &mut TestAppContext) {
     let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::sized(cx, width, height, rich);
     let mut found = Vec::new();
-    for language in [Language::BrazilianPortuguese, Language::English] {
+    for (language, ..) in text::LANGUAGES {
         screen.world.hub.update_settings(|settings| settings.language = language).unwrap();
         screen.settle(cx);
         for experimental in [false, true] {

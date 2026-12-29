@@ -71,6 +71,14 @@ pub enum Language {
     System,
     English,
     BrazilianPortuguese,
+    Spanish,
+    French,
+    German,
+    Indonesian,
+    Russian,
+    Hindi,
+    SimplifiedChinese,
+    Japanese,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

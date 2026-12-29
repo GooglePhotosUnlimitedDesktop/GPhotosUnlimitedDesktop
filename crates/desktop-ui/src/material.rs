@@ -524,6 +524,9 @@ pub fn list(items: Vec<Div>, cx: &App) -> Div {
 
 /// The surface of a dialog.
 pub fn dialog_surface<T: Styled>(dialog: T, cx: &App) -> T {
+    // Dialogs are drawn outside the view that sets these for everything else.
+    let mut dialog = dialog;
+    dialog.style().text.font_fallbacks = crate::text::script_fonts();
     dialog.p(px(24.)).rounded(px(28.)).bg(cx.theme().muted)
 }
 

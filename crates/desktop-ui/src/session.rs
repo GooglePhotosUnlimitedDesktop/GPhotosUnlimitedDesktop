@@ -3,7 +3,7 @@
 
 use crate::services;
 use application::{Event, Hub, Live, Notice, Update};
-use domain::{AccountId, GlobalSettings, Profile};
+use domain::{AccountId, GlobalSettings, Load, Pace, Profile};
 use futures_util::future::{Either, select};
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Global};
 use std::pin::pin;
@@ -39,6 +39,9 @@ pub struct Session {
     pub upload_speed: u64,
     pub download_speed: u64,
     pub totals: QueueTotals,
+    /// How long the transfers take, of every account together.
+    pub pace: Pace,
+    opened: Instant,
     /// A newer version, when the user wants to know.
     pub update: Option<Update>,
 }
@@ -66,6 +69,8 @@ impl Session {
                 upload_speed: 0,
                 download_speed: 0,
                 totals: hub.db().queue_totals(None).unwrap_or_default(),
+                pace: Pace::default(),
+                opened: Instant::now(),
                 update: None,
             }
         });
@@ -196,12 +201,31 @@ impl Session {
                 cx.notify();
             }
         }
+        self.measure();
         if !changes.is_empty() {
             cx.notify();
         }
         for change in changes {
             cx.emit(change);
         }
+    }
+}
+
+impl Session {
+    fn measure(&mut self) {
+        let totals = &self.totals;
+        let settle = if totals.recoveries > 0 { self.settings.settle_seconds } else { 0 };
+        let load = Load {
+            open: totals.queued + totals.running,
+            open_bytes: totals.queued_bytes + totals.running_bytes,
+            running_bytes: totals.running_bytes,
+            paused: totals.paused,
+            paused_bytes: totals.paused_bytes,
+            finished: totals.completed + totals.awaiting_review,
+            moved: self.live.uploaded + self.live.downloaded,
+            wait: Duration::from_secs(settle.into()),
+        };
+        self.pace.observe(self.opened.elapsed(), load);
     }
 }
 
