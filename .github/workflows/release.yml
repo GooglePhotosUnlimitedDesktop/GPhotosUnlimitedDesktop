@@ -45,7 +45,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-22.04, system: linux }
-          - { os: macos-latest, system: macos }
+          # Builds for both processors: Macs with Apple silicon are often all
+          # taken. The CI runs the tests on one.
           - { os: macos-15-intel, system: macos }
     runs-on: ${{ matrix.os }}
     steps:
@@ -55,7 +56,13 @@ jobs:
       - if: matrix.system == 'linux'
         run: ./scripts/linux-deps.sh
       - run: cargo test --workspace --locked
-      - run: ./scripts/package-${{ matrix.system }}.sh
+      - if: matrix.system == 'linux'
+        run: ./scripts/package-linux.sh
+      - if: matrix.system == 'macos'
+        run: |
+          rustup target add aarch64-apple-darwin
+          ./scripts/package-macos.sh x86_64
+          ./scripts/package-macos.sh arm64
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
