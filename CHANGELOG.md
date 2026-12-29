@@ -55,6 +55,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The star and the box of a photo no longer vanish when the pointer is on them,
+  and the star is drawn like the other icons, filled for favorites.
+- The rows of the library list and of the duplicates fill the page.
+- The text and the box of a table row are on the same line.
+- The Doctor explains the number over its icon: recoveries to review, and
+  stopped transfers of other accounts.
+- Recovery no longer offers items that are already being recovered.
+- What is selected while a change runs stays selected, and so do files added
+  while an upload starts.
+- Another filter shows the library from the top.
+- The number over Transfers no longer hides its icon in the narrow navigation.
+- Sentences agree with their number, such as "1 item".
 - The storage report no longer blocks the library, which looked empty and did
   not answer to F5 in accounts with many albums.
 - Photos show the date they were taken. The time zone was read in the wrong

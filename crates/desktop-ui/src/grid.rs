@@ -1,6 +1,6 @@
 //! A virtualized table of any kind of row, with sorting and check boxes.
 
-use crate::material::{checkbox, row_checkbox};
+use crate::material::{checkbox, row_cell, row_checkbox};
 use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex};
@@ -155,7 +155,8 @@ impl<R: 'static> TableDelegate for Grid<R> {
         let Some(item) = self.rows.get(row) else { return Empty.into_any_element() };
         if let Some(column) = self.data_column(column) {
             let drawn = self.view.draw.and_then(|draw| draw(item, column, window, cx));
-            return drawn.unwrap_or_else(|| div().truncate().child((self.view.text)(item, column)).into_any_element());
+            let drawn = drawn.unwrap_or_else(|| div().truncate().child((self.view.text)(item, column)).into_any_element());
+            return row_cell(drawn).into_any_element();
         }
         let key = (self.view.key)(item);
         let on = self.checked.as_ref().is_some_and(|checked| checked.contains(&key));

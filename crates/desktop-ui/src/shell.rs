@@ -306,7 +306,7 @@ impl Shell {
     }
 }
 
-gpui_kit::actions!(harbor, [GoAccounts]);
+gpui_kit::actions!(harbor, [GoAccounts, GoRecovery]);
 
 pub fn notice_text(notice: &Notice) -> String {
     let message = text::dynamic("notice", notice.code);
@@ -353,7 +353,7 @@ impl Render for Shell {
         let root =
             v_flex().size_full().track_focus(&self.focus).bg(cx.theme().sidebar).text_color(cx.theme().foreground).text_size(px(16.));
         let root = go_on!(root, GoOverview => Overview, GoUpload => Upload, GoDownloads => Downloads, GoLibrary => Library,
-            GoTransfers => Transfers, GoSettings => Settings, GoAccounts => Accounts);
+            GoTransfers => Transfers, GoSettings => Settings, GoAccounts => Accounts, GoRecovery => Recovery);
         root.on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| this.toggle_sidebar(window, cx)))
             .on_action(cx.listener(|_, _: &Refresh, window, cx| refresh(window, cx)))
             .on_action(cx.listener(|_, _: &PauseAll, window, cx| services::act(cx, window, |hub| hub.pause_all(None))))

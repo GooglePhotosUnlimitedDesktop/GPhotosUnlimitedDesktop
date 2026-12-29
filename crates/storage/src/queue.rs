@@ -415,6 +415,17 @@ impl Db {
         Ok(self.lock().query_row(sql, [id], recovery).optional()?)
     }
 
+    /// Media keys with a recovery under way.
+    pub fn recovering(&self, account: &AccountId) -> Result<std::collections::HashSet<String>> {
+        let conn = self.lock();
+        let mut statement = conn.prepare_cached(
+            "SELECT media_key FROM recovery_items
+             WHERE account_id = ?1 AND state NOT IN ('completed', 'failed', 'needs_attention', 'cancelled')",
+        )?;
+        let keys = statement.query_map([account.as_str()], |row| row.get(0))?;
+        Ok(keys.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn recovery_items(&self, account: &AccountId, limit: usize) -> Result<Vec<StoredRecovery>> {
         let db = self.lock();
         let mut statement = db.prepare_cached(

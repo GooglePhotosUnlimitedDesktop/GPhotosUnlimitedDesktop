@@ -64,6 +64,8 @@ async fn a_charged_trial_stops_the_batch_and_only_that_account() {
     assert_eq!((status.suspended.as_deref(), status.validation), (Some("quota_charged"), None));
     assert_eq!(temporary_files(&world), 1, "the trial keeps its files");
     let plan = world.hub.scan_recovery(&world.a).await.unwrap();
+    // The trial and its charged copy; the four paused ones are under way.
+    assert_eq!(plan.eligible.len(), 2);
     // Without asking the server again, the same is known at once.
     let known = world.hub.plan_recovery(&world.a).unwrap();
     assert_eq!((&known.eligible, &known.excluded), (&plan.eligible, &plan.excluded));

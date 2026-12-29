@@ -5,7 +5,7 @@ use crate::pages::upload::mode_notice;
 use crate::services;
 use crate::session::session;
 use crate::text;
-use crate::widgets::{Page, choice, empty, note, setting, switch_setting, toggle};
+use crate::widgets::{PAGE, Page, choice, empty, note, setting, switch_setting, toggle};
 use domain::{AccountId, MediaItem, StorageMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
@@ -90,7 +90,7 @@ impl Replicate {
                     grid.delegate_mut().check_where(|_| false);
                     cx.notify();
                 });
-                window.push_notification(Notification::success(t!("replicate.queued", n = text::count(count as u64)).into_owned()), cx);
+                window.push_notification(Notification::success(text::counted(&t!("replicate.queued", n = text::count(count as u64)))), cx);
             },
         );
     }
@@ -133,7 +133,7 @@ impl Render for Replicate {
         let (missing, size) = rows.rows().iter().fold((0, 0), |(n, sum), item| (n + 1, sum + item.size_bytes));
         let chosen = rows.checked_count();
         let options = v_flex()
-            .max_w(px(820.))
+            .max_w(PAGE)
             .mx(px(24.))
             .my(px(16.))
             .px(px(16.))
@@ -145,7 +145,12 @@ impl Render for Replicate {
             .children(mode_notice(self.mode, cx))
             .child(switch_setting(t!("replicate.albums"), t!("replicate.albums_hint"), albums, cx));
         let result = if self.compared {
-            let summary = t!("replicate.missing", n = text::count(missing), size = text::bytes(size), chosen = text::count(chosen as u64));
+            let summary = text::counted(&t!(
+                "replicate.missing",
+                n = text::count(missing),
+                size = text::bytes(size),
+                chosen = text::count(chosen as u64)
+            ));
             v_flex()
                 .size_full()
                 .child(div().px(px(24.)).pb(px(8.)).child(note(summary, cx)))

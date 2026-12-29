@@ -6,6 +6,7 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// A page with a fixed header. The body decides how it scrolls.
@@ -150,6 +151,44 @@ pub fn empty(icon: IconName, title: impl Into<SharedString>, hint: impl Into<Sha
         .child(div().font_medium().child(title.into()))
         .child(note(hint, cx).max_w(px(440.)).text_center())
 }
+
+/// Covers its parent and tells when the pointer enters and leaves it. Unlike
+/// `hover` and `group_hover`, it knows that the pointer is still inside while
+/// it is over a button, which takes the hover for itself. `known` is what was
+/// told last.
+pub fn pointer_area(known: bool, change: impl Fn(bool, &mut Window, &mut App) + 'static) -> impl IntoElement {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |_, hitbox, window, cx| {
+            let change = Rc::new(change);
+            let left = change.clone();
+            let inside = Cell::new(known);
+            // Scrolling moves what is under a pointer that stands still.
+            let now = hitbox.should_handle_scroll(window);
+            if now != known && window.is_window_hovered() {
+                let change = change.clone();
+                window.defer(cx, move |window, cx| change(now, window, cx));
+            }
+            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                // What is above and takes everything, such as a dialog, is outside.
+                let now = hitbox.should_handle_scroll(window);
+                if phase == DispatchPhase::Capture && inside.replace(now) != now {
+                    change(now, window, cx);
+                }
+            });
+            window.on_mouse_event(move |_: &MouseExitEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture {
+                    left(false, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// The widest a page of cards gets, the same on every page.
+pub const PAGE: Pixels = px(1000.);
 
 /// How much something needs the user's eyes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

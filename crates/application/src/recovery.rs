@@ -90,7 +90,11 @@ impl Hub {
             unknown_quota_items: self.db.count_media(account, &MediaFilter { quota_unknown: true, ..Default::default() })?.0,
             ..Default::default()
         };
+        let under_way = self.db.recovering(account)?;
         for item in self.db.list_media(account, &charged, i64::MAX as usize, 0)? {
+            if under_way.contains(&item.media_key) {
+                continue;
+            }
             match eligibility(&item, &links(&albums, collections.get(&item.dedup_key).map_or(&[], Vec::as_slice))) {
                 Eligibility::Eligible => plan.eligible.push(item),
                 Eligibility::No(reason) => {

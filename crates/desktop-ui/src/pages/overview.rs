@@ -2,7 +2,7 @@ use crate::material::{Button, Segments, progress};
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Tone, announce_saved, card, choice, figure, figures, note, save_as, status};
+use crate::widgets::{PAGE, Page, Tone, announce_saved, card, choice, figure, figures, note, save_as, status};
 use domain::{AccountId, MediaItem};
 
 use gpui_kit::component::{ActiveTheme as _, StyledExt as _, h_flex, v_flex};
@@ -163,7 +163,7 @@ impl Overview {
         card(t!("overview.where"), cx)
             .child(h_flex().justify_between().child(note(t!("overview.where_hint"), cx)).child(pick))
             .child(if groups.is_empty() { note(t!("overview.nothing_charged"), cx) } else { v_flex().children(rows) })
-            .when(hidden > 0, |this| this.child(note(t!("overview.more_groups", n = text::count(hidden as u64)), cx)))
+            .when(hidden > 0, |this| this.child(note(text::counted(&t!("overview.more_groups", n = text::count(hidden as u64))), cx)))
     }
 
     fn body(&self, audit: &Audit, cx: &mut Context<Self>) -> impl IntoElement {
@@ -249,7 +249,7 @@ impl Overview {
             })
             .collect();
         v_flex()
-            .max_w(px(1000.))
+            .max_w(PAGE)
             .gap(px(16.))
             .when(several, |this| this.child(h_flex().child(scope)))
             .child(measured)

@@ -3,7 +3,7 @@ use crate::pages::accounts::storage_modes;
 use crate::services;
 use crate::session::session;
 use crate::text;
-use crate::widgets::{Page, Tone, card, choice, note, notice, pick, setting, some_files, some_folders};
+use crate::widgets::{PAGE, Page, Tone, card, choice, note, notice, pick, setting, some_files, some_folders};
 use application::UploadOptions;
 use domain::{AccountId, AlbumChoice, StorageMode, UploadOrder};
 use gpui_kit::assets::IconName;
@@ -55,20 +55,24 @@ impl Upload {
         let (paths, accounts) = (self.paths.clone(), self.accounts.clone());
         let placement = self.placement.read(cx);
         let options = UploadOptions { mode: self.mode, album: placement.album(cx), order: placement.order() };
+        let sent = paths.clone();
         self.starting = true;
         cx.notify();
         services::run(
             window,
             cx,
             move |hub| async move { hub.upload(paths, &accounts, &options).await },
-            |this, result, window, cx| {
+            move |this, result, window, cx| {
                 this.starting = false;
                 match result {
                     Ok(0) => window.push_notification(Notification::warning(t!("upload.nothing").into_owned()), cx),
                     Ok(count) => {
-                        this.paths.clear();
-                        window
-                            .push_notification(Notification::success(t!("upload.queued", n = text::count(count as u64)).into_owned()), cx);
+                        // More may have been added meanwhile.
+                        this.paths.retain(|path| !sent.contains(path));
+                        window.push_notification(
+                            Notification::success(text::counted(&t!("upload.queued", n = text::count(count as u64)))),
+                            cx,
+                        );
                     }
                     Err(error) => services::show_error(&error, window, cx),
                 }
@@ -137,7 +141,12 @@ impl Upload {
         let more = self.paths.len().saturating_sub(SHOWN);
         v_flex()
             .gap(px(4.))
-            .child(h_flex().justify_between().child(note(t!("upload.chosen", n = text::count(self.paths.len() as u64)), cx)).child(clear))
+            .child(
+                h_flex()
+                    .justify_between()
+                    .child(note(text::counted(&t!("upload.chosen", n = text::count(self.paths.len() as u64))), cx))
+                    .child(clear),
+            )
             .children(rows)
             .when(more > 0, |this| this.child(note(t!("upload.more", n = text::count(more as u64)), cx)))
     }
@@ -256,7 +265,7 @@ impl Render for Upload {
             .children(mode_notice(self.mode, cx))
             .child(self.placement.clone());
         let body = v_flex()
-            .max_w(px(820.))
+            .max_w(PAGE)
             .gap(px(24.))
             .child(self.drop_area(cx))
             .when(!self.paths.is_empty(), |this| this.child(self.list(cx)))

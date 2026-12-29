@@ -78,6 +78,7 @@ pub struct Button {
     small: bool,
     label: Option<SharedString>,
     icon: Option<IconName>,
+    pressed: Option<bool>,
     tooltip: Option<SharedString>,
     loading: bool,
     disabled: bool,
@@ -93,6 +94,7 @@ impl Button {
             small: false,
             label: None,
             icon: None,
+            pressed: None,
             tooltip: None,
             loading: false,
             disabled: false,
@@ -135,6 +137,12 @@ impl Button {
     }
 
     /// What it does. An icon button is also announced with it.
+    /// Makes an icon button one that stays pressed, in the color that says so.
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = Some(pressed);
+        self
+    }
+
     pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         self.tooltip = Some(tooltip.into());
         self
@@ -174,6 +182,8 @@ impl RenderOnce for Button {
         let button = match (self.label, self.icon) {
             (None, Some(icon)) => IconButton::new(self.id.clone(), symbol(icon), self.tooltip.clone().unwrap_or_default())
                 .button_size(size)
+                .toggle(self.pressed.is_some())
+                .selected(self.pressed == Some(true))
                 .disabled(self.disabled || self.loading)
                 .when_some(click, |this, click| this.on_click(click))
                 .into_any_element(),
@@ -368,6 +378,11 @@ pub fn row_checkbox(checkbox: MaterialCheckbox) -> Div {
     div().w(px(48.)).h(px(24.)).flex_shrink_0().overflow_hidden().flex().items_center().child(div().flex_shrink_0().child(checkbox))
 }
 
+/// What a row of a table shows, centered on its checkbox.
+pub fn row_cell(content: impl IntoElement) -> Div {
+    h_flex().h(px(24.)).w_full().child(div().flex_1().min_w_0().child(content))
+}
+
 /// An outlined text field.
 pub fn text_field(state: &Entity<InputState>) -> TextField {
     TextField::new(("field", state.entity_id()), state).outlined().density(TextFieldDensity::Compact).w_full()
@@ -451,7 +466,9 @@ impl RenderOnce for Destination {
         let theme = cx.theme();
         let color = if self.open { theme.sidebar_accent_foreground } else { theme.sidebar_foreground };
         let icon = self.icon.with_size(px(24.));
-        let badge = self.badge.map(|badge| count_badge(badge, cx));
+        // Beside an icon alone there is room for four characters.
+        let short = |badge: String| if self.collapsed && badge.len() > 3 { "999+".into() } else { badge };
+        let badge = self.badge.map(|badge| count_badge(short(badge), cx));
         let button = KitButton::new(self.id);
         let button = if self.open { button.secondary() } else { button.ghost() }
             .rounded(px(24.))
@@ -463,8 +480,9 @@ impl RenderOnce for Destination {
             .aria_selected(self.open)
             .on_click(self.click);
         if self.collapsed {
-            let badge = badge.map(|badge| div().absolute().top(px(4.)).right(px(4.)).child(badge));
-            return button.w(px(56.)).relative().child(icon).children(badge).tooltip(self.label);
+            // Over a corner of the icon, which stays recognizable.
+            let badge = badge.map(|badge| div().absolute().top(px(-8.)).left(px(14.)).child(badge));
+            return button.w(px(56.)).child(div().relative().size(px(24.)).child(icon).children(badge)).tooltip(self.label);
         }
         // Only as wide as its content.
         button.px(px(16.)).child(h_flex().gap(px(8.)).child(icon).child(self.label).children(badge))

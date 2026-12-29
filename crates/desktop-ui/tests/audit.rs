@@ -8,8 +8,9 @@ use desktop_ui::pages::Destination;
 use desktop_ui::text;
 use domain::Language;
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{Bounds, MouseMoveEvent, PlatformInput, Role, TestAppContext, Window, point, px};
+use gpui_kit::{Bounds, MouseMoveEvent, Pixels, PlatformInput, Point, Role, TestAppContext, Window, px};
 use screen::{LANGUAGE, Screen, some_photos};
+use std::collections::HashMap;
 
 fn is_control(element: &ElementSnapshot) -> bool {
     use Role::*;
@@ -29,7 +30,7 @@ fn is_table(element: &ElementSnapshot) -> bool {
 
 /// Controls that a user could not see whole, tell apart or hear named.
 fn faults(window: &Window) -> Vec<String> {
-    let area = Bounds::new(point(px(0.), px(0.)), window.viewport_size());
+    let area = Bounds::new(gpui_kit::point(px(0.), px(0.)), window.viewport_size());
     let all = controls(window);
     let mut found = Vec::new();
     // Scrolling down shows what is below, but nothing shows what is beside the window.
@@ -112,6 +113,60 @@ fn everything_fits_a_medium_window(cx: &mut TestAppContext) {
 fn everything_fits_a_large_window(cx: &mut TestAppContext) {
     fits(1280., 900., cx);
     fits(1920., 1000., cx);
+}
+
+fn point(screen: &Screen, at: Point<Pixels>, cx: &mut TestAppContext) {
+    screen.update(cx, |window, cx| {
+        let event = MouseMoveEvent { position: at, pressed_button: None, modifiers: Default::default() };
+        window.dispatch_event(PlatformInput::MouseMove(event), cx);
+    });
+    screen.settle(cx);
+}
+
+/// What is on screen and where, by the path of each element.
+fn shown(screen: &Screen, cx: &mut TestAppContext) -> HashMap<String, Bounds<Pixels>> {
+    screen.update(cx, |window, _| {
+        window.elements().into_iter().filter(|e| e.visible()).map(|e| (format!("{:?}", e.path()), e.bounds())).collect()
+    })
+}
+
+/// Pointing at a control must not hide or move it, nor anything around it.
+fn steady_under_the_pointer(pages: &[Destination], cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::sized(cx, 1280., 900., rich);
+    queue_some(&screen);
+    let mut found = Vec::new();
+    for page in pages {
+        screen.go(cx, *page);
+        (0..4).for_each(|_| screen.settle(cx));
+        let targets = screen.update(cx, |window, _| controls(window));
+        for target in targets {
+            // Arrives from the edge, where nothing is.
+            point(&screen, target.bounds().origin + gpui_kit::point(px(1.), px(1.)), cx);
+            let before = shown(&screen, cx);
+            point(&screen, target.bounds().center(), cx);
+            let after = shown(&screen, cx);
+            for (path, bounds) in before.iter().filter(|(path, _)| !path.contains("tip")) {
+                if after.get(path) != Some(bounds) {
+                    found.push(format!("{page:?}, on {:?}: {path} {bounds:?} is now {:?}", target.path().last(), after.get(path)));
+                }
+            }
+        }
+    }
+    screen.close(cx);
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[gpui_kit::test]
+fn library_and_transfers_stay_under_the_pointer(cx: &mut TestAppContext) {
+    steady_under_the_pointer(&[Destination::Library, Destination::Transfers, Destination::Recovery], cx);
+}
+
+#[gpui_kit::test]
+fn the_other_pages_stay_under_the_pointer(cx: &mut TestAppContext) {
+    let known = [Destination::Library, Destination::Transfers, Destination::Recovery];
+    let others: Vec<_> = Destination::ALL.into_iter().filter(|page| !known.contains(page)).collect();
+    steady_under_the_pointer(&others, cx);
 }
 
 /// Everything a click may change, on screen or behind it.

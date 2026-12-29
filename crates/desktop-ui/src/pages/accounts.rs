@@ -4,7 +4,7 @@ use crate::pages::settings::{LimitsForm, size_field};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, ask, choice, note, notice, section, setting, status, switch_setting, toggle};
+use crate::widgets::{PAGE, Page, Question, Tone, ask, choice, note, notice, section, setting, status, switch_setting, toggle};
 use domain::{AccountId, AccountSettings, Profile, StorageMode};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
@@ -300,7 +300,7 @@ impl Render for Accounts {
         let profiles = session(cx).read(cx).profiles.clone();
         let rows: Vec<_> = profiles.iter().map(|profile| self.row(profile, cx)).collect();
         let form = self.adding.then(|| self.sign_in_form(cx).into_any_element());
-        let body = v_flex().max_w(px(820.)).gap(px(16.)).children(form).child(list(rows, cx));
+        let body = v_flex().max_w(PAGE).gap(px(16.)).children(form).child(list(rows, cx));
         let add = Button::new("add-account").primary().label(t!("accounts.add").into_owned()).disabled(self.adding).on_click(cx.listener(
             |this, _, _, cx| {
                 this.adding = true;

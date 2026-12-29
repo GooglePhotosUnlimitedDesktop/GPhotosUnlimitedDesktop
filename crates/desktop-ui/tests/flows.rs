@@ -9,7 +9,7 @@ use desktop_ui::text;
 use domain::{Language, QuotaState, ThemeChoice, TransferState};
 use fake::{World, jpeg};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{ElementId, Role, TestAppContext, Window};
+use gpui_kit::{ElementId, MouseMoveEvent, PlatformInput, Role, TestAppContext, Window, point, px};
 use screen::{LANGUAGE, Screen, some_photos};
 
 fn named(id: impl Into<String>) -> ElementId {
@@ -239,6 +239,83 @@ fn favorites_are_shown_added_and_removed(cx: &mut TestAppContext) {
     screen.click(cx, named(format!("select-{}", keys[0])));
     screen.click(cx, "unfavorite");
     screen.wait(cx, "none left", |window, _| !server.item(&keys[0]).is_favorite && window.try_find(star.clone()).is_none());
+    screen.close(cx);
+}
+
+/// The rows were as wide as their text, and half of the page was empty.
+#[gpui_kit::test]
+fn the_rows_of_the_list_fill_the_page(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    let star = named(format!("star-{}", screen.world.server_a.active()[0].media_key));
+    screen.go(cx, Destination::Library);
+    screen.wait(cx, "the photos", |window, _| window.try_find(star.clone()).is_some());
+    let list = screen.update(cx, |window, _| {
+        let all = window.elements();
+        all.iter().find(|e| e.label() == Some("List")).expect("the list").path().last().unwrap().clone()
+    });
+    screen.click(cx, list);
+    screen.settle(cx);
+    screen.update(cx, |window, _| {
+        let (star, page) = (window.find(star.clone()).bounds(), window.viewport_size().width);
+        assert!(star.right() > page - px(80.), "{star:?} of {page:?}");
+    });
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn repeated_files_fill_the_page_and_one_always_stays(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, |world| {
+        world.file("one.jpg", &fake::jpeg(1));
+        world.file("two.jpg", &fake::jpeg(1));
+    });
+    let folder = screen.world.file("three.jpg", &fake::jpeg(1)).parent().unwrap().to_path_buf();
+    screen.go(cx, Destination::Duplicates);
+    screen.click(cx, named("folder"));
+    cx.simulate_path_prompt_response(|_| Some(vec![folder]));
+    let reveal = |line: usize| ElementId::from(("reveal", line));
+    screen.wait(cx, "the files", |window, _| window.try_find(reveal(3)).is_some());
+    screen.update(cx, |window, _| {
+        let (last, page) = (window.find(reveal(3)).bounds(), window.viewport_size().width);
+        assert!(last.right() > page - px(80.), "{last:?} of {page:?}");
+    });
+    let discard = |line: usize| ElementId::from(("discard", line));
+    screen.click(cx, discard(1));
+    screen.click(cx, discard(2));
+    screen.settle(cx);
+    screen.update(cx, |window, _| {
+        assert_eq!([1, 2, 3].map(|line| window.find(discard(line)).checked()), [Some(true), Some(true), Some(false)]);
+        assert_eq!(window.find(discard(3)).disabled(), Some(true));
+    });
+    screen.close(cx);
+}
+
+/// Buttons take the pointer for themselves, which hid what belongs to the
+/// photo exactly when one pointed at it.
+#[gpui_kit::test]
+fn the_controls_of_a_photo_stay_while_they_are_used(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    let key = screen.world.server_a.active()[0].media_key.clone();
+    let (star, area) = (named(format!("star-{key}")), named(format!("star-area-{key}")));
+    let (tick, tick_area) = (named(format!("select-{key}")), named(format!("select-area-{key}")));
+    screen.go(cx, Destination::Library);
+    screen.wait(cx, "the photos", |window, _| window.try_find(star.clone()).is_some());
+    let seen = |window: &Window| [&area, &tick_area].map(|id| window.find(id.clone()).visible());
+    screen.update(cx, |window, _| assert_eq!(seen(window), [false, false], "a quiet photo"));
+    // Straight onto each control, then out of the photo again.
+    for id in [&star, &tick] {
+        let at = screen.update(cx, |window, _| window.find(id.clone()).bounds().center());
+        for (at, expected) in [(at, true), (point(px(700.), px(2.)), false)] {
+            screen.update(cx, |window, cx| {
+                let event = MouseMoveEvent { position: at, pressed_button: None, modifiers: Default::default() };
+                window.dispatch_event(PlatformInput::MouseMove(event), cx);
+            });
+            screen.settle(cx);
+            screen.update(cx, |window, _| assert_eq!(seen(window), [expected; 2], "{id:?}"));
+        }
+    }
     screen.close(cx);
 }
 

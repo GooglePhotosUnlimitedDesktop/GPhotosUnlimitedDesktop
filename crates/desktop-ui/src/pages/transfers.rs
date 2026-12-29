@@ -326,10 +326,10 @@ impl Render for Transfers {
         let view = cx.entity().downgrade();
         let scope = Segments::new(
             "scope",
-            vec![t!("common.all_accounts").into_owned(), t!("common.this_account").into_owned()],
-            usize::from(self.only.is_some()),
+            vec![t!("common.this_account").into_owned(), t!("common.all_accounts").into_owned()],
+            usize::from(self.only.is_none()),
             move |index: usize, _, cx| {
-                let only = current.clone().filter(|_| index == 1);
+                let only = current.clone().filter(|_| index == 0);
                 let _ = view.update(cx, |this, cx| {
                     this.only = only;
                     this.reload.want(cx);
@@ -356,7 +356,7 @@ impl Render for Transfers {
             .py(px(8.))
             .gap_x(px(8.))
             .gap_y(px(16.))
-            .child(note(t!("common.selected", n = text::count(checked.len() as u64)), cx))
+            .child(note(text::counted(&t!("common.selected", n = text::count(checked.len() as u64))), cx))
             .children(acts.collect::<Vec<_>>())
             .child(div().flex_1())
             .when(full, |this| {

@@ -35,6 +35,8 @@ pub struct Catalog {
     pub bytes: u64,
     /// Selected media keys, with the size of each item.
     pub selected: HashMap<String, u64>,
+    /// How many times something else was shown; each starts at the top.
+    pub turn: usize,
     chunks: HashMap<usize, Chunk>,
     asked: HashSet<(u64, usize)>,
     reading: u64,
@@ -69,6 +71,7 @@ impl Catalog {
                 total: 0,
                 bytes: 0,
                 selected: HashMap::new(),
+                turn: 0,
                 chunks: HashMap::new(),
                 asked: HashSet::new(),
                 reading: 0,
@@ -89,6 +92,7 @@ impl Catalog {
     pub fn set_filter(&mut self, filter: MediaFilter, window: &mut Window, cx: &mut Context<Self>) {
         if filter != self.filter {
             self.filter = filter;
+            self.turn += 1;
             self.chunks.clear();
             self.selected.clear();
             self.read_again(window, cx);
@@ -227,6 +231,13 @@ impl Catalog {
 
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
         self.selected.clear();
+        cx.notify();
+    }
+
+    /// Leaves the selection of what was acted on, and nothing that was chosen
+    /// meanwhile.
+    pub fn deselect(&mut self, done: &[String], cx: &mut Context<Self>) {
+        done.iter().for_each(|key| _ = self.selected.remove(key));
         cx.notify();
     }
 

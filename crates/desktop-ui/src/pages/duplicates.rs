@@ -1,5 +1,5 @@
 use crate::grid::{Grid, Order, View, table};
-use crate::material::{Button, Tabs, checkbox};
+use crate::material::{Button, Tabs, checkbox, row_checkbox};
 use crate::services;
 use crate::session::session;
 use crate::text;
@@ -154,7 +154,7 @@ impl Duplicates {
     fn recycle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let discards = self.discards();
         let question = Question {
-            title: t!("duplicates.recycle_title", n = text::count(discards.len() as u64)).into_owned(),
+            title: text::counted(&t!("duplicates.recycle_title", n = text::count(discards.len() as u64))),
             text: t!("duplicates.recycle_text", size = text::bytes(self.marked_size())).into_owned(),
             accept: t!("duplicates.recycle").into_owned(),
             danger: true,
@@ -169,8 +169,9 @@ impl Duplicates {
                     |hub| async move { hub.recycle_duplicates(discards).await },
                     |this, result, window, cx| match result {
                         Ok((moved, kept)) => {
-                            let words = t!("duplicates.recycled", n = text::count(moved as u64), kept = text::count(kept as u64));
-                            window.push_notification(Notification::info(words.into_owned()), cx);
+                            let words =
+                                text::counted(&t!("duplicates.recycled", n = text::count(moved as u64), kept = text::count(kept as u64)));
+                            window.push_notification(Notification::info(words), cx);
                             this.look(window, cx);
                         }
                         Err(error) => services::show_error(&error, window, cx),
@@ -206,7 +207,7 @@ impl Duplicates {
     }
 
     fn line(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
-        let row = h_flex().h(px(36.)).px(px(24.)).gap(px(12.)).border_b_1().border_color(cx.theme().border);
+        let row = h_flex().w_full().h(px(36.)).px(px(24.)).gap(px(12.)).border_b_1().border_color(cx.theme().border);
         match self.lines[index] {
             Line::Heading(group) => {
                 let found = &self.groups[group];
@@ -227,7 +228,7 @@ impl Duplicates {
                         cx.notify();
                     }),
                 );
-                row.child(discard.disabled(!marked && !self.can_mark(group)))
+                row.child(row_checkbox(discard.disabled(!marked && !self.can_mark(group))))
                     .child(div().flex_1().min_w_0().truncate().when(marked, |this| this.line_through()).child(path))
                     .when(file == 0, |this| this.child(note(t!("duplicates.suggested"), cx)))
                     .child(div().w(px(80.)).text_right().child(text::bytes(image.size)))
@@ -297,12 +298,12 @@ impl Duplicates {
             };
             empty(IconName::CopyCheck, title, hint, cx).into_any_element()
         } else {
-            let summary = t!(
+            let summary = text::counted(&t!(
                 "duplicates.found",
                 n = text::count(self.groups.len() as u64),
                 marked = text::count(self.marked.len() as u64),
                 size = text::bytes(self.marked_size())
-            );
+            ));
             let bar = h_flex()
                 .px(px(24.))
                 .pb(px(8.))

@@ -217,6 +217,12 @@ impl Recovery {
         cx.notify();
     }
 
+    /// Shows what is left once some items are on their way.
+    fn plan_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let account = self.account.clone();
+        services::read(window, cx, move |hub| hub.plan_recovery(&account), |this, plan, _, cx| this.show_plan(plan, cx));
+    }
+
     fn scan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scanning = true;
         cx.notify();
@@ -252,9 +258,12 @@ impl Recovery {
     fn confirm_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chosen: Vec<MediaItem> = self.items.read(cx).delegate().checked_rows().cloned().collect();
         let (count, size) = plan_totals(&chosen);
-        let mut words = vec![
-            t!("recovery.start_text", n = text::count(count), size = text::bytes(size), mode = mode_name(self.options.mode)).into_owned(),
-        ];
+        let mut words = vec![text::counted(&t!(
+            "recovery.start_text",
+            n = text::count(count),
+            size = text::bytes(size),
+            mode = mode_name(self.options.mode)
+        ))];
         words.push(if self.options.mark_copies { t!("recovery.start_marked") } else { t!("recovery.start_unmarked") }.into_owned());
         let ending = match (self.options.trash_authorized, self.options.delete_forever) {
             (true, true) => t!("recovery.start_forever"),
@@ -287,11 +296,12 @@ impl Recovery {
                 this.options.trash_authorized = false;
                 this.options.delete_forever = false;
                 this.progress = true;
+                this.plan_again(window, cx);
                 this.items.update(cx, |grid, cx| {
                     grid.delegate_mut().check_where(|_| false);
                     cx.notify();
                 });
-                window.push_notification(Notification::success(t!("recovery.queued", n = text::count(count as u64)).into_owned()), cx);
+                window.push_notification(Notification::success(text::counted(&t!("recovery.queued", n = text::count(count as u64)))), cx);
                 cx.notify();
             },
         );
@@ -302,7 +312,7 @@ impl Recovery {
         let size: u64 = ready.iter().map(|job| job.stored.item.original.quota.charged_bytes()).sum();
         let ids: Vec<_> = ready.iter().filter_map(|job| job.transfer.as_ref().map(|(id, ..)| *id)).collect();
         let question = Question {
-            title: t!("recovery.approve_title", n = text::count(ids.len() as u64)).into_owned(),
+            title: text::counted(&t!("recovery.approve_title", n = text::count(ids.len() as u64))),
             text: t!("recovery.approve_text", size = text::bytes(size)).into_owned(),
             accept: t!("recovery.approve").into_owned(),
             danger: true,
@@ -480,7 +490,9 @@ impl Recovery {
                 this.child(v_flex().gap(px(4.)).child(div().font_medium().child(t!("recovery.left_out").into_owned())).children(excluded))
             })
             .when(plan.unknown > 0, |this| {
-                this.child(status(Tone::Warning, t!("recovery.unknown", n = text::count(plan.unknown)), cx).text_size(px(14.)))
+                this.child(
+                    status(Tone::Warning, text::counted(&t!("recovery.unknown", n = text::count(plan.unknown))), cx).text_size(px(14.)),
+                )
             });
         let numbers = div().flex_shrink_0().px(px(24.)).py(px(16.)).child(numbers);
         if narrow {
@@ -507,7 +519,7 @@ impl Recovery {
             .py(px(16.))
             .gap_x(px(8.))
             .gap_y(px(16.))
-            .child(div().flex_1().min_w(px(160.)).child(note(t!("recovery.ready", n = text::count(ready as u64)), cx)))
+            .child(div().flex_1().min_w(px(160.)).child(note(text::counted(&t!("recovery.ready", n = text::count(ready as u64))), cx)))
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.jobs.update(cx, |grid, cx| {
@@ -533,9 +545,12 @@ impl Render for Recovery {
             self.load(reading, window, cx);
         }
         let view = cx.entity().downgrade();
+        let ready = self.jobs.read(cx).delegate().rows().iter().filter(|job| job.awaits_review()).count() as u64;
+        let review = t!("recovery.tab_progress").into_owned();
+        let review = if ready > 0 { format!("{review} ({})", text::count(ready)) } else { review };
         let tabs = Tabs::new(
             "recovery-tabs",
-            vec![t!("recovery.tab_find").into_owned(), t!("recovery.tab_progress").into_owned()],
+            vec![t!("recovery.tab_find").into_owned(), review],
             usize::from(self.progress),
             move |index: usize, _, cx| {
                 let progress = index == 1;

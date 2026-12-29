@@ -1,8 +1,9 @@
 use crate::material::Button;
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
+use crate::shell::{GoRecovery, GoTransfers};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, ask, card, figure, figures, note, setting, status};
+use crate::widgets::{PAGE, Page, Question, Tone, ask, card, figure, figures, note, setting, status};
 use application::{DoctorReport, Finding, FolderReport, Severity};
 use domain::AccountId;
 use gpui_kit::component::notification::Notification;
@@ -32,7 +33,9 @@ fn finding_text(finding: &Finding) -> String {
         _ => finding.value.parse().map_or_else(|_| finding.value.clone(), text::count),
     };
     let key = format!("finding.{}", finding.code);
-    t!(&key, value = value).into_owned()
+    let words = t!(&key, value = value);
+    // Folders and reasons are shown as they are.
+    if finding.value.parse::<u64>().is_ok() { text::counted(&words) } else { words.into_owned() }
 }
 
 impl Doctor {
@@ -112,7 +115,7 @@ impl Doctor {
             cx,
             move |hub| hub.retry_cause(&account, &code),
             |_, count, window, cx| {
-                window.push_notification(Notification::info(t!("doctor.retried", n = text::count(count as u64)).into_owned()), cx);
+                window.push_notification(Notification::info(text::counted(&t!("doctor.retried", n = text::count(count as u64)))), cx);
             },
         );
     }
@@ -168,13 +171,13 @@ impl Doctor {
 
     fn failure(&self, group: &FailureGroup, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let next = match group.next_attempt_ms {
-            Some(at) if group.retrying > 0 => t!("doctor.next", n = text::count(group.retrying), at = text::date_time(at)),
-            _ => t!("doctor.stopped"),
+            Some(at) if group.retrying > 0 => text::counted(&t!("doctor.next", n = text::count(group.retrying), at = text::date_time(at))),
+            _ => t!("doctor.stopped").into_owned(),
         };
         let facts = [
-            t!("doctor.items", n = text::count(group.items), size = text::bytes(group.bytes)).into_owned(),
-            t!("doctor.attempts", n = group.attempts, at = text::date_time(group.last_attempt_ms)).into_owned(),
-            next.into_owned(),
+            text::counted(&t!("doctor.items", n = text::count(group.items), size = text::bytes(group.bytes))),
+            text::counted(&t!("doctor.attempts", n = group.attempts, at = text::date_time(group.last_attempt_ms))),
+            next,
         ];
         let code = group.code.clone();
         h_flex()
@@ -200,6 +203,37 @@ impl Doctor {
             )
     }
 
+    /// What the number beside the icon of this page counts and the causes do
+    /// not show: recoveries to review, and other accounts.
+    fn waiting(&self, failures: &[FailureGroup], cx: &App) -> Vec<Div> {
+        let totals = session(cx).read(cx).totals;
+        let here: u64 = failures.iter().map(|group| group.items.saturating_sub(group.retrying)).sum();
+        let elsewhere = (totals.needs_attention + totals.failed).saturating_sub(here);
+        let line = |words: String, button: Button| {
+            h_flex().py(px(8.)).gap(px(16.)).child(div().flex_1().min_w_0().child(status(Tone::Warning, words, cx))).child(button)
+        };
+        let mut lines = Vec::new();
+        if totals.awaiting_review > 0 {
+            lines.push(line(
+                text::counted(&t!("doctor.reviews", n = text::count(totals.awaiting_review))),
+                Button::new("see-reviews")
+                    .small()
+                    .label(t!("doctor.review").into_owned())
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(GoRecovery), cx)),
+            ));
+        }
+        if elsewhere > 0 {
+            lines.push(line(
+                text::counted(&t!("doctor.elsewhere", n = text::count(elsewhere))),
+                Button::new("see-elsewhere")
+                    .small()
+                    .label(t!("doctor.see").into_owned())
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(GoTransfers), cx)),
+            ));
+        }
+        lines
+    }
+
     fn folder(folder: &FolderReport, cx: &App) -> impl IntoElement + use<> {
         let counts = [
             ("backed_up", folder.backed_up),
@@ -215,13 +249,13 @@ impl Doctor {
         let numbers = counts.into_iter().filter(|(name, n)| *n > 0 || *name == "backed_up");
         let numbers = numbers.map(|(name, n)| figure(text::count(n as u64), text::dynamic("folder", name), cx));
         let excluded = folder.excluded_folders.iter().take(20).map(|path| note(path.display().to_string(), cx));
-        v_flex()
-            .gap(px(8.))
-            .child(div().font_medium().child(folder.folder.display().to_string()))
-            .child(figures().children(numbers))
-            .when(!folder.excluded_folders.is_empty(), |this| {
-                this.child(note(t!("doctor.excluded", n = text::count(folder.excluded_folders.len() as u64)), cx)).children(excluded)
-            })
+        v_flex().gap(px(8.)).child(div().font_medium().child(folder.folder.display().to_string())).child(figures().children(numbers)).when(
+            !folder.excluded_folders.is_empty(),
+            |this| {
+                this.child(note(text::counted(&t!("doctor.excluded", n = text::count(folder.excluded_folders.len() as u64))), cx))
+                    .children(excluded)
+            },
+        )
     }
 }
 
@@ -230,7 +264,7 @@ impl Render for Doctor {
         if let Some(reading) = self.failures.begin() {
             self.load_failures(reading, window, cx);
         }
-        let mut body = v_flex().max_w(px(900.)).gap(px(24.));
+        let mut body = v_flex().max_w(PAGE).gap(px(24.));
         if let Some(report) = &self.report {
             let findings = report.findings.iter().map(|finding| {
                 let tone = match finding.severity {
@@ -242,10 +276,14 @@ impl Render for Doctor {
             });
             body = body.child(card(t!("doctor.checks"), cx).children(findings));
             let failures: Vec<_> = report.failures.iter().map(|group| self.failure(group, cx)).collect();
+            let waiting = self.waiting(&report.failures, cx);
             body = body.child(
                 card(t!("doctor.failures"), cx)
                     .gap_0()
-                    .when(failures.is_empty(), |this| this.child(div().pt(px(8.)).child(note(t!("doctor.no_failures"), cx))))
+                    .when(failures.is_empty() && waiting.is_empty(), |this| {
+                        this.child(div().pt(px(8.)).child(note(t!("doctor.no_failures"), cx)))
+                    })
+                    .children(waiting)
                     .children(failures),
             );
             let folders: Vec<_> = report.folders.iter().map(|folder| Self::folder(folder, cx)).collect();

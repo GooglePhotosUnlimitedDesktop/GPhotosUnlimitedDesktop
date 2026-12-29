@@ -4,7 +4,7 @@ use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{
-    Page, Question, Tone, a_folder, ask, choice, empty, note, notice, pick, setting, some_folders, switch_setting, toggle,
+    PAGE, Page, Question, Tone, a_folder, ask, choice, empty, note, notice, pick, setting, some_folders, switch_setting, toggle,
 };
 use application::HubError;
 use chrono::{Local, NaiveDate, NaiveTime, TimeZone as _, Timelike as _};
@@ -152,7 +152,7 @@ impl Backup {
                     return;
                 }
                 let question = Question {
-                    title: t!("backup.clean_title", n = text::count(files.len() as u64)).into_owned(),
+                    title: text::counted(&t!("backup.clean_title", n = text::count(files.len() as u64))),
                     text: t!("backup.clean_text", account = session(cx).read(cx).name_of(&this.account)).into_owned(),
                     accept: t!("backup.clean_accept").into_owned(),
                     danger: true,
@@ -174,13 +174,13 @@ impl Backup {
             |hub| async move { hub.recycle_backed_up(&account, files).await },
             |_, result, window, cx| match result {
                 Ok(outcome) => {
-                    let words = t!(
+                    let words = text::counted(&t!(
                         "backup.cleaned",
                         n = text::count(outcome.recycled as u64),
                         size = text::bytes(outcome.bytes),
                         kept = text::count(outcome.kept as u64)
-                    );
-                    window.push_notification(Notification::info(words.into_owned()).autohide(false), cx);
+                    ));
+                    window.push_notification(Notification::info(words).autohide(false), cx);
                 }
                 Err(error) => services::show_error(&error, window, cx),
             },
@@ -252,7 +252,7 @@ impl Render for Backup {
             return Page::filled(title, empty(IconName::FolderSync, t!("backup.empty"), t!("backup.empty_hint"), cx)).action(add);
         }
         let rows: Vec<_> = self.rules.iter().map(|rule| self.row(rule, cx)).collect();
-        let body = v_flex().max_w(px(900.)).gap(px(16.)).child(list(rows, cx)).child(note(t!("backup.kept"), cx));
+        let body = v_flex().max_w(PAGE).gap(px(16.)).child(list(rows, cx)).child(note(t!("backup.kept"), cx));
         Page::scrolling(title, body).action(add)
     }
 }

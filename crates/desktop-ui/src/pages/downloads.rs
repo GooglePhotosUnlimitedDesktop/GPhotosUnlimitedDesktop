@@ -2,7 +2,7 @@ use crate::material::Button;
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, a_folder, card, choice, figure, figures, note, pick, setting, switch_setting, toggle};
+use crate::widgets::{PAGE, Page, a_folder, card, choice, figure, figures, note, pick, setting, switch_setting, toggle};
 use application::DownloadRequest;
 use domain::{AccountId, Album, MediaKind, OutputLayout};
 use gpui_kit::component::notification::Notification;
@@ -72,7 +72,7 @@ pub fn announce_queued(count: usize, window: &mut Window, cx: &mut App) {
     let note = if count == 0 {
         Notification::warning(t!("downloads.nothing").into_owned())
     } else {
-        Notification::success(t!("downloads.queued", n = text::count(count as u64)).into_owned())
+        Notification::success(text::counted(&t!("downloads.queued", n = text::count(count as u64))))
     };
     window.push_notification(note, cx);
 }
@@ -183,7 +183,7 @@ impl Render for Downloads {
             cx,
         ));
         let body = v_flex()
-            .max_w(px(820.))
+            .max_w(PAGE)
             .gap(px(24.))
             .child(what)
             .child(numbers)

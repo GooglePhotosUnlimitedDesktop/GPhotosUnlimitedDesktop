@@ -4,7 +4,7 @@ use crate::material::Button;
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, a_folder, ask, card, choice, note, notice, pick, setting, switch_setting, toggle};
+use crate::widgets::{PAGE, Page, Question, Tone, a_folder, ask, card, choice, note, notice, pick, setting, switch_setting, toggle};
 use application::HubError;
 use domain::{Concurrency, GlobalSettings, Language, SpaceReserve, ThemeChoice, TransferLimits, parse_bytes};
 use gpui_kit::component::{h_flex, v_flex};
@@ -361,7 +361,7 @@ impl Render for Settings {
             ));
 
         let body = v_flex()
-            .max_w(px(820.))
+            .max_w(PAGE)
             .gap(px(16.))
             .child(appearance)
             .child(behavior)

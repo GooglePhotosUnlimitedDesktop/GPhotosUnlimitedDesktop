@@ -51,6 +51,28 @@ pub fn advice(code: &str) -> String {
     if text.ends_with(&key) { t!("fix.other").into_owned() } else { text }
 }
 
+/// Picks the words that agree with a number: in `{item|items}` the first is
+/// for exactly one. The number is the closest one before the words, or the
+/// one after them when they start the sentence.
+pub fn counted(sentence: &str) -> String {
+    let is_number = |word: &&str| word.starts_with(|c: char| c.is_ascii_digit());
+    let trim = |word: &str| word.trim_matches(|c: char| !c.is_ascii_digit()).to_owned();
+    let mut out = String::with_capacity(sentence.len());
+    let mut rest = sentence;
+    while let Some((before, (forms, after))) = rest.split_once('{').and_then(|(before, rest)| Some((before, rest.split_once('}')?))) {
+        out.push_str(before);
+        let Some((one, many)) = forms.split_once('|') else {
+            out.push_str(&format!("{{{forms}}}"));
+            rest = after;
+            continue;
+        };
+        let number = out.split_whitespace().rev().find(is_number).or_else(|| after.split_whitespace().find(is_number)).map(trim);
+        out.push_str(if number.as_deref() == Some("1") { one } else { many });
+        rest = after;
+    }
+    out + rest
+}
+
 pub fn count(value: u64) -> String {
     let digits = value.to_string();
     let separator = if is_portuguese() { '.' } else { ',' };
@@ -139,6 +161,15 @@ pub fn percent(done: u64, total: u64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_agree_with_their_number() {
+        assert_eq!(counted("Mover 1 {item|itens} para a lixeira?"), "Mover 1 item para a lixeira?");
+        assert_eq!(counted("0 {item|itens}, 1 {selecionado|selecionados}"), "0 itens, 1 selecionado");
+        assert_eq!(counted("{Falta|Faltam} 1 {item|itens}"), "Falta 1 item");
+        assert_eq!(counted("1.001 {item|itens}, 1 GB"), "1.001 itens, 1 GB");
+        assert_eq!(counted("up to {name}"), "up to {name}");
+    }
 
     #[test]
     fn sizes_are_short_and_localized() {

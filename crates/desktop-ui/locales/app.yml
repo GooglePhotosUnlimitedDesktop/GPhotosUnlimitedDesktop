@@ -62,7 +62,7 @@ common.select_all:
   pt-BR: "Selecionar tudo"
 common.selected:
   en: "%{n} selected"
-  pt-BR: "%{n} selecionados"
+  pt-BR: "%{n} {selecionado|selecionados}"
 common.seconds:
   en: "%{n} s"
   pt-BR: "%{n} s"
@@ -214,8 +214,8 @@ overview.nothing_charged:
   en: "No charged items."
   pt-BR: "Nenhum item cobrado."
 overview.more_groups:
-  en: "%{n} smaller groups are in the export."
-  pt-BR: "A exportação inclui mais %{n} grupos menores."
+  en: "%{n} smaller {group is|groups are} in the export."
+  pt-BR: "A exportação inclui mais %{n} {grupo menor|grupos menores}."
 overview.largest:
   en: "Largest charged items"
   pt-BR: "Maiores itens cobrados"
@@ -236,8 +236,8 @@ upload.add_folder:
   en: "Add folder"
   pt-BR: "Adicionar pasta"
 upload.chosen:
-  en: "%{n} files or folders"
-  pt-BR: "%{n} arquivos ou pastas"
+  en: "%{n} {file or folder|files or folders}"
+  pt-BR: "%{n} {arquivo ou pasta|arquivos ou pastas}"
 upload.more:
   en: "and %{n} more"
   pt-BR: "e mais %{n}"
@@ -302,8 +302,8 @@ upload.nothing:
   en: "There is nothing new to upload there."
   pt-BR: "Não há nada novo para enviar aí."
 upload.queued:
-  en: "%{n} uploads queued."
-  pt-BR: "%{n} envios na fila."
+  en: "%{n} {upload|uploads} queued."
+  pt-BR: "%{n} {envio|envios} na fila."
 
 mode.original:
   en: "Original quality"
@@ -512,8 +512,8 @@ backup.nothing_to_clean:
   en: "No uploaded files are left in this folder."
   pt-BR: "Não restam arquivos enviados nesta pasta."
 backup.clean_title:
-  en: "Check %{n} files and move them to the recycle bin?"
-  pt-BR: "Conferir %{n} arquivos e movê-los para a Lixeira?"
+  en: "Check %{n} {file and move it|files and move them} to the recycle bin?"
+  pt-BR: "Conferir %{n} {arquivo e movê-lo|arquivos e movê-los} para a Lixeira?"
 backup.clean_text:
   en: "Each file is read again and looked up in %{account}. Only files found there with the same content, in original quality and outside the trash, are moved. All others stay."
   pt-BR: "Cada arquivo é lido de novo e procurado em %{account}. Só vão para a Lixeira os que estiverem lá com o mesmo conteúdo, em qualidade original e fora da lixeira do Google Fotos. Os demais ficam."
@@ -521,8 +521,8 @@ backup.clean_accept:
   en: "Check and move"
   pt-BR: "Conferir e mover"
 backup.cleaned:
-  en: "%{n} files (%{size}) moved to the recycle bin; %{kept} kept."
-  pt-BR: "%{n} arquivos (%{size}) movidos para a Lixeira; %{kept} mantidos."
+  en: "%{n} {file|files} moved to the recycle bin (%{size}); %{kept} kept."
+  pt-BR: "%{n} {arquivo movido|arquivos movidos} para a Lixeira (%{size}); %{kept} {mantido|mantidos}."
 
 downloads.what:
   en: "What to download"
@@ -594,8 +594,8 @@ downloads.start:
   en: "Download"
   pt-BR: "Baixar"
 downloads.queued:
-  en: "%{n} downloads queued."
-  pt-BR: "%{n} downloads na fila."
+  en: "%{n} {download|downloads} queued."
+  pt-BR: "%{n} {download|downloads} na fila."
 downloads.nothing:
   en: "There is nothing to download."
   pt-BR: "Não há nada para baixar."
@@ -682,11 +682,11 @@ library.quota_unknown:
   en: "Unknown"
   pt-BR: "Desconhecido"
 library.total:
-  en: "%{n} items, %{size}"
-  pt-BR: "%{n} itens, %{size}"
+  en: "%{n} {item|items}, %{size}"
+  pt-BR: "%{n} {item|itens}, %{size}"
 library.selection:
   en: "%{n} selected, %{size}"
-  pt-BR: "%{n} selecionados, %{size}"
+  pt-BR: "%{n} {selecionado|selecionados}, %{size}"
 library.details:
   en: "Details"
   pt-BR: "Detalhes"
@@ -709,8 +709,8 @@ library.album_hint:
   en: "Joins your private album with this name, or creates it."
   pt-BR: "Usa seu álbum privado com esse nome ou cria um novo."
 library.added_to_album:
-  en: "%{n} items added to the album."
-  pt-BR: "%{n} itens adicionados ao álbum."
+  en: "%{n} {item|items} added to the album."
+  pt-BR: "%{n} {item adicionado|itens adicionados} ao álbum."
 library.favorite:
   en: "Favorite"
   pt-BR: "Favoritar"
@@ -730,17 +730,17 @@ library.restore:
   en: "Restore"
   pt-BR: "Restaurar"
 library.trash_title:
-  en: "Move %{n} items to the trash?"
-  pt-BR: "Mover %{n} itens para a lixeira?"
+  en: "Move %{n} {item|items} to the trash?"
+  pt-BR: "Mover %{n} {item|itens} para a lixeira?"
 library.trash_text:
   en: "%{size} from %{account}. Google keeps them in the trash for a while before deleting them for good; until then you can restore them."
   pt-BR: "%{size} de %{account}. O Google os mantém na lixeira por um tempo antes de excluir de vez; até lá você pode restaurá-los."
 library.changed:
-  en: "%{n} items confirmed."
-  pt-BR: "%{n} itens confirmados."
+  en: "%{n} {item|items} confirmed."
+  pt-BR: "%{n} {item confirmado|itens confirmados}."
 library.unconfirmed:
-  en: "%{n} could not be confirmed and stay selected."
-  pt-BR: "%{n} não puderam ser confirmados e continuam selecionados."
+  en: "%{n} could not be confirmed and {stays|stay} selected."
+  pt-BR: "%{n} não {pôde ser confirmado e continua selecionado|puderam ser confirmados e continuam selecionados}."
 library.export:
   en: "Export the selection"
   pt-BR: "Exportar a seleção"
@@ -947,8 +947,8 @@ recovery.left_out:
   en: "Left out"
   pt-BR: "Deixados de fora"
 recovery.unknown:
-  en: "%{n} items do not say what they cost and are left alone."
-  pt-BR: "%{n} itens não informam quanto custam e não são tocados."
+  en: "%{n} {item does not say what it costs and is|items do not say what they cost and are} left alone."
+  pt-BR: "%{n} {item não informa quanto custa e não é tocado|itens não informam quanto custam e não são tocados}."
 recovery.mark:
   en: "Upload modified copies"
   pt-BR: "Enviar cópias modificadas"
@@ -986,8 +986,8 @@ recovery.start_accept:
   en: "Start"
   pt-BR: "Iniciar"
 recovery.start_text:
-  en: "%{n} items charging %{size} are uploaded again as \"%{mode}\"."
-  pt-BR: "%{n} itens que cobram %{size} serão enviados de novo como \"%{mode}\"."
+  en: "%{n} {item is|items are} uploaded again as \"%{mode}\". Charged now: %{size}."
+  pt-BR: "%{n} {item será enviado|itens serão enviados} de novo como \"%{mode}\". Cobrança atual: %{size}."
 recovery.start_marked:
   en: "The copies are modified so that Google does not match them to the old items. Your originals stay as they are until the end."
   pt-BR: "As cópias são modificadas para o Google não associá-las aos itens antigos. Os originais ficam como estão até o fim."
@@ -1007,11 +1007,11 @@ recovery.start_forever_accept:
   en: "Start and delete forever"
   pt-BR: "Iniciar e excluir de vez"
 recovery.queued:
-  en: "%{n} recoveries queued."
-  pt-BR: "%{n} recuperações na fila."
+  en: "%{n} {recovery|recoveries} queued."
+  pt-BR: "%{n} {recuperação|recuperações} na fila."
 recovery.ready:
   en: "%{n} ready for your review"
-  pt-BR: "%{n} prontos para sua revisão"
+  pt-BR: "%{n} {pronto|prontos} para sua revisão"
 recovery.check_ready:
   en: "Select ready items"
   pt-BR: "Selecionar os prontos"
@@ -1019,8 +1019,8 @@ recovery.approve:
   en: "Trash old items"
   pt-BR: "Mover antigos para a lixeira"
 recovery.approve_title:
-  en: "Move %{n} old items to the trash?"
-  pt-BR: "Mover %{n} itens antigos para a lixeira?"
+  en: "Move %{n} old {item|items} to the trash?"
+  pt-BR: "Mover %{n} {item antigo|itens antigos} para a lixeira?"
 recovery.approve_text:
   en: "Their copies were confirmed as free twice and are checked once more right before. This frees up to %{size} when Google empties them from the trash."
   pt-BR: "As cópias foram confirmadas como gratuitas duas vezes e são conferidas mais uma vez logo antes. Isso libera até %{size} quando o Google esvaziar a lixeira."
@@ -1166,8 +1166,8 @@ replicate.compare_first:
   en: "Compare the accounts to see what is missing."
   pt-BR: "Compare as contas para ver o que falta."
 replicate.missing:
-  en: "%{n} items missing (%{size}), %{chosen} selected"
-  pt-BR: "Faltam %{n} itens (%{size}), %{chosen} selecionados"
+  en: "%{n} {item|items} missing (%{size}), %{chosen} selected"
+  pt-BR: "{Falta|Faltam} %{n} {item|itens} (%{size}), %{chosen} {selecionado|selecionados}"
 replicate.nothing_missing:
   en: "Nothing is missing."
   pt-BR: "Não falta nada."
@@ -1175,8 +1175,8 @@ replicate.start:
   en: "Copy"
   pt-BR: "Copiar"
 replicate.queued:
-  en: "%{n} copies queued."
-  pt-BR: "%{n} cópias na fila."
+  en: "%{n} {copy|copies} queued."
+  pt-BR: "%{n} {cópia|cópias} na fila."
 
 duplicates.here:
   en: "On this computer"
@@ -1224,8 +1224,8 @@ duplicates.suggested:
   en: "Suggested to keep"
   pt-BR: "Sugerido para manter"
 duplicates.found:
-  en: "%{n} groups, %{marked} files selected (%{size})"
-  pt-BR: "%{n} grupos, %{marked} arquivos selecionados (%{size})"
+  en: "%{n} {group|groups}, %{marked} {file|files} selected (%{size})"
+  pt-BR: "%{n} {grupo|grupos}, %{marked} {arquivo selecionado|arquivos selecionados} (%{size})"
 duplicates.mark_exact:
   en: "Select identical copies"
   pt-BR: "Selecionar cópias idênticas"
@@ -1233,14 +1233,14 @@ duplicates.recycle:
   en: "Move to recycle bin"
   pt-BR: "Mover para a Lixeira"
 duplicates.recycle_title:
-  en: "Move %{n} files to the recycle bin?"
-  pt-BR: "Mover %{n} arquivos para a Lixeira?"
+  en: "Move %{n} {file|files} to the recycle bin?"
+  pt-BR: "Mover %{n} {arquivo|arquivos} para a Lixeira?"
 duplicates.recycle_text:
   en: "%{size} in total. At least one file of every group stays."
   pt-BR: "%{size} no total. Pelo menos um arquivo de cada grupo fica."
 duplicates.recycled:
-  en: "%{n} files moved, %{kept} kept."
-  pt-BR: "%{n} arquivos movidos, %{kept} mantidos."
+  en: "%{n} {file|files} moved, %{kept} kept."
+  pt-BR: "%{n} {arquivo movido|arquivos movidos}, %{kept} {mantido|mantidos}."
 
 metadata.hint:
   en: "Reads local files. Corrections go to copies."
@@ -1252,8 +1252,8 @@ metadata.start_hint:
   en: "Add files or a folder to see dates, cameras, places and what is missing."
   pt-BR: "Adicione arquivos ou uma pasta para ver datas, câmeras, locais e o que falta."
 metadata.count:
-  en: "%{n} files, %{chosen} selected"
-  pt-BR: "%{n} arquivos, %{chosen} selecionados"
+  en: "%{n} {file|files}, %{chosen} selected"
+  pt-BR: "%{n} {arquivo|arquivos}, %{chosen} {selecionado|selecionados}"
 metadata.select_issues:
   en: "Select files with findings"
   pt-BR: "Selecionar com observações"
@@ -1270,11 +1270,11 @@ metadata.write:
   en: "Choose where to save"
   pt-BR: "Escolher onde salvar"
 metadata.written:
-  en: "%{n} copies written."
-  pt-BR: "%{n} cópias gravadas."
+  en: "%{n} {copy|copies} written."
+  pt-BR: "%{n} {cópia gravada|cópias gravadas}."
 metadata.refused:
-  en: "%{n} files were not copied."
-  pt-BR: "%{n} arquivos não foram copiados."
+  en: "%{n} {file was|files were} not copied."
+  pt-BR: "%{n} {arquivo não foi copiado|arquivos não foram copiados}."
 metadata.result:
   en: "Result"
   pt-BR: "Resultado"
@@ -1355,29 +1355,41 @@ doctor.no_failures:
   en: "Nothing is stopped."
   pt-BR: "Nada está parado."
 doctor.items:
-  en: "%{n} items, %{size}"
-  pt-BR: "%{n} itens, %{size}"
+  en: "%{n} {item|items}, %{size}"
+  pt-BR: "%{n} {item|itens}, %{size}"
 doctor.attempts:
-  en: "up to %{n} attempts, last at %{at}"
-  pt-BR: "até %{n} tentativas, a última em %{at}"
+  en: "up to %{n} {attempt|attempts}, last at %{at}"
+  pt-BR: "até %{n} {tentativa|tentativas}, a última em %{at}"
 doctor.next:
-  en: "%{n} run again on their own, next at %{at}"
-  pt-BR: "%{n} rodam de novo sozinhos, o próximo em %{at}"
+  en: "%{n} {runs again on its|run again on their} own, next at %{at}"
+  pt-BR: "%{n} {roda de novo sozinho|rodam de novo sozinhos}, o próximo em %{at}"
 doctor.stopped:
   en: "waiting for you"
   pt-BR: "aguardando você"
+doctor.reviews:
+  en: "%{n} {recovery waits|recoveries wait} for your review."
+  pt-BR: "%{n} {recuperação aguarda|recuperações aguardam} sua revisão."
+doctor.review:
+  en: "Review"
+  pt-BR: "Revisar"
+doctor.elsewhere:
+  en: "%{n} stopped {transfer belongs|transfers belong} to other accounts."
+  pt-BR: "%{n} {transferência parada é|transferências paradas são} de outras contas."
+doctor.see:
+  en: "Show"
+  pt-BR: "Ver"
 doctor.retry:
   en: "Try again"
   pt-BR: "Tentar novamente"
 doctor.retried:
-  en: "%{n} transfers queued again."
-  pt-BR: "%{n} transferências de volta à fila."
+  en: "%{n} {transfer|transfers} queued again."
+  pt-BR: "%{n} {transferência|transferências} de volta à fila."
 doctor.folders:
   en: "Folders"
   pt-BR: "Pastas"
 doctor.excluded:
-  en: "%{n} folders are excluded"
-  pt-BR: "%{n} pastas estão excluídas"
+  en: "%{n} {folder is|folders are} excluded"
+  pt-BR: "%{n} {pasta está excluída|pastas estão excluídas}"
 doctor.tools:
   en: "Maintenance"
   pt-BR: "Manutenção"
@@ -1450,11 +1462,11 @@ finding.index_stale:
   en: "The library has not been read for over a day."
   pt-BR: "A biblioteca não é lida há mais de um dia."
 finding.rows_not_understood:
-  en: "%{value} items came in a form this version does not understand."
-  pt-BR: "%{value} itens vieram em um formato que esta versão não entende."
+  en: "%{value} {item|items} came in a form this version does not understand."
+  pt-BR: "%{value} {item veio|itens vieram} em um formato que esta versão não entende."
 finding.quota_unknown_items:
-  en: "%{value} items do not say what they cost."
-  pt-BR: "%{value} itens não informam quanto custam."
+  en: "%{value} {item does not say what it costs|items do not say what they cost}."
+  pt-BR: "%{value} {item não informa quanto custa|itens não informam quanto custam}."
 finding.unmetered_suspended:
   en: "Uploads without quota are stopped: %{value}"
   pt-BR: "Envios sem cota estão parados: %{value}"
@@ -1462,14 +1474,14 @@ finding.recovery_suspended:
   en: "Quota recovery is stopped: %{value}"
   pt-BR: "A recuperação de cota está parada: %{value}"
 finding.transfers_stuck:
-  en: "%{value} transfers have made no progress for 15 minutes."
-  pt-BR: "%{value} transferências estão sem progresso há 15 minutos."
+  en: "%{value} {transfer has|transfers have} made no progress for 15 minutes."
+  pt-BR: "%{value} {transferência está|transferências estão} sem progresso há 15 minutos."
 finding.transfers_failed:
-  en: "%{value} transfers failed."
-  pt-BR: "%{value} transferências falharam."
+  en: "%{value} {transfer|transfers} failed."
+  pt-BR: "%{value} {transferência falhou|transferências falharam}."
 finding.transfers_attention:
-  en: "%{value} transfers need attention."
-  pt-BR: "%{value} transferências requerem atenção."
+  en: "%{value} {transfer needs|transfers need} attention."
+  pt-BR: "%{value} {transferência requer|transferências requerem} atenção."
 finding.disk_ok:
   en: "%{value} free for temporary files."
   pt-BR: "%{value} livres para arquivos temporários."

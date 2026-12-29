@@ -123,7 +123,7 @@ impl Metadata {
     }
 
     fn report(written: usize, refused: Vec<(PathBuf, &'static str)>, window: &mut Window, cx: &mut App) {
-        let done = t!("metadata.written", n = text::count(written as u64)).into_owned();
+        let done = text::counted(&t!("metadata.written", n = text::count(written as u64)));
         if refused.is_empty() {
             return window.push_notification(Notification::success(done), cx);
         }
@@ -133,7 +133,11 @@ impl Metadata {
                 .take(200)
                 .map(|(path, code)| v_flex().child(div().truncate().child(path.display().to_string())).child(note(text::code(code), cx)));
             let list = v_flex().id("refused").gap(px(8.)).max_h(px(360.)).overflow_y_scroll().children(rows);
-            let summary = status(Tone::Warning, format!("{done} {}", t!("metadata.refused", n = text::count(refused.len() as u64))), cx);
+            let summary = status(
+                Tone::Warning,
+                format!("{done} {}", text::counted(&t!("metadata.refused", n = text::count(refused.len() as u64)))),
+                cx,
+            );
             dialog_surface(dialog, cx)
                 .title(dialog_title(t!("metadata.result").into_owned()))
                 .w(px(560.))
@@ -247,11 +251,10 @@ impl Render for Metadata {
                 .px(px(24.))
                 .py(px(8.))
                 .gap(px(8.))
-                .child(
-                    div()
-                        .flex_1()
-                        .child(note(t!("metadata.count", n = text::count(total as u64), chosen = text::count(chosen as u64)), cx)),
-                )
+                .child(div().flex_1().child(note(
+                    text::counted(&t!("metadata.count", n = text::count(total as u64), chosen = text::count(chosen as u64))),
+                    cx,
+                )))
                 .child(button("select_issues").ghost().on_click(cx.listener(|this, _, _, cx| {
                     this.files.update(cx, |grid, cx| {
                         grid.delegate_mut().check_where(|row| !audit(row).is_empty());
