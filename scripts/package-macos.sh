@@ -11,7 +11,7 @@ icons="dist/icon.iconset"
 rm -rf "$app" "$icons"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons"
 cp target/release/GPhotosUnlimitedDesktop "$app/Contents/MacOS/"
-cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
+cp LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt "$app/Contents/Resources/"
 for size in 16 32 128 256; do
     sips -z $size $size crates/desktop-ui/assets/icon.png --out "$icons/icon_${size}x${size}.png" >/dev/null
 done

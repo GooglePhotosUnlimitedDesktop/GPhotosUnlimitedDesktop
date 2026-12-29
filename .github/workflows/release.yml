@@ -1,6 +1,6 @@
 name: Release
 
-# A tag such as v0.1.0 builds the packages and opens a draft release.
+# A tag such as v1.0.0 builds the packages and opens a draft release.
 on:
   push:
     tags: ["v*"]
@@ -72,11 +72,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - run: cd dist && sha256sum --check *.sha256
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --generate-notes --repo "$GITHUB_REPOSITORY"
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --notes-file packaging/release-notes.md --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}

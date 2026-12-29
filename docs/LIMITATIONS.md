@@ -4,22 +4,22 @@
 *Experimental*: also depends on unconfirmed server behavior. Offered by
 default, never chosen by default: uploads start in original quality, which uses
 storage.
-**On a live Google account only signing in and showing the library with its
-thumbnails were confirmed** (2026-12-28, one account).
+Few things were confirmed on live Google accounts, by one person in December
+2026; the table says which. **Start with files you can lose.**
 
 | Feature | Status |
 | --- | --- |
 | Sign-in | Confirmed with one live account |
-| Several accounts | Implemented, unvalidated |
+| Several accounts | Two live accounts used side by side |
 | Library: listing and thumbnails | Confirmed with one live account |
 | Library: search, filters, albums, favorites, archive, trash, restore | Implemented, unvalidated |
-| Uploads, downloads, transfer center | Implemented, unvalidated |
+| Uploads, downloads, transfer center | Worked live for one recovered video; otherwise unvalidated |
 | Folder backup, watching, schedules, doctor | Implemented, unvalidated |
 | Replicate | Implemented, unvalidated |
 | Storage audit | Implemented, unvalidated |
 | Duplicate finder, metadata studio, clean copies | Implemented, local only |
 | Uploads that do not use storage | Experimental |
-| Quota recovery, marked copies | Experimental |
+| Quota recovery, marked copies | Experimental. One live video up to the review; the automatic mode and the trash only on a simulated server |
 | Deleting recovered originals forever | Experimental, off by default |
 | Notification area | Implemented on Windows and macOS, tried by hand only on Windows; not on Linux, where closing the window quits |
 | Start with the system | Implemented, not tried after a real restart |
@@ -43,5 +43,8 @@ thumbnails were confirmed** (2026-12-28, one account).
   corrections are written for JPEG only.
 - Visual similarity only suggests. Nothing is selected or deleted by it.
 - Signing in requires copying a cookie by hand.
+- The packages are not signed, so Windows warns and macOS blocks them until you
+  allow them; see [Install](../README.md#install).
+- Eight of the ten languages were not reviewed by native speakers.
 - The Windows program and installer have one icon for both themes, since
   Windows does not switch it. The title bar and the notification area do.

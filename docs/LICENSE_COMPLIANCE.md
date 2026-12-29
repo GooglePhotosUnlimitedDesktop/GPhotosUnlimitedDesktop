@@ -12,8 +12,10 @@ GPhotosUnlimitedDesktop is licensed under Apache-2.0.
   format specifications and this project's own design. For that reason their
   terms, including the additional terms in Jigar-Morphe's NOTICE, do not extend
   to this program; the projects are credited in [REFERENCES](REFERENCES.md).
-- **Rust crates** keep their own licenses. The exact versions are in
-  `Cargo.lock`.
+- **Rust crates** keep their own licenses, collected in
+  [THIRD_PARTY_LICENSES](../THIRD_PARTY_LICENSES.txt), which ships with every
+  package. Run `python scripts/licenses.py` when `Cargo.lock` changes. No crate
+  requires the GPL.
 - **Material Design** (Apache-2.0): the interface icons are Material Symbols,
   fetched by `scripts/fetch-icons.ps1`; the font is Roboto, with its license in
   `crates/desktop-ui/assets/fonts`. Colors are the Material 3 baseline scheme.

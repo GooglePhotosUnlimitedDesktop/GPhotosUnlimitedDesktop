@@ -1,6 +1,8 @@
 # Quota recovery
 
-**Status: experimental, not validated on a live account.** It
+**Status: experimental.** On a live account, one video went from the download to
+the review, with a copy that Google reported as free in both checks. The
+automatic mode, the trash and what follows ran only on a simulated server. It
 replaces items that use storage with copies that, according to the server, do
 not. It depends on server behavior that Google does not promise.
 

@@ -117,7 +117,7 @@ impl Pace {
         if spent < LEAST {
             return None;
         }
-        let needs = |left: u64, done: u64| (done > 0).then(|| spent.as_secs_f64() * left as f64 / done as f64);
+        let needs = |left: u64, done: u64| (done > 0).then_some(spent.as_secs_f64() * left as f64 / done as f64);
         let closed = run.closed - closed;
         let by_items = needs(run.before.open, closed).filter(|_| closed >= FEW);
         // Many small files take longer than their bytes say.

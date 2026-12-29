@@ -7,7 +7,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 name="GPhotosUnlimitedDesktop-$version-linux-$(uname -m)"
 rm -rf "dist/$name"
 mkdir -p "dist/$name"
-cp target/release/GPhotosUnlimitedDesktop packaging/GPhotosUnlimitedDesktop.desktop packaging/install.sh LICENSE THIRD_PARTY_NOTICES.md README.md "dist/$name"
+cp target/release/GPhotosUnlimitedDesktop packaging/GPhotosUnlimitedDesktop.desktop packaging/install.sh LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt README.md "dist/$name"
 cp crates/desktop-ui/assets/icon.svg "dist/$name/GPhotosUnlimitedDesktop.svg"
 chmod +x "dist/$name/install.sh"
 cd dist

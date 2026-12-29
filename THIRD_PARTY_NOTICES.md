@@ -1,8 +1,9 @@
 # Third-party notices
 
 This project is licensed under Apache-2.0 (see [LICENSE](LICENSE)). It contains
-material adapted from the projects below, under their own licenses. Rust crates
-are listed in `Cargo.lock` and keep the licenses declared by their authors.
+material adapted from the projects below, under their own licenses. The licenses
+of the Rust crates are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt),
+which ships with every package.
 
 No code from GPL-licensed projects is included.
 

@@ -14,7 +14,7 @@ $stage = Join-Path $dist $name
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item (Join-Path $root 'target\release\GPhotosUnlimitedDesktop.exe') $stage
-foreach ($file in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md') { Copy-Item (Join-Path $root $file) $stage }
+foreach ($file in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_LICENSES.txt', 'README.md') { Copy-Item (Join-Path $root $file) $stage }
 # Its presence makes the application use the folder "data" beside it.
 New-Item -ItemType File (Join-Path $stage 'portable') | Out-Null
 $archive = "$stage.zip"

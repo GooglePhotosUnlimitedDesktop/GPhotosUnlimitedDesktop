@@ -9,12 +9,11 @@ A native desktop program, written in Rust, to manage one or many Google Photos
 libraries: back up folders, download, organize, compare accounts and
 understand what uses storage.
 
-> **Unofficial and early.** GPhotosUnlimitedDesktop is not made, endorsed or supported by
+> **Unofficial.** GPhotosUnlimitedDesktop is not made, endorsed or supported by
 > Google. It uses an undocumented protocol that can change or stop working, and
 > using it may be against Google's terms. It is tested against a simulated
-> server; **on a live account only signing in and viewing the library were
-> confirmed**. Start with a
-> dedicated account and files you can lose.
+> server, and **only partly confirmed on live accounts**: see
+> [what was](docs/LIMITATIONS.md). Start with files you can lose.
 
 ## What it does
 
@@ -39,6 +38,21 @@ understand what uses storage.
 
 What works, what is experimental and what is missing is listed in
 [Status and limitations](docs/LIMITATIONS.md).
+
+## Install
+
+Get the package for your system from
+[Releases](https://github.com/GooglePhotosUnlimitedDesktop/GPhotosUnlimitedDesktop/releases).
+The packages are free and **not signed**, since certificates are paid, so the
+system warns about them. Each one has a `.sha256` file to check it with.
+
+- **Windows 10 or 11 x64**: run the `setup.exe`, or unpack the portable ZIP. If
+  SmartScreen appears, choose *More info > Run anyway*.
+- **macOS**: `arm64` is for Apple silicon and `x86_64` for Intel. Unpack, move the
+  application to *Applications* and open it. macOS blocks it the first time:
+  allow it in *System Settings > Privacy & Security > Open Anyway*.
+- **Linux x64**: unpack and run `./install.sh`. It needs a Vulkan driver, and a
+  keyring such as GNOME Keyring or KWallet.
 
 ## Try it without an account
 

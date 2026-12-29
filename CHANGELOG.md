@@ -4,8 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-29
+
 ### Added
 
+- The licenses of all libraries, in every package.
 - Desktop window with 14 pages and four themes.
 - Ten languages: English, Brazilian Portuguese, Spanish, French, German,
   Indonesian, Russian, Hindi, Simplified Chinese and Japanese, each with its own
