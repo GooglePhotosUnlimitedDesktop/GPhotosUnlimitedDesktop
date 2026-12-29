@@ -105,14 +105,15 @@ impl Screen {
     pub fn click(&self, cx: &mut TestAppContext, id: impl Into<ElementId>) {
         let id = id.into();
         self.wait(cx, &format!("{id:?}"), |window, _| window.try_find(id.clone()).is_some_and(|found| found.disabled() != Some(true)));
-        // What is further down the page is scrolled to, as a user would.
+        // What is further down or up the page is scrolled to, as a user would.
         self.wait(cx, &format!("{id:?} in view"), |window, cx| {
             // Half behind the status line is not in view: the click would land there.
             let found = window.find(id.clone());
             let visible = found.visible() && found.bounds().bottom() < window.viewport_size().height - px(36.);
             if !visible {
                 let position = point(found.bounds().center().x, px(600.).min(window.viewport_size().height - px(100.)));
-                let delta = ScrollDelta::Pixels(point(px(0.), px(-200.)));
+                let up = found.bounds().top() < window.viewport_size().height / 2.;
+                let delta = ScrollDelta::Pixels(point(px(0.), px(if up { 200. } else { -200. })));
                 window.dispatch_event(PlatformInput::Scroll(ScrollEvent { position, delta, ..Default::default() }), cx);
             }
             visible

@@ -482,17 +482,21 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Finished recoveries whose replacement costs storage now, with the cost.
-    pub fn charged_replacements(&self, account: &AccountId) -> Result<Vec<(StoredRecovery, QuotaState)>> {
+    /// Recoveries that ended, or got as far as the trash, whose copy costs
+    /// storage now, and whether the original is in the trash.
+    pub fn charged_replacements(&self, account: &AccountId) -> Result<Vec<(StoredRecovery, QuotaState, bool)>> {
         let db = self.lock();
         let mut statement = db.prepare_cached(
-            "SELECT r.id, r.account_id, r.state, r.data, r.note, r.updated_at, m.quota FROM recovery_items r
+            "SELECT r.id, r.account_id, r.state, r.data, r.note, r.updated_at, m.quota, COALESCE(o.trashed_at, 0) > 0 FROM recovery_items r
              JOIN media m ON m.account_id = r.account_id AND m.media_key = json_extract(r.data, '$.new_media_key')
-             WHERE r.account_id = ?1 AND r.state = 'completed' AND m.quota > 0",
+             LEFT JOIN media o ON o.account_id = r.account_id AND o.media_key = r.media_key
+             WHERE r.account_id = ?1 AND m.quota > 0
+             AND r.state IN ('completed', 'original_trashed', 'remote_removal_verified', 'needs_attention', 'failed')",
         )?;
-        let rows =
-            statement.query_map([account.as_str()], |row| Ok((recovery(row)?, QuotaState::Charged(row.get::<_, i64>(6)? as u64))))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let rows = statement
+            .query_map([account.as_str()], |row| Ok((recovery(row)?, QuotaState::from_stored(row.get(6)?), row.get(7)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
     }
 
     /// The only way a recovery item changes state. Refuses transitions the

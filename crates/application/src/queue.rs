@@ -24,6 +24,18 @@ pub struct Cleared {
 }
 
 const MAX_ATTEMPTS: u32 = 6;
+
+/// More when the cause is outside this computer and passes by itself, like a
+/// connection that is down for the night: about a day. A failing server may
+/// only fail for this one file, which must not hold others that long.
+fn most_attempts(code: &str) -> u32 {
+    match code {
+        "network" | "rate_limited" => 150,
+        "server_error" => 20,
+        _ => MAX_ATTEMPTS,
+    }
+}
+
 /// Nothing new starts below this much free memory.
 const MEMORY_RESERVE: u64 = 512 << 20;
 /// Started per account, kind and pass, so one huge queue cannot delay others.
@@ -104,7 +116,8 @@ impl Hub {
             };
             let saved = error.map_or(Ok(()), |code| hub.db.record_transfer_error(id, code)).and_then(|()| match error {
                 Some(code) if state == TransferState::Queued => {
-                    let round = (record.attempts - record.round).min(16);
+                    // At most some ten minutes.
+                    let round = (record.attempts - record.round).min(6);
                     let delay = hub.tuning.requeue * 2u32.pow(round);
                     let waker = hub.clone();
                     tokio::spawn(async move {
@@ -146,7 +159,7 @@ impl Hub {
             Err(JobError::Halted) => (halted(), None),
             Err(JobError::Attention(code)) => (TransferState::NeedsAttention, Some(code)),
             Err(JobError::Failed(code)) => (TransferState::Failed, Some(code)),
-            Err(JobError::Transient(code)) if attempts >= MAX_ATTEMPTS => (TransferState::Failed, Some(code)),
+            Err(JobError::Transient(code)) if attempts >= most_attempts(code) => (TransferState::Failed, Some(code)),
             Err(JobError::Transient(_)) if control.halted().is_some() => (halted(), None),
             Err(JobError::Transient(code)) => (TransferState::Queued, Some(code)),
             Err(JobError::Blocked(code)) => {

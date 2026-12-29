@@ -97,6 +97,14 @@ fn fits(width: f32, height: f32, cx: &mut TestAppContext) {
         screen.click(cx, "trash");
         let here = screen.update(cx, |window, _| faults(window));
         found.extend(here.into_iter().map(|fault| format!("{language:?} the found items: {fault}")));
+        // Its list is usable, not squeezed out by what is above it.
+        let id = ElementId::NamedChild(std::sync::Arc::new("recovery-tabs".into()), "1".into());
+        screen.click(cx, id);
+        screen.settle(cx);
+        let here = screen.update(cx, |window, _| faults(window));
+        found.extend(here.into_iter().map(|fault| format!("{language:?} the progress: {fault}")));
+        let tab = |n: &str| ElementId::NamedChild(std::sync::Arc::new("recovery-tabs".into()), n.to_owned().into());
+        screen.click(cx, tab("0"));
     }
     text::set_language(Language::English);
     screen.close(cx);

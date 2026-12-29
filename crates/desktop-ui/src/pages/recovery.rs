@@ -64,6 +64,7 @@ pub struct Recovery {
     account: AccountId,
     progress: bool,
     scanning: bool,
+    checking: bool,
     plan: Option<Plan>,
     options: RecoveryOptions,
     status: Option<RecoveryStatus>,
@@ -211,6 +212,7 @@ impl Recovery {
             account,
             progress: false,
             scanning: false,
+            checking: false,
             plan: None,
             options,
             status: None,
@@ -364,6 +366,45 @@ impl Recovery {
         );
     }
 
+    /// Asks the server about every chosen copy, and takes the choice off those
+    /// that are not proven.
+    fn check_chosen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.jobs.read(cx).delegate();
+        let ids: Vec<_> = rows.checked_rows().filter(|job| job.awaits_review()).map(|job| job.stored.id).collect();
+        let (account, total) = (self.account.clone(), ids.len());
+        self.checking = true;
+        cx.notify();
+        services::run(
+            window,
+            cx,
+            move |hub| async move { hub.recovery_doubts(&account, &ids).await },
+            move |this, answer, window, cx| {
+                this.checking = false;
+                cx.notify();
+                let doubts = match answer {
+                    Ok(doubts) => doubts,
+                    Err(error) => return services::show_error(&error, window, cx),
+                };
+                this.jobs.update(cx, |grid, cx| {
+                    let grid = grid.delegate_mut();
+                    let kept: Vec<_> = grid.checked_rows().map(|job| job.stored.id).filter(|id| !doubts.contains(id)).collect();
+                    grid.check_where(|job| kept.contains(&job.stored.id));
+                    cx.notify();
+                });
+                let good = text::counted(&t!("recovery.checked_good", n = text::count((total - doubts.len()) as u64)));
+                window.push_notification(
+                    if doubts.is_empty() {
+                        Notification::success(good)
+                    } else {
+                        let bad = text::counted(&t!("recovery.checked_bad", n = text::count(doubts.len() as u64)));
+                        Notification::warning(format!("{good} {bad}"))
+                    },
+                    cx,
+                );
+            },
+        );
+    }
+
     fn approve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ready: Vec<_> = self.jobs.read(cx).delegate().checked_rows().filter(|job| job.awaits_review()).collect();
         let size: u64 = ready.iter().map(|job| job.stored.item.original.quota.charged_bytes()).sum();
@@ -485,6 +526,22 @@ impl Recovery {
             });
         });
         let options = v_flex()
+            .child(switch_setting(
+                t!("recovery.trash"),
+                t!("recovery.trash_hint"),
+                toggle(
+                    "trash",
+                    self.options.trash_authorized,
+                    change(weak.clone(), |o, on| {
+                        o.trash_authorized = on;
+                        o.delete_forever &= on;
+                        // It cannot work without the first and is not safe without the second.
+                        o.mark_copies |= on;
+                        o.deep_verify |= on;
+                    }),
+                ),
+                cx,
+            ))
             .child(setting(t!("accounts.mode"), "", mode, cx))
             .child(switch_setting(
                 t!("recovery.mark"),
@@ -500,19 +557,7 @@ impl Recovery {
                     self.options.deep_verify,
                     change(weak.clone(), |o, on| {
                         o.deep_verify = on;
-                        o.delete_forever &= on;
-                    }),
-                ),
-                cx,
-            ))
-            .child(switch_setting(
-                t!("recovery.trash"),
-                t!("recovery.trash_hint"),
-                toggle(
-                    "trash",
-                    self.options.trash_authorized,
-                    change(weak.clone(), |o, on| {
-                        o.trash_authorized = on;
+                        o.trash_authorized &= on;
                         o.delete_forever &= on;
                     }),
                 ),
@@ -528,6 +573,7 @@ impl Recovery {
                         o.delete_forever = on;
                         // It needs both; turning it off leaves them as they are.
                         o.trash_authorized |= on;
+                        o.mark_copies |= on;
                         o.deep_verify |= on;
                     }),
                 ),
@@ -560,15 +606,7 @@ impl Recovery {
         if narrow {
             // No room side by side: the options go below the table.
             let items = div().flex_shrink_0().h(px(280.)).child(table(&self.items));
-            return v_flex()
-                .id("recovery-plan")
-                .test_support()
-                .size_full()
-                .overflow_y_scroll()
-                .child(numbers)
-                .child(items)
-                .child(side)
-                .into_any_element();
+            return v_flex().child(numbers).child(items).child(side).into_any_element();
         }
         v_flex()
             .size_full()
@@ -606,7 +644,7 @@ impl Recovery {
         ]])
     }
 
-    fn jobs(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn jobs(&self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let rows = self.jobs.read(cx).delegate();
         let ready = rows.rows().iter().filter(|job| job.awaits_review()).count();
         let chosen = rows.checked_rows().filter(|job| job.awaits_review()).count();
@@ -626,6 +664,13 @@ impl Recovery {
                     services::act(cx, window, move |hub| again.into_iter().try_for_each(|id| hub.retry(id)));
                 },
             ))
+            .child(
+                Button::new("check-chosen")
+                    .label(t!("recovery.check_chosen").into_owned())
+                    .loading(self.checking)
+                    .disabled(chosen == 0 || self.checking)
+                    .on_click(cx.listener(|this, _, window, cx| this.check_chosen(window, cx))),
+            )
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.jobs.update(cx, |grid, cx| {
@@ -656,7 +701,11 @@ impl Recovery {
             v_flex().px(px(24.)).pt(px(16.)).gap(px(8.)).child(numbers).when(total > shown, |this| {
                 this.child(note(t!("recovery.shown", shown = text::count(shown), total = text::count(total)), cx))
             });
-        v_flex().size_full().child(numbers).child(bar).child(div().flex_1().min_h_0().child(table(&self.jobs))).into_any_element()
+        let items = div().child(table(&self.jobs));
+        if narrow {
+            return v_flex().child(numbers).child(bar).child(items.flex_none().h(px(280.))).into_any_element();
+        }
+        v_flex().size_full().child(numbers).child(bar).child(items.flex_1().min_h_0()).into_any_element()
     }
 }
 
@@ -681,12 +730,17 @@ impl Render for Recovery {
                 });
             },
         );
-        let content = if self.progress { self.jobs(cx) } else { self.find(window.viewport_size().width < px(900.), cx) };
+        // A small window has no room for a list below all this: everything scrolls.
+        let narrow = window.viewport_size().width < px(900.);
+        let content = if self.progress { self.jobs(narrow, cx) } else { self.find(narrow, cx) };
         let body = v_flex()
+            .id("recovery-plan")
+            .test_support()
             .size_full()
-            .child(div().px(px(24.)).py(px(16.)).child(self.safety(cx)))
-            .child(div().px(px(24.)).child(tabs))
-            .child(div().flex_1().min_h_0().child(content));
+            .when(narrow, |this| this.overflow_y_scroll())
+            .child(div().flex_none().px(px(24.)).py(px(16.)).child(self.safety(cx)))
+            .child(div().flex_none().px(px(24.)).child(tabs))
+            .child(if narrow { div().flex_none().child(content) } else { div().flex_1().min_h_0().child(content) });
         let blocked = !session(cx).read(cx).settings.experimental_enabled || self.status.as_ref().is_none_or(|s| s.suspended.is_some());
         let chosen = self.items.read(cx).delegate().checked_count();
         Page::filled(t!("nav.recovery"), body)

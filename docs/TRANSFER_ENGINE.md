@@ -30,7 +30,9 @@ starts nothing new when the system is short of memory.
 - **Pause and cancel** act between chunks of 256 KiB.
 - **Restart**: interrupted transfers continue. An upload whose commit was
   unclear is looked up by content before anything is sent again.
-- **Errors**: temporary ones are retried later; the history of attempts is kept
+- **Errors**: temporary ones are retried later, those from outside for longer
+  (no network or too many requests for about a day, a failing server for a few
+  hours); the history of attempts is kept
   for Backup Doctor.
 
 ## Order and albums

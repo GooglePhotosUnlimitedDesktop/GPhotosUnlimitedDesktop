@@ -893,8 +893,8 @@ recovery.trial_needed:
   en: "The next recovery starts with one trial item. The others wait until its copy proves to be free."
   pt-BR: "A próxima recuperação começa com um item de teste. Os outros esperam até a cópia dele se mostrar gratuita."
 recovery.watch:
-  en: "Every copy is checked twice. A single charge stops the account."
-  pt-BR: "Cada cópia é conferida duas vezes. Uma única cobrança interrompe a conta."
+  en: "Every copy is checked twice. A single charge stops the account, and what it had sent to the trash for that copy comes back."
+  pt-BR: "Cada cópia é conferida duas vezes. Uma única cobrança interrompe a conta, e o item antigo dessa cópia volta da lixeira."
 recovery.tab_find:
   en: "Find"
   pt-BR: "Encontrar"
@@ -917,8 +917,8 @@ recovery.step_4:
   en: "Albums, favorite, archive and caption are restored on the copy."
   pt-BR: "Álbuns, favorito, arquivamento e legenda são refeitos na cópia."
 recovery.step_5:
-  en: "You review the result. Only then does the old item go to the trash. It is deleted forever only if you turn that on."
-  pt-BR: "Você revisa o resultado. Só então o item antigo vai para a lixeira. Ele só é excluído de vez se você ligar essa opção."
+  en: "You review the result, or let it run by itself. Only a proven copy sends the old item to the trash. It is deleted forever only if you turn that on."
+  pt-BR: "Você revisa o resultado ou deixa rodar sozinho. Só uma cópia comprovada manda o item antigo para a lixeira. Ele só é excluído de vez se você ligar essa opção."
 recovery.read_only:
   en: "Scanning only reads the library."
   pt-BR: "A análise apenas lê a biblioteca."
@@ -962,17 +962,17 @@ recovery.deep_hint:
   en: "Downloads the uploaded copy and compares it. Uses more traffic."
   pt-BR: "Baixa a cópia enviada e compara. Consome mais tráfego."
 recovery.trash:
-  en: "Trash old items without review"
-  pt-BR: "Mover antigos para a lixeira sem revisão"
+  en: "Automatic, up to the trash"
+  pt-BR: "Automático, até a lixeira"
 recovery.trash_hint:
-  en: "Only for this selection, and only after every check passes."
-  pt-BR: "Somente para esta seleção e só depois que todas as conferências passarem."
+  en: "Uploads, checks the cost twice and compares every byte. Only then the old item goes to the trash, without asking for each one. On any error or doubt it stays. Only for this selection."
+  pt-BR: "Envia, confere a cota duas vezes e compara byte a byte. Só então o antigo vai para a lixeira, sem perguntar um por um. Com qualquer erro ou dúvida, ele fica. Vale só para esta seleção."
 recovery.forever:
   en: "Delete old items forever (sensitive)"
   pt-BR: "Excluir antigos de vez (sensível)"
 recovery.forever_hint:
-  en: "After the trash, deletes only these old items from Google Photos. Turns on the trash without review and the byte by byte check."
-  pt-BR: "Depois da lixeira, exclui do Google Fotos só estes itens antigos. Liga também a lixeira sem revisão e a conferência byte a byte."
+  en: "After the trash, deletes only these old items from Google Photos. Turns on the automatic mode too."
+  pt-BR: "Depois da lixeira, exclui do Google Fotos só estes itens antigos. Liga também o modo automático."
 recovery.forever_warning:
   en: "There is no way to get them back. Only the uploaded copies remain."
   pt-BR: "Não há como trazê-los de volta. Só as cópias enviadas permanecem."
@@ -998,8 +998,8 @@ recovery.start_review:
   en: "Old items stay until you review and approve each result."
   pt-BR: "Os itens antigos ficam até você revisar e aprovar cada resultado."
 recovery.start_trash:
-  en: "Old items go to the trash without review once every check passes."
-  pt-BR: "Os itens antigos vão para a lixeira sem revisão quando todas as conferências passarem."
+  en: "It runs by itself to the end. An old item goes to the trash only when its copy is in Google Photos, compared byte by byte, with every detail, and confirmed as free twice. It is checked once more after that. On any error or doubt the old item stays in the library, and a single charge stops everything."
+  pt-BR: "Roda sozinho até o fim. Um item antigo só vai para a lixeira quando a cópia dele está no Google Fotos, conferida byte a byte, com todos os detalhes e confirmada como gratuita duas vezes. Depois disso ela é conferida mais uma vez. Com qualquer erro ou dúvida, o antigo fica na biblioteca, e uma única cobrança interrompe tudo."
 recovery.start_forever:
   en: "Once every check passes, the old items go to the trash and are then DELETED FOREVER, without review. This cannot be undone. The temporary files on this computer are removed too."
   pt-BR: "Quando todas as conferências passarem, os itens antigos vão para a lixeira e depois são EXCLUÍDOS DE VEZ, sem revisão. Isso não pode ser desfeito. Os arquivos temporários neste computador também são apagados."
@@ -2446,3 +2446,15 @@ recovery.clear_cancelled:
 recovery.clear_text:
   en: "They leave this list, with their proof. Nothing changes in Google Photos, and the copies are still watched. What is not settled stays."
   pt-BR: "Elas saem desta lista, junto com a prova. Nada muda no Google Fotos, e as cópias continuam vigiadas. O que não está resolvido permanece."
+recovery.check_chosen:
+  en: "Check selected"
+  pt-BR: "Conferir selecionados"
+recovery.checked_good:
+  en: "%{n} {copy is|copies are} proven and free."
+  pt-BR: "%{n} {cópia comprovada e gratuita|cópias comprovadas e gratuitas}."
+recovery.checked_bad:
+  en: "%{n} could not be confirmed and {is|are} no longer selected."
+  pt-BR: "%{n} não {pôde ser confirmada e foi desmarcada|puderam ser confirmadas e foram desmarcadas}."
+code.restore_unconfirmed:
+  en: "The copy is not proven any more and the old item may still be in the trash. Restore it in Google Photos."
+  pt-BR: "A cópia deixou de estar comprovada e o item antigo pode ainda estar na lixeira. Restaure-o no Google Fotos."

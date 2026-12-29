@@ -117,6 +117,12 @@ async fn a_replacement_charged_later_suspends_the_account() {
     world.server_a.state().charge_after_reads = Some((0, 900));
     world.hub.refresh(&world.a).await.unwrap();
     assert_eq!(world.hub.recovery_status(&world.a).unwrap().suspended.as_deref(), Some("quota_charged"));
+    let old = world.server_a.active().into_iter().find(|item| item.quota != QuotaState::Charged(900)).expect("the original is back");
+    world.hub.refresh(&world.a).await.unwrap();
+    // Brought back once: what the user does with it later is respected.
+    world.server_a.edit(&old.media_key, |item| item.trashed_at_ms = 7);
+    world.hub.refresh(&world.a).await.unwrap();
+    assert!(world.server_a.item(&old.media_key).is_trashed());
     // Reported once: lifting it is respected.
     world.hub.lift_suspensions(&world.a).unwrap();
     world.hub.refresh(&world.a).await.unwrap();
@@ -396,24 +402,25 @@ async fn a_restart_finishes_the_deletion_without_asking_twice() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_copy_charged_after_the_trash_keeps_the_original_there() {
+async fn a_copy_charged_before_the_deletion_brings_the_original_back() {
     let world = interrupted_before_deleting(|world, item| {
         world.server_a.edit(item.item.new_media_key.as_deref().unwrap(), |copy| copy.quota = QuotaState::Charged(5));
     })
     .await;
     let transfers = world.settled(&world.a).await;
-    assert_eq!(transfers[0].state, T::NeedsAttention, "{:?}", transfers[0].error);
+    assert_eq!(states(&transfers), [(T::NeedsAttention, Some("quota_charged"))]);
     assert!(world.server_a.state().delete_requests.is_empty());
+    assert_eq!(world.server_a.active().len(), 2, "out of the trash");
 }
 
 /// The library still lists the copy, the server itself no longer has it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_copy_that_vanishes_at_the_last_moment_saves_the_original() {
-    for (finds, trashed) in [(3, 0), (4, 1)] {
+    for (finds, trashed) in [(3, 0), (4, 1), (5, 1)] {
         let world = World::new().await;
         let original = world.server_a.add("photo.jpg", jpeg(1));
-        // The upload and both checks find it, then the question before the trash, or before
-        // the deletion, does not.
+        // The upload and both checks find it, then the question before the trash, after it, or
+        // before the deletion, does not.
         world.server_a.state().forget_after_finds = Some(finds);
         world.recover(&world.a, &forever()).await;
         assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("copy_vanished"))]);
@@ -471,6 +478,9 @@ async fn clearing_the_list_forgets_nothing_that_matters() {
     world.server_a.edit(&copy, |item| item.quota = QuotaState::Charged(5));
     world.hub.refresh(&world.a).await.unwrap();
     assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some(), "the copy is still watched");
+    let old = world.server_a.active().into_iter().find(|item| item.media_key != copy).expect("the original is back");
+    world.hub.refresh(&world.a).await.unwrap();
+    world.server_a.edit(&old.media_key, |item| item.trashed_at_ms = 7);
     world.server_a.edit(&copy, |item| item.quota = QuotaState::Free);
     world.hub.refresh(&world.a).await.unwrap();
     world.hub.lift_suspensions(&world.a).unwrap();
@@ -525,4 +535,124 @@ async fn a_stopped_item_with_a_copy_goes_on_from_it() {
     // The approval to trash does not outlive the stop.
     assert_eq!(states(&world.settled(&world.a).await), [(T::AwaitingReview, None)]);
     assert_eq!(world.server_a.state().commits, 1, "nothing is uploaded twice");
+}
+
+/// One thing goes wrong in a batch that runs without review. Whatever it is,
+/// every original is in the library afterwards, unless its copy is free.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_failure_costs_an_original() {
+    type Fault = fn(&mut fake::State);
+    let faults: &[(&str, Fault)] = &[
+        ("copies are charged", |s| s.new_quota = Some(9)),
+        ("copies have no accounting", |s| s.new_quota = None),
+        ("charged at the first check", |s| s.charge_after_reads = Some((2, 9))),
+        ("charged at the second check", |s| s.charge_after_reads = Some((5, 9))),
+        ("charged a little later", |s| s.charge_after_reads = Some((8, 9))),
+        ("charged once something is trashed", |s| s.charge_after_trash = Some(9)),
+        ("wrong bytes", |s| s.corrupt_downloads = true),
+        ("details never arrive", |s| s.late_details = 100_000),
+        ("the upload is not found", |s| s.forget_after_finds = Some(0)),
+        ("the copy vanishes at the first check", |s| s.forget_after_finds = Some(1)),
+        ("the copy vanishes at the second check", |s| s.forget_after_finds = Some(2)),
+        ("the copy vanishes before the trash", |s| s.forget_after_finds = Some(3)),
+        ("the copy vanishes after the trash", |s| s.forget_after_finds = Some(4)),
+        ("the answers make no sense", |s| s.garbled = true),
+        ("the session ends", |s| s.expired = true),
+    ];
+    // Also when what is trashed is deleted forever right after.
+    for (name, fault, delete_forever) in faults.iter().flat_map(|(name, fault)| [(name, fault, false), (name, fault, true)]) {
+        if delete_forever && *name == "charged a little later" {
+            continue; // Nothing can undo a deletion that was right at the time.
+        }
+        let world = World::new().await;
+        for seed in 0..4 {
+            world.server_a.add(&format!("{seed}.jpg"), jpeg(seed));
+        }
+        // The byte by byte check cannot be left out.
+        let options = RecoveryOptions { deep_verify: false, delete_forever, ..authorized() };
+        world.hub.refresh(&world.a).await.unwrap();
+        let items = world.hub.plan_recovery(&world.a).unwrap().eligible;
+        fault(&mut world.server_a.state());
+        world.hub.start_recovery(&world.a, &items, &options).unwrap();
+        world.settled(&world.a).await;
+        // The watchdog reads the library now and then.
+        let _ = world.hub.refresh(&world.a).await;
+        world.hub.shutdown().await;
+        let state = world.server_a.state();
+        let there = |old: &&domain::MediaItem| state.items.iter().any(|now| now.media_key == old.media_key && !now.is_trashed());
+        assert_eq!(items.iter().filter(there).count(), 4, "{name}, forever {delete_forever}");
+        assert!(state.delete_requests.is_empty(), "{name}, forever {delete_forever}");
+    }
+}
+
+/// Every combination of the options does what it says, and nothing more.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_combination_of_options_keeps_its_word() {
+    for bits in 0..16 {
+        let on = |bit: i32| bits & bit != 0;
+        let options =
+            RecoveryOptions { mark_copies: on(1), deep_verify: on(2), trash_authorized: on(4), delete_forever: on(8), ..authorized() };
+        let world = World::new().await;
+        let old = world.server_a.add("photo.jpg", jpeg(1));
+        world.recover(&world.a, &options).await;
+        let transfers = world.settled(&world.a).await;
+        let state = world.server_a.state();
+        let original = state.items.iter().find(|item| item.media_key == old.media_key);
+        // Without a changed copy the server would return the same item.
+        let (expected, place) = match (on(1), on(4), on(8)) {
+            (false, ..) => (T::NeedsAttention, Some(false)),
+            (true, false, _) => (T::AwaitingReview, Some(false)),
+            (true, true, false) => (T::Completed, Some(true)),
+            (true, true, true) => (T::Completed, None),
+        };
+        assert_eq!(transfers[0].state, expected, "{options:?}");
+        assert_eq!(original.map(|item| item.is_trashed()), place, "{options:?}");
+        assert_eq!(state.trash_requests.len(), usize::from(on(1) && on(4)), "{options:?}");
+        assert_eq!(state.delete_requests.len(), usize::from(place.is_none()), "{options:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_original_that_does_not_come_back_is_reported() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.server_a.state().charge_after_trash = Some(9);
+    world.server_a.state().ignore_restores = true;
+    world.recover(&world.a, &authorized()).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("restore_unconfirmed"))]);
+    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_batch_outlasts_a_long_outage() {
+    let world = World::new().await;
+    for seed in 0..5 {
+        world.server_a.add(&format!("{seed}.jpg"), jpeg(seed));
+    }
+    world.hub.refresh(&world.a).await.unwrap();
+    let items = world.hub.plan_recovery(&world.a).unwrap().eligible;
+    world.server_a.state().offline = true;
+    world.hub.start_recovery(&world.a, &items, &authorized()).unwrap();
+    world.until(|| world.transfers(&world.a).iter().any(|t| t.attempts > 7)).await;
+    assert!(world.transfers(&world.a).iter().all(|t| t.state != T::Failed));
+    world.server_a.state().offline = false;
+    assert!(world.settled(&world.a).await.iter().all(|t| t.state == T::Completed));
+    assert!(world.server_a.active().iter().all(|item| item.quota == QuotaState::Free));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn many_copies_are_checked_at_once() {
+    let world = World::new().await;
+    for seed in 0..12 {
+        world.server_a.add(&format!("{seed}.jpg"), jpeg(seed));
+    }
+    world.recover(&world.a, &RecoveryOptions { trash_authorized: false, ..authorized() }).await;
+    world.settled(&world.a).await;
+    let items = world.hub.db().recovery_items(&world.a, 20).unwrap();
+    let ids: Vec<_> = items.iter().map(|item| item.id).collect();
+    assert!(world.hub.recovery_doubts(&world.a, &ids).await.unwrap().is_empty());
+    let key = items[3].item.new_media_key.clone().unwrap();
+    world.server_a.edit(&key, |copy| copy.trashed_at_ms = 5);
+    assert_eq!(world.hub.recovery_doubts(&world.a, &ids).await.unwrap(), [items[3].id]);
+    assert!(world.server_a.state().trash_requests.is_empty(), "it only reads");
 }

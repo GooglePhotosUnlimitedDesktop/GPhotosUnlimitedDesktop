@@ -308,7 +308,6 @@ pub struct TrashEvidence<'a> {
     pub expected_new_key: Option<&'a str>,
     pub expected_new_dedup: Option<&'a str>,
     pub expected_new_size: Option<u64>,
-    pub deep_verify_required: bool,
     pub deep_verified: bool,
     pub albums_restored: bool,
     pub recoverable_copy_exists: bool,
@@ -376,7 +375,10 @@ pub fn metadata_gaps(original: &MediaItem, replacement: &MediaItem) -> Vec<&'sta
     if original.caption.as_deref().unwrap_or_default() != replacement.caption.as_deref().unwrap_or_default() {
         gaps.push("caption");
     }
-    if original.latitude.is_some() && replacement.latitude.is_none() {
+    // A place corrected by hand is not in the file, so the copy would show the
+    // old one. A kilometre covers how the server rounds.
+    let near = |a: Option<f64>, b: Option<f64>| a.is_none_or(|a| b.is_some_and(|b| (a - b).abs() < 0.01));
+    if !near(original.latitude, replacement.latitude) || !near(original.longitude, replacement.longitude) {
         gaps.push("location");
     }
     gaps
@@ -422,9 +424,6 @@ pub fn may_delete_forever(e: &TrashEvidence<'_>) -> Result<(), TrashBlocker> {
     {
         return Err(TrashBlocker::OriginalChanged);
     }
-    if !e.deep_verified {
-        return Err(TrashBlocker::ContentNotVerified);
-    }
     // The trash may have changed the original's own properties.
     replacement_is_proven(e, e.reviewed)
 }
@@ -450,7 +449,8 @@ fn replacement_is_proven(e: &TrashEvidence<'_>, original: &MediaItem) -> Result<
     if e.expected_new_size != Some(new.size_bytes) {
         return Err(TrashBlocker::SizeMismatch);
     }
-    if e.deep_verify_required && !e.deep_verified {
+    // Whatever the options say: nothing leaves the library on trust.
+    if !e.deep_verified {
         return Err(TrashBlocker::ContentNotVerified);
     }
     match new.quota {
@@ -516,7 +516,6 @@ mod tests {
             expected_new_key: Some("new"),
             expected_new_dedup: Some(&expected),
             expected_new_size: Some(100),
-            deep_verify_required: true,
             deep_verified: true,
             albums_restored: true,
             recoverable_copy_exists: true,
@@ -554,14 +553,7 @@ mod tests {
             (|_, n, _| n.quota = QuotaState::Charged(1), QuotaCharged),
             (|_, n, _| n.is_favorite = true, MetadataMissing),
             (|_, _, e| e.second_check = None, NotStabilized),
-            (
-                |_, _, e| {
-                    // Not even when the options did not ask for the comparison.
-                    e.deep_verify_required = false;
-                    e.deep_verified = false;
-                },
-                ContentNotVerified,
-            ),
+            (|_, _, e| e.deep_verified = false, ContentNotVerified),
         ];
         for (change, blocker) in cases {
             assert_eq!(gate(change), Err(blocker));
@@ -587,6 +579,11 @@ mod tests {
         assert_eq!(gate(|_, _, e| e.deep_verified = false), Err(ContentNotVerified));
         assert_eq!(gate(|o, _, _| o.is_favorite = true), Err(MetadataMissing));
         assert_eq!(gate(|_, _, e| e.albums_restored = false), Err(MetadataMissing));
+        // A place corrected by hand is not in the file.
+        let place = |item: &mut MediaItem, at: f64| (item.latitude, item.longitude) = (Some(1.), Some(at));
+        assert_eq!(gate(|o, _, _| place(o, 2.)), Err(MetadataMissing));
+        assert_eq!(gate(|o, n, _| (place(o, 2.), place(n, 2.5)).0), Err(MetadataMissing));
+        assert_eq!(gate(|o, n, _| (place(o, 2.), place(n, 2.0001)).0), Ok(()));
         assert_eq!(gate(|_, _, e| e.recoverable_copy_exists = false), Err(NoRecoverableCopy));
         assert_eq!(gate(|o, _, _| o.trashed_at_ms = 5), Err(OriginalChanged));
         assert_eq!(gate(|o, _, _| o.is_edited = true), Err(OriginalChanged));
@@ -630,7 +627,6 @@ mod tests {
             expected_new_key: None,
             expected_new_dedup: None,
             expected_new_size: None,
-            deep_verify_required: false,
             deep_verified: false,
             albums_restored: true,
             recoverable_copy_exists: true,

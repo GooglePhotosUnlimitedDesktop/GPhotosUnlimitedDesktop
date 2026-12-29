@@ -1,6 +1,6 @@
 use crate::error::{HubError, api_code};
 use crate::hub::{Event, Hub};
-use domain::{AccountId, QuotaState};
+use domain::{AccountId, QuotaState, RecoveryState};
 use photos_client::{ApiError, AuthError};
 use photos_protocol::ProtocolError;
 use photos_protocol::library::LibraryPage;
@@ -30,7 +30,7 @@ impl Hub {
         match &result {
             Ok(()) => {
                 *started = Some(now);
-                self.watch_quota(account)?;
+                self.watch_quota(account).await?;
                 self.emit(Event::Library(account.clone()));
             }
             Err(HubError::Api(ApiError::Auth(AuthError::Rejected | AuthError::NeedsBrowser))) => self.sign_in_expired(account),
@@ -113,7 +113,7 @@ impl Hub {
     /// really cost and suspends both at the first one that was charged. Runs
     /// after every read of the library, so an item that is charged later is
     /// noticed too.
-    fn watch_quota(&self, account: &AccountId) -> Result<(), HubError> {
+    async fn watch_quota(&self, account: &AccountId) -> Result<(), HubError> {
         for upload in self.db.unchecked_unmetered(account, 1000)? {
             let Some(item) = self.db.media_by_key(account, &upload.media_key)? else { continue };
             self.db.record_upload_quota(account, &upload.path, item.quota)?;
@@ -121,8 +121,21 @@ impl Hub {
                 self.suspend_unmetered(account, &item.file_name, bytes)?;
             }
         }
-        for (mut stored, quota) in self.db.charged_replacements(account)? {
-            if stored.item.new_quota != QuotaState::Free {
+        for (mut stored, quota, original_trashed) in self.db.charged_replacements(account)? {
+            // What this program trashed for a copy that is not free comes
+            // back. Once: afterwards the user decides about it.
+            if stored.item.trash_requested && original_trashed {
+                tracing::warn!(id = stored.id, "the copy is charged, restoring the original");
+                if let Err(error) = self.api(account)?.restore(std::slice::from_ref(&stored.item.original.dedup_key)).await {
+                    // Still in the trash at the next reading, so it is asked again.
+                    tracing::warn!(id = stored.id, code = api_code(&error), "restoring");
+                }
+            } else if stored.item.trash_requested && stored.state.is_terminal() {
+                stored.item.trash_requested = false;
+                let (state, note) = (stored.state, stored.note.clone());
+                self.db.advance_recovery(&mut stored, state, note.as_deref())?;
+            }
+            if stored.state != RecoveryState::Completed || stored.item.new_quota != QuotaState::Free {
                 continue; // Reported before.
             }
             stored.item.new_quota = quota;

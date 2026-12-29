@@ -47,13 +47,17 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
 6. **Review**, unless trashing was authorized for exactly this selection.
    *See proof* asks the server about one copy at that moment and changes
    nothing.
-7. **Trash**: `may_trash_original` is the only gate. Anything missing, unknown
+7. **Trash**: `may_trash_original` is the only gate. It always asks for the byte
+   by byte comparison, whatever the options say. Anything missing, unknown
    or different blocks it. The last step before the request is a lookup of the
    copy by its content; if the server no longer has it, the account is
    suspended and the original stays. The same is asked before deleting forever,
    and then the original is also restored from the trash.
 8. **Confirmation**: the request is sent once and the library is read to learn
    the result. An unclear result is never repeated automatically.
+   The copy is then checked again; unless it is still there and free, the
+   original is restored. The watchdog does the same, once, if a copy starts to
+   cost storage later.
 
 The trash is never emptied. Google keeps items there for a limited time, during
 which they still can be restored and may still count against storage.

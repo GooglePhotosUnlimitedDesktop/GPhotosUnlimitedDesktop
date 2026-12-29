@@ -220,9 +220,17 @@ fn recovery_waits_for_the_review(cx: &mut TestAppContext) {
     assert!(old.iter().all(|key| !world.server_a.item(key).is_trashed()), "old items stay until the review");
     screen.settle(cx);
     screen.click(cx, "check-ready");
+    // Copies are asked about together, and one that is gone loses its choice.
+    let lost = world.hub.db().recovery_items(&world.a, 1).unwrap().remove(0).item;
+    let (copy, kept) = (lost.new_media_key.unwrap(), lost.original.media_key);
+    world.server_a.edit(&copy, |copy| copy.trashed_at_ms = 5);
+    screen.click(cx, "check-chosen");
+    screen.wait(cx, "the check", |window, _| window.find("check-chosen").disabled() != Some(true));
     screen.click(cx, "approve");
     screen.click(cx, "ok");
-    screen.wait(cx, "the review", |_, _| old.iter().all(|key| world.server_a.item(key).is_trashed()));
+    screen.wait(cx, "the review", |_, _| old.iter().filter(|key| **key != kept).all(|key| world.server_a.item(key).is_trashed()));
+    screen.settle(cx);
+    assert!(!world.server_a.item(&kept).is_trashed(), "its copy is gone");
     assert_eq!(world.server_a.active().len(), 5);
     screen.close(cx);
 }
@@ -336,6 +344,7 @@ fn the_list_of_recoveries_is_tidied(cx: &mut TestAppContext) {
     screen.update(cx, |window, _| {
         assert!(window.try_find("clear").is_some());
         assert_eq!(window.find("retry").disabled(), Some(true), "nothing is chosen");
+        assert_eq!(window.find("check-chosen").disabled(), Some(true), "nothing is ready");
     });
     screen.close(cx);
 }

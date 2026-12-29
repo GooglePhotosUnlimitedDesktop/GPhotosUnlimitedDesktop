@@ -40,6 +40,11 @@ pub struct State {
     /// Requests to trash these keys succeed but change nothing.
     pub ignore_trash_of: Vec<String>,
     pub expired: bool,
+    pub offline: bool,
+    /// Free items start to cost this once something is trashed.
+    pub charge_after_trash: Option<u64>,
+    /// Requests to restore succeed but change nothing.
+    pub ignore_restores: bool,
     pub garbled: bool,
     pub upload_delay: Duration,
     /// After the first commit, uploads wait until this many run together.
@@ -136,7 +141,11 @@ struct Api {
 impl Api {
     fn state(&self) -> Result<MutexGuard<'_, State>> {
         let state = self.server.state();
-        if state.expired { Err(ApiError::Auth(AuthError::Rejected)) } else { Ok(state) }
+        match () {
+            () if state.offline => Err(ApiError::Network("test")),
+            () if state.expired => Err(ApiError::Auth(AuthError::Rejected)),
+            () => Ok(state),
+        }
     }
 
     fn change(&self, keys: &[String], change: impl Fn(&mut MediaItem)) -> Result<()> {
@@ -317,6 +326,10 @@ impl PhotosApi for Api {
         let ignored = {
             let mut state = self.state()?;
             state.trash_requests.push(dedup_keys.to_vec());
+            if let Some(bytes) = state.charge_after_trash {
+                let free = state.items.iter_mut().filter(|item| item.quota == QuotaState::Free);
+                free.for_each(|item| item.quota = QuotaState::Charged(bytes));
+            }
             state.ignore_trash_of.clone()
         };
         let keys: Vec<_> = dedup_keys.iter().filter(|key| !ignored.contains(key)).cloned().collect();
@@ -324,6 +337,9 @@ impl PhotosApi for Api {
     }
 
     async fn restore(&self, dedup_keys: &[String]) -> Result<()> {
+        if self.state()?.ignore_restores {
+            return Ok(());
+        }
         self.change(dedup_keys, |item| item.trashed_at_ms = 0)
     }
 

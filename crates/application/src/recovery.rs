@@ -13,6 +13,7 @@ use domain::{
     RecoveryState, TransferState, TrashBlocker, TrashEvidence, Validation, Verdict, eligibility, judge_replacement, may_delete_forever,
     may_trash_original, metadata_gaps,
 };
+use futures_util::StreamExt as _;
 use media_engine::MarkerError;
 use photos_protocol::PROTOCOL_REVISION;
 use std::collections::HashMap;
@@ -137,8 +138,31 @@ impl Hub {
     /// Asks the server about the copy of one recovered item. Reads only.
     pub async fn recovery_proof(&self, item_id: i64) -> Result<CopyProof, HubError> {
         let stored = self.db.recovery_item(item_id)?.ok_or(HubError::Refused("recovery_stopped"))?;
+        self.refresh(&stored.account).await?;
+        self.read_proof(stored).await
+    }
+
+    /// The same for many items of an account at once. Returns those whose
+    /// proof does not hold; one that could not be asked about is among them.
+    pub async fn recovery_doubts(&self, account: &AccountId, item_ids: &[i64]) -> Result<Vec<i64>, HubError> {
+        self.refresh(account).await?;
+        let mut asked: Vec<futures_util::future::BoxFuture<'_, (i64, bool)>> = Vec::with_capacity(item_ids.len());
+        for &id in item_ids {
+            asked.push(Box::pin(async move {
+                let stored = self.db.recovery_item(id).ok().flatten().filter(|stored| stored.account == *account);
+                let holds = match stored {
+                    Some(stored) => self.read_proof(stored).await.is_ok_and(|proof| proof.holds()),
+                    None => false,
+                };
+                (id, holds)
+            }));
+        }
+        let answers: Vec<_> = futures_util::stream::iter(asked).buffer_unordered(8).collect().await;
+        Ok(answers.into_iter().filter(|(_, holds)| !holds).map(|(id, _)| id).collect())
+    }
+
+    async fn read_proof(&self, stored: StoredRecovery) -> Result<CopyProof, HubError> {
         let account = stored.account.clone();
-        self.refresh(&account).await?;
         let original = self.db.media_by_key(&account, &stored.item.original.media_key)?;
         let mut proof = CopyProof { stored, original, copy: None, now: None, gaps: Vec::new(), missing_albums: Vec::new() };
         let (Some(key), Ok((sha1, size))) = (proof.stored.item.new_media_key.clone(), expected_copy(&proof.stored)) else {
@@ -173,8 +197,8 @@ impl Hub {
         crate::error::check_mode(options.mode, true, suspended).map_err(HubError::Refused)?;
         let mut options = options.clone();
         options.delete_forever &= options.trash_authorized;
-        // Without the original only a proven copy is acceptable.
-        options.deep_verify |= options.delete_forever;
+        // Only a copy proven byte by byte may take the place of an original.
+        options.deep_verify |= options.trash_authorized;
         let albums = self.db.albums(account)?;
         let albums = by_collection(&albums);
         let mut recoveries = Vec::with_capacity(items.len());
@@ -217,6 +241,7 @@ impl Hub {
             let Some(mut item) = self.db.recovery_item(item_id)? else { continue };
             if record.state == TransferState::AwaitingReview && item.state == RecoveryState::ReadyForReview {
                 item.item.options.trash_authorized = true;
+                item.item.options.deep_verify = true;
                 self.db.advance_recovery(&mut item, RecoveryState::ReadyForReview, None)?;
                 self.change(*id, &[TransferState::AwaitingReview], TransferState::Queued)?;
             }
@@ -278,6 +303,7 @@ const ALARMING: &[&str] = &[
     "delete_unconfirmed",
     "replacement_lost",
     "copy_vanished",
+    "restore_unconfirmed",
 ];
 /// Outcomes that only say something about the item, unless it is the trial.
 const ALARMING_IN_TRIAL: &[&str] =
@@ -693,7 +719,6 @@ impl Job {
             expected_new_key: new_key,
             expected_new_dedup: expected_dedup.as_deref(),
             expected_new_size: item.copy_size,
-            deep_verify_required: item.options.deep_verify,
             deep_verified: item.deep_verified,
             albums_restored: albums_ok,
             recoverable_copy_exists: local_ok || item.deep_verified,
@@ -759,11 +784,9 @@ impl Job {
                 JobError::Attention("original_in_trash")
             })?;
             if let Err(error) = self.require_copy(stored).await {
-                if matches!(error, JobError::Attention("copy_vanished")) {
-                    // The trash empties itself one day: bring it back.
-                    let _ = self.api.restore(std::slice::from_ref(&stored.item.original.dedup_key)).await;
-                }
-                return Err(error);
+                // The trash empties itself one day.
+                let vanished = matches!(error, JobError::Attention("copy_vanished"));
+                return Err(if vanished && !self.bring_back(stored).await? { JobError::Attention("restore_unconfirmed") } else { error });
             }
             self.check()?;
             self.check_not_suspended()?;
@@ -784,17 +807,40 @@ impl Job {
         Err(JobError::Attention("delete_unconfirmed"))
     }
 
+    /// Takes the original out of the trash and looks whether it is back.
+    async fn bring_back(&self, stored: &mut StoredRecovery) -> Result<bool, JobError> {
+        for attempt in 0..self.hub.tuning.polls {
+            let asked = self.api.restore(std::slice::from_ref(&stored.item.original.dedup_key)).await;
+            let read = self.hub.refresh(&stored.account).await;
+            if asked.is_ok() && read.is_ok() {
+                let original = self.hub.db.media_by_key(&stored.account, &stored.item.original.media_key)?;
+                if original.is_some_and(|item| !item.is_trashed()) {
+                    stored.item.trash_requested = false;
+                    return Ok(true);
+                }
+            }
+            tokio::time::sleep(self.hub.tuning.poll * 2u32.pow(attempt.min(3))).await;
+        }
+        Ok(false)
+    }
+
     async fn finish(&self, stored: &mut StoredRecovery) -> Result<Finish, JobError> {
         use RecoveryState as S;
-        if stored.state == S::OriginalTrashed {
-            self.hub.refresh(&stored.account).await.map_err(|_| JobError::Transient("network"))?;
-            let key = stored.item.new_media_key.clone().unwrap_or_default();
-            let new = self.hub.db.media_by_key(&stored.account, &key)?;
-            if new.is_none_or(|item| item.is_trashed()) {
-                // Bring the original back rather than leave the user without either.
-                let _ = self.api.restore(std::slice::from_ref(&stored.item.original.dedup_key)).await;
-                return Err(JobError::Attention("replacement_lost"));
+        if matches!(stored.state, S::OriginalTrashed | S::RemoteRemovalVerified) && !stored.item.delete_requested {
+            // Asked once more now that the original is in the trash. Unless the
+            // copy is still there and free, the original comes back.
+            let check = self.check_quota(stored).await?;
+            if let Err(error) = self.require_free(stored, check) {
+                let error = match check.verdict {
+                    Verdict::NotIndexed => JobError::Attention("copy_vanished"),
+                    Verdict::Unavailable => JobError::Attention("replacement_lost"),
+                    Verdict::Unknown => JobError::Attention("quota_changed"),
+                    _ => error,
+                };
+                return Err(if self.bring_back(stored).await? { error } else { JobError::Attention("restore_unconfirmed") });
             }
+        }
+        if stored.state == S::OriginalTrashed {
             self.advance(stored, S::RemoteRemovalVerified)?;
         }
         if stored.state == S::RemoteRemovalVerified {

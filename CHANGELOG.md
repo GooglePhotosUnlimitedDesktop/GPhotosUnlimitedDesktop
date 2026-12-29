@@ -37,6 +37,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   item is.
 - A button that selects only 10 small items for a first recovery, and a warning
   before starting with many when nothing was recovered yet.
+- Recovery has one switch for running by itself to the end, and the copies of
+  many items can be checked at once.
 - Completed, cancelled or failed transfers and recoveries can be cleared from
   the lists, by kind or one by one. What is not settled stays, and the copies
   are still watched.
@@ -63,6 +65,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- An original never stays in the trash for a copy that is not free: the copy is
+  checked again right after the trash, and the watchdog brings the original
+  back if Google starts to charge later.
+- Nothing is trashed without the byte by byte comparison, whatever the options.
+- A place corrected by hand in Google Photos is compared too. A copy that would
+  show another place does not replace the original.
+- A connection that is down for hours no longer makes a batch give up.
+- The recovery page scrolls as a whole in a small window, which had no room left
+  for its lists.
 - Recovery waits for the server to read the date and place of a copy, which
   takes it a while with large videos, instead of stopping. Stopped items can be
   tried again from the same page, and go on from the copy already sent.
