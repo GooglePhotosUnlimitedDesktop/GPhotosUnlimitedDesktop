@@ -15,6 +15,10 @@ Studio Build Tools with C++, CMake, Git. `scripts\setup.ps1` checks them.
 Packages go to `dist` with their SHA-256. The packages are not signed, so
 Windows may warn about an unknown publisher.
 
+The names of the packages are part of the update: installed copies look for
+them, with the SHA-256 that GitHub states, in the latest published release. See
+`crates/application/src/updates.rs`.
+
 Data is kept in `%LOCALAPPDATA%\GPhotosUnlimitedDesktop`, or in `data` beside the
 executable when a file named `portable` is there. Credentials are always in
 Windows Credential Manager, also in the portable version.

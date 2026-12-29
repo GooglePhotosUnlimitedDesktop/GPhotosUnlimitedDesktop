@@ -21,6 +21,7 @@ Few things were confirmed on live Google accounts, by one person in December
 | Uploads that do not use storage | Experimental |
 | Quota recovery, marked copies | Experimental. One live video up to the review; the automatic mode and the trash only on a simulated server |
 | Deleting recovered originals forever | Experimental, off by default |
+| Updates from GitHub | The portable version replaced itself on Windows, from a local server; the installer is tried by the release build; Linux and macOS only in automated tests |
 | Notification area | Implemented on Windows and macOS, tried by hand only on Windows; not on Linux, where closing the window quits |
 | Start with the system | Implemented, not tried after a real restart |
 | Command line | Planned |
@@ -45,6 +46,11 @@ Few things were confirmed on live Google accounts, by one person in December
 - Signing in requires copying a cookie by hand.
 - The packages are not signed, so Windows warns and macOS blocks them until you
   allow them; see [Install](../README.md#install).
+- Only installed copies update themselves: the Windows installer and portable
+  ZIP, the Linux archive and the macOS application once it was moved to
+  *Applications*. A copy built from the source opens the download page.
+- After an update, macOS may ask again for access to the saved sign-in, because
+  the application is not signed by an Apple developer.
 - Eight of the ten languages were not reviewed by native speakers.
 - The Windows program and installer have one icon for both themes, since
   Windows does not switch it. The title bar and the notification area do.

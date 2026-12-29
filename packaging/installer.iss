@@ -50,7 +50,45 @@ Name: "{autodesktop}\GPhotosUnlimitedDesktop"; Filename: "{app}\GPhotosUnlimited
 
 [Run]
 Filename: "{app}\GPhotosUnlimitedDesktop.exe"; Description: "{cm:LaunchProgram,GPhotosUnlimitedDesktop}"; Flags: nowait postinstall skipifsilent
+; An update started by the program opens it again.
+Filename: "{app}\GPhotosUnlimitedDesktop.exe"; Parameters: "--updated"; Flags: nowait; Check: IsUpdate
 
 [Registry]
 ; Written by the application when the user turns on "Start with the system".
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "GPhotosUnlimitedDesktop"; Flags: uninsdeletevalue dontcreatekey
+
+[Code]
+{ The program gives /UPDATE=1 when it updates itself. }
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+{ Windows keeps the file of a running program from being written. }
+function IsRunning(Program_: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := False;
+  if FileExists(Program_) then
+    try
+      Stream := TFileStream.Create(Program_, fmOpenReadWrite or fmShareExclusive);
+      Stream.Free;
+    except
+      Result := True;
+    end;
+end;
+
+{ The program that started the update finishes its work before it ends. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Tries: Integer;
+begin
+  Result := '';
+  Tries := 0;
+  while IsUpdate and IsRunning(ExpandConstant('{app}\GPhotosUnlimitedDesktop.exe')) and (Tries < 240) do
+  begin
+    Sleep(250);
+    Tries := Tries + 1;
+  end;
+end;

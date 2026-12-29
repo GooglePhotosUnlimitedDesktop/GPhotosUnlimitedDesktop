@@ -5,9 +5,10 @@
 use application::{GoogleConnector, Hub, Paths, Tuning};
 use desktop_ui::background::{self, Request};
 use desktop_ui::session::Session;
-use desktop_ui::{NAME, former, instance, services, shell, text, theme};
+use desktop_ui::{NAME, former, instance, services, shell, text, theme, updates};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use storage::{MovedVault, SystemVault};
 
 /// Next to the executable when a `portable` file is there, otherwise the
@@ -29,10 +30,18 @@ fn data_folder() -> Option<PathBuf> {
 }
 
 fn main() {
+    let given = |wanted: &str| std::env::args().any(|argument| argument == wanted);
+    if given(application::TRIAL) {
+        println!("{NAME} {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let Some(data) = data_folder() else {
         eprintln!("No folder for the application's data was found.");
         std::process::exit(1);
     };
+    if given(application::UPDATED) {
+        instance::wait_for_the_former(&data, Duration::from_secs(60));
+    }
     let mut instance = match instance::claim(&data) {
         Ok(Some(instance)) => instance,
         // The running one was asked to show its window.
@@ -47,7 +56,8 @@ fn main() {
     instance.on_call(move || {
         let _ = caller.send(Request::Show);
     });
-    let hidden = std::env::args().any(|argument| argument == background::BACKGROUND);
+    let hidden = given(background::BACKGROUND);
+    application::tidy_updates(&data);
     let paths = Paths { data };
     let log = tracing_appender::rolling::Builder::new()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
@@ -91,7 +101,7 @@ fn main() {
         text::set_language(settings.language);
         theme::apply(settings.theme, None, cx);
         services::install(hub, handle.clone(), cx);
-        let session = Session::install(cx);
+        Session::install(cx);
         shell::bind_keys(cx);
         cx.on_app_quit(move |_| {
             let (hub, handle) = (closing.clone(), handle.clone());
@@ -101,7 +111,7 @@ fn main() {
         })
         .detach();
         background::install(requests, received, cx);
-        background::check_for_update(&session, cx);
+        updates::watch(cx);
         // Without an icon to bring it back, a hidden start would be lost.
         if !hidden || !background::can_hide(cx) {
             background::show(cx);

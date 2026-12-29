@@ -20,4 +20,5 @@ pub mod session;
 pub mod shell;
 pub mod text;
 pub mod theme;
+pub mod updates;
 pub mod widgets;

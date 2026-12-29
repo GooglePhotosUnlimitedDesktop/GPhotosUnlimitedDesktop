@@ -365,6 +365,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "starship-battery",
  "storage",
  "sysinfo 0.37.2",
@@ -375,6 +376,7 @@ dependencies = [
  "transfer-engine",
  "trash",
  "url",
+ "wiremock",
 ]
 
 [[package]]

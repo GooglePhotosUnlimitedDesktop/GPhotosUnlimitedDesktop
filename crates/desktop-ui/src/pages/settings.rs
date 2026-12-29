@@ -1,10 +1,10 @@
 use crate::background::{autostart, can_hide};
 use crate::field::Field;
 use crate::material::Button;
-use crate::pages::about::{VERSION, check_updates};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
+use crate::updates::{self, VERSION};
 use crate::widgets::{PAGE, Page, Question, Tone, a_folder, ask, card, choice, note, notice, pick, setting, switch_setting, toggle};
 use application::HubError;
 use domain::{Concurrency, GlobalSettings, Language, SpaceReserve, ThemeChoice, TransferLimits, parse_bytes};
@@ -311,13 +311,15 @@ impl Render for Settings {
             .child(setting(
                 format!("{} {}", crate::NAME, VERSION),
                 label("about_hint"),
-                Button::new("check-updates").label(label("check_now")).on_click(cx.listener(|_, _, window, cx| check_updates(window, cx))),
+                Button::new("check-updates").label(label("check_now")).on_click(cx.listener(|_, _, window, cx| updates::check(window, cx))),
                 cx,
             ))
             .child(switch_setting(
                 label("check_updates"),
                 label("check_updates_hint"),
-                toggle("check-updates-auto", current.check_updates, |on, window, cx| save(window, cx, move |s| s.check_updates = on)),
+                toggle("check-updates-auto", current.auto_check_updates, |on, window, cx| {
+                    save(window, cx, move |s| s.auto_check_updates = on)
+                }),
                 cx,
             ))
             .child(setting(

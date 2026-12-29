@@ -2,6 +2,7 @@
 //! read it and are told what changed.
 
 use crate::services;
+use crate::updates::Updating;
 use application::{Event, Hub, Live, Notice, Update};
 use domain::{AccountId, GlobalSettings, Load, Pace, Profile};
 use futures_util::future::{Either, select};
@@ -44,6 +45,8 @@ pub struct Session {
     opened: Instant,
     /// A newer version, when the user wants to know.
     pub update: Option<Update>,
+    /// Its installation, while it runs.
+    pub updating: Option<Updating>,
 }
 
 impl EventEmitter<Changed> for Session {}
@@ -72,6 +75,7 @@ impl Session {
                 pace: Pace::default(),
                 opened: Instant::now(),
                 update: None,
+                updating: None,
             }
         });
         cx.set_global(Current(session.clone()));

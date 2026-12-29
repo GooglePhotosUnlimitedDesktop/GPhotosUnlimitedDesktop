@@ -1,7 +1,7 @@
 //! Life without a window: the icon in the notification area, starting with
 //! the system, and notifications while nothing is open.
 
-use crate::session::{Changed, Session, session};
+use crate::session::{Changed, session};
 use crate::shell::{self, Shell};
 use crate::{services, text};
 use gpui_kit::{App, AppContext as _, BorrowAppContext as _, Global, QuitMode, SystemNotification, TaskExt as _};
@@ -242,23 +242,4 @@ impl Global for Tray {}
 
 pub fn channel() -> (UnboundedSender<Request>, UnboundedReceiver<Request>) {
     unbounded_channel()
-}
-
-/// Looks for a newer version once, if the user asked for it.
-pub fn check_for_update(session: &gpui_kit::Entity<Session>, cx: &mut App) {
-    if !session.read(cx).settings.check_updates {
-        return;
-    }
-    let hub = services::hub(cx);
-    let check = services::runtime(cx).spawn(async move { hub.check_for_update(env!("CARGO_PKG_VERSION")).await });
-    let session = session.downgrade();
-    cx.spawn(async move |cx| {
-        if let Ok(Ok(Some(update))) = check.await {
-            let _ = session.update(cx, |session, cx| {
-                session.update = Some(update);
-                cx.notify();
-            });
-        }
-    })
-    .detach();
 }

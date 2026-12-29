@@ -30,6 +30,9 @@ jobs:
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
       - shell: pwsh
         run: ./scripts/package-installer.ps1 -SkipBuild
+      - name: The installer installs, and updates a program that is running
+        shell: pwsh
+        run: ./scripts/test-installer.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

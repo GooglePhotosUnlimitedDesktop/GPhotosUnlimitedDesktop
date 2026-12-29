@@ -4,14 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Added
-
-- Quota recovery can show, and so recover, only photos or only videos.
-
 ## [1.0.0] - 2026-12-29
 
 ### Added
 
+- The program looks for new versions on GitHub, at the start and once a day,
+  and installs one after a yes: it downloads the package, compares its size and
+  SHA-256, tries the new program, replaces the old one and opens again.
+- Quota recovery can show, and so recover, only photos or only videos.
 - The licenses of all libraries, in every package.
 - Desktop window with 14 pages and four themes.
 - Ten languages: English, Brazilian Portuguese, Spanish, French, German,

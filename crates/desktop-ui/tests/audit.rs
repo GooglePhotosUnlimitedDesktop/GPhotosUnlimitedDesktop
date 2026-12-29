@@ -4,7 +4,9 @@
 mod fake;
 mod screen;
 
+use application::Update;
 use desktop_ui::pages::Destination;
+use desktop_ui::session::session;
 use desktop_ui::text;
 use domain::Language;
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
@@ -71,6 +73,11 @@ fn faults(window: &Window) -> Vec<String> {
 fn fits(width: f32, height: f32, cx: &mut TestAppContext) {
     let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::sized(cx, width, height, rich);
+    // Its button takes room in the top bar.
+    screen.update(cx, |_, cx| {
+        let update = Update { version: "10.20.30".into(), page: String::new(), package: None };
+        session(cx).update(cx, |session, _| session.update = Some(update));
+    });
     let mut found = Vec::new();
     for (language, ..) in text::LANGUAGES {
         screen.world.hub.update_settings(|settings| settings.language = language).unwrap();

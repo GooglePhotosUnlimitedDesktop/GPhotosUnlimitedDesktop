@@ -1,39 +1,16 @@
 use crate::icons::{LOGO_FOR_DARK, LOGO_FOR_LIGHT};
 use crate::material::Button;
-use crate::services;
-use crate::widgets::{PAGE, Page, Question, Tone, ask, card, note, notice, setting};
+use crate::updates::{self, VERSION};
+use crate::widgets::{PAGE, Page, Tone, card, note, notice, setting};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
 use rust_i18n::t;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
 /// What the program is, who is behind it and where to ask for help.
 pub struct About;
-
-/// Asks GitHub for a newer version and offers its page.
-pub fn check_updates<V: 'static>(window: &mut Window, cx: &mut Context<V>) {
-    services::run(
-        window,
-        cx,
-        |hub| async move { hub.check_for_update(VERSION).await },
-        |_, result, window, cx| match result {
-            Ok(Some(update)) => {
-                let question = Question {
-                    title: t!("settings.update_title", version = update.version).into_owned(),
-                    text: t!("settings.update_text").into_owned(),
-                    accept: t!("settings.update_open").into_owned(),
-                    danger: false,
-                };
-                ask(question, window, cx, move |_, cx| cx.open_url(&update.page));
-            }
-            Ok(None) => window.push_notification(Notification::success(t!("settings.up_to_date").into_owned()), cx),
-            Err(error) => services::show_error(&error, window, cx),
-        },
-    );
-}
 
 /// What a report of a problem needs, and nothing about the user.
 fn details() -> String {
@@ -67,7 +44,7 @@ impl Render for About {
                     .child(
                         Button::new("check-updates")
                             .label(t!("settings.check_now").into_owned())
-                            .on_click(cx.listener(|_, _, window, cx| check_updates(window, cx))),
+                            .on_click(cx.listener(|_, _, window, cx| updates::check(window, cx))),
                     )
                     .child(Button::new("copy-details").label(t!("about.copy").into_owned()).on_click(|_, window, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(details()));

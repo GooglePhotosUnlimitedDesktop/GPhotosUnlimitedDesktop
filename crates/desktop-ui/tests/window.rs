@@ -4,8 +4,10 @@
 mod fake;
 mod screen;
 
+use application::Update;
 use desktop_ui::pages::Destination;
 use desktop_ui::text;
+use desktop_ui::updates;
 use domain::{Language, TransferState};
 use fake::jpeg;
 use gpui_kit::test::TestWindowExt as _;
@@ -367,6 +369,24 @@ fn the_sidebar_folds_from_the_top_of_the_page(cx: &mut TestAppContext) {
     screen.click(cx, "toggle-sidebar");
     screen.settle(cx);
     assert_eq!(place("toggle-sidebar", cx), open);
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn a_newer_version_is_offered_and_waits_for_a_yes(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    screen.settle(cx);
+    assert!(screen.update(cx, |window, _| window.try_find("update").is_none()), "nothing to update to");
+    let page = "https://github.com/own/releases/tag/v9.0.0".to_owned();
+    let update = Update { version: "9.0.0".into(), page: page.clone(), package: None };
+    screen.update(cx, |_, cx| updates::found(update, cx));
+    screen.click(cx, "update");
+    screen.wait(cx, "the question", |window, _| window.try_find("ok").is_some());
+    assert_eq!(cx.opened_url(), None, "nothing happens before the answer");
+    // A copy built here cannot replace itself.
+    screen.click(cx, "ok");
+    assert_eq!(cx.opened_url(), Some(page));
     screen.close(cx);
 }
 

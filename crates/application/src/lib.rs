@@ -29,4 +29,4 @@ pub use recovery::{CopyProof, RecoveryPlan, RecoveryStatus, plan_totals};
 pub use replicate::ReplicaPlan;
 pub use share::ShareOutcome;
 pub use tools::{CorrectionOutcome, CorrectionPlan, Discard, Progress};
-pub use updates::Update;
+pub use updates::{Package, TRIAL, UPDATED, Update, tidy as tidy_updates};

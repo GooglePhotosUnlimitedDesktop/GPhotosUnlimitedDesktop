@@ -136,6 +136,7 @@ fn main() {
     let behind = has("behind");
     // The medium window class of Material 3.
     let narrow = has("narrow");
+    let update = has("update");
     let (hub, handle) = (world.hub.clone(), runtime.handle().clone());
     gpui_kit::application().with_assets(desktop_ui::icons::Icons).run(move |cx| {
         gpui_kit::init(cx);
@@ -145,6 +146,10 @@ fn main() {
         services::install(hub, handle, cx);
         Session::install(cx);
         shell::bind_keys(cx);
+        if update {
+            let page = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases").into();
+            desktop_ui::updates::found(application::Update { version: "9.0.0".into(), page, package: None }, cx);
+        }
         let mut options = gpui_kit::WindowOptions { focus: !behind, ..shell::window_options(cx) };
         if narrow {
             let bounds = Bounds::centered(None, size(px(700.), px(800.)), cx);

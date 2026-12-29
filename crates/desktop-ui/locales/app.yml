@@ -1680,6 +1680,9 @@ notice.backup:
 notice.queue:
   en: "All transfers finished."
   pt-BR: "Todas as transferências terminaram."
+notice.update:
+  en: "An update is ready. Choose New version at the top of the window."
+  pt-BR: "Há uma atualização. Escolha Nova versão no alto da janela."
 notice.sign_in_required:
   en: "Sign in again to continue."
   pt-BR: "Entre novamente para continuar."
@@ -1882,11 +1885,11 @@ settings.check_now:
   en: "Check for updates"
   pt-BR: "Buscar atualizações"
 settings.check_updates:
-  en: "Check for updates at start"
-  pt-BR: "Buscar atualizações ao iniciar"
+  en: "Check for updates automatically"
+  pt-BR: "Buscar atualizações automaticamente"
 settings.check_updates_hint:
-  en: "Asks GitHub for the latest version. Nothing is installed."
-  pt-BR: "Consulta a versão mais recente no GitHub. Nada é instalado."
+  en: "Asks GitHub at the start and once a day. Nothing is installed without your yes."
+  pt-BR: "Consulta o GitHub ao iniciar e uma vez por dia. Nada é instalado sem o seu sim."
 settings.up_to_date:
   en: "This is the latest version."
   pt-BR: "Esta é a versão mais recente."
@@ -1899,6 +1902,18 @@ settings.update_text:
 settings.update_open:
   en: "Open page"
   pt-BR: "Abrir página"
+settings.update_install:
+  en: "It is downloaded from GitHub (%{size}) and checked. Then the program closes, updates and opens again. Transfers go on where they stopped."
+  pt-BR: "Ela é baixada do GitHub (%{size}) e conferida. Depois o programa fecha, atualiza e abre de novo. As transferências continuam de onde pararam."
+settings.update_now:
+  en: "Update now"
+  pt-BR: "Atualizar agora"
+settings.update_button:
+  en: "New version"
+  pt-BR: "Nova versão"
+settings.updating:
+  en: "Downloading and checking the new version"
+  pt-BR: "Baixando e conferindo a nova versão"
 settings.logs:
   en: "Logs"
   pt-BR: "Registros"
@@ -2175,6 +2190,15 @@ code.unmetered_suspended:
 code.untrusted_host:
   en: "Google pointed to an address outside its own servers, which was refused."
   pt-BR: "O Google apontou para um endereço fora dos servidores dele, que foi recusado."
+code.update_damaged:
+  en: "The download is not the file that GitHub announced. It was thrown away and nothing was changed."
+  pt-BR: "O download não é o arquivo que o GitHub anunciou. Ele foi descartado e nada mudou."
+code.update_unavailable:
+  en: "GitHub did not give the file of the new version. Try again later."
+  pt-BR: "O GitHub não entregou o arquivo da nova versão. Tente mais tarde."
+code.update_does_not_start:
+  en: "The new version does not start on this computer. The current one was kept."
+  pt-BR: "A nova versão não abre neste computador. A atual foi mantida."
 fix.other:
   en: "Try again. If it goes on, the log has the details."
   pt-BR: "Tente novamente. Se persistir, o registro tem os detalhes."

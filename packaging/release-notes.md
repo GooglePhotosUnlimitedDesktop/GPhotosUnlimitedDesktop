@@ -15,4 +15,6 @@ The packages are **not signed**, because certificates are paid:
 - **macOS**: open it once, then allow it in *System Settings > Privacy & Security > Open Anyway*.
 - **Linux**: unpack and run `./install.sh`.
 
+From this version on, the program finds new versions by itself and installs them after you agree.
+
 Each file has a `.sha256` to check the download with. See the [list of changes](https://github.com/GooglePhotosUnlimitedDesktop/GPhotosUnlimitedDesktop/blob/main/CHANGELOG.md).

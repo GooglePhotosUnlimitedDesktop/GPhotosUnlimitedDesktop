@@ -126,7 +126,8 @@ pub struct GlobalSettings {
     /// Offers the modes that rely on unconfirmed server behavior. It does not
     /// choose one: accounts still start with `StorageMode::Original`.
     pub experimental_enabled: bool,
-    pub check_updates: bool,
+    /// Looks for a newer version at the start and once a day.
+    pub auto_check_updates: bool,
     /// Seconds between the two quota checks of a replacement.
     pub settle_seconds: u32,
     /// How long a successful trial item is trusted.
@@ -151,7 +152,7 @@ impl Default for GlobalSettings {
             allow_oversized_alone: false,
             cache_dir: None,
             experimental_enabled: true,
-            check_updates: false,
+            auto_check_updates: true,
             settle_seconds: 120,
             validation_minutes: 360,
             close_to_tray: true,
@@ -344,7 +345,7 @@ mod tests {
     #[test]
     fn experimental_modes_are_offered_but_not_chosen_by_default() {
         let settings = GlobalSettings::default();
-        assert!(settings.experimental_enabled && !settings.check_updates);
+        assert!(settings.experimental_enabled && settings.auto_check_updates);
         assert_eq!(AccountSettings::default().storage_mode, StorageMode::Original);
     }
 

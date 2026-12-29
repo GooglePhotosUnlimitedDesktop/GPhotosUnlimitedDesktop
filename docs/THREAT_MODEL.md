@@ -17,6 +17,7 @@ privacy of file names and metadata.
 | Repeating a delete after a crash | State on disk before the request; the server is asked first |
 | Losing the only good copy | Two checks, byte comparison, recycle bin instead of deletion |
 | Another local program calling the first instance | The local port reads nothing; the only effect is showing the window |
+| A false or damaged update | Only this repository's releases over verified TLS, redirects only within GitHub, size and SHA-256 as GitHub states them, a trial start, and the old version kept until the new one is in place |
 | Damaged database | Checked when opened and refused |
 
 ## Not covered
@@ -24,6 +25,8 @@ privacy of file names and metadata.
 - Malware or another person with access to the user's session on this computer.
 - Google suspending an account for using an unofficial client.
 - Server behavior changing after a check.
+- Someone who takes over this repository on GitHub: updates are not signed with
+  a key of their own.
 
-There is no telemetry. The program contacts Google, and GitHub only if the user
-turns on the update check.
+There is no telemetry. The program contacts Google, and GitHub to look
+for new versions, which the user can turn off.

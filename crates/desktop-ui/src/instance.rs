@@ -13,6 +13,16 @@ pub struct Instance {
     calls: Option<TcpListener>,
 }
 
+/// Waits for the instance that has the folder to end, which an update makes it
+/// do.
+pub fn wait_for_the_former(data: &Path, longest: Duration) {
+    let start = std::time::Instant::now();
+    let Ok(lock) = File::options().write(true).open(data.join("instance.lock")) else { return };
+    while lock.try_lock().is_err() && start.elapsed() < longest {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// `None` when another instance has the folder; it was asked to show itself.
 pub fn claim(data: &Path) -> io::Result<Option<Instance>> {
     std::fs::create_dir_all(data)?;
@@ -62,7 +72,12 @@ mod tests {
         });
         assert!(claim(folder.path()).unwrap().is_none());
         calls.recv_timeout(Duration::from_secs(5)).unwrap();
-        drop(first);
+        let end = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(first);
+        });
+        wait_for_the_former(folder.path(), Duration::from_secs(20));
+        end.join().unwrap();
         assert!(claim(folder.path()).unwrap().is_some());
     }
 }

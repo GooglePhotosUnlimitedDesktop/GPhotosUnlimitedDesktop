@@ -88,7 +88,8 @@ installer.
 ## Privacy
 
 No telemetry and no servers of our own. The program talks to Google, and to
-GitHub only if you turn on the update check.
+GitHub to look for new versions, at the start and once a day. That can be turned
+off in the settings.
 
 ## License
 

@@ -5,7 +5,7 @@ use crate::material::{self, Button};
 use crate::pages::{self, Destination};
 use crate::session::{Changed, Session, session};
 use crate::widgets::empty;
-use crate::{services, text, theme};
+use crate::{services, text, theme, updates};
 use application::Notice;
 use domain::{AccountId, Language, ThemeChoice};
 use gpui_kit::assets::IconName;
@@ -251,7 +251,14 @@ impl Shell {
             .pt(px(8.))
             .justify_between()
             .child(h_flex().gap(px(8.)).child(toggle).child(divider).child(self.account_switch(cx)))
-            .child(h_flex().gap(px(8.)).child(doctor).child(place(Destination::Settings, cx)).child(place(Destination::About, cx)))
+            .child(
+                h_flex()
+                    .gap(px(8.))
+                    .children(updates::button(cx))
+                    .child(doctor)
+                    .child(place(Destination::Settings, cx))
+                    .child(place(Destination::About, cx)),
+            )
     }
 
     fn account_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -306,10 +313,6 @@ impl Shell {
             })
             .when_some(state.pace.left(), |this, left| this.child(t!("shell.left", time = text::duration(left.as_secs())).into_owned()))
             .child(div().flex_1())
-            .when_some(state.update.clone(), |this, update| {
-                let label = t!("settings.update_title", version = update.version).into_owned();
-                this.child(KitButton::new("update").link().xsmall().label(label).on_click(move |_, _, cx| cx.open_url(&update.page)))
-            })
             // The first to give way in a narrow window.
             .child(div().min_w_0().truncate().pr(px(4.)).child(t!("shell.unofficial").into_owned()))
     }
@@ -331,7 +334,7 @@ fn announce(notice: &Notice, session: &Entity<Session>, window: &mut Window, cx:
         let what = text::counted(&t!("transfers.took", n = text::count(last.items)));
         message = format!("{message} {what}: {}", text::clock(last.took));
     }
-    let calm = matches!(notice.code, "backup" | "queue");
+    let calm = matches!(notice.code, "backup" | "queue" | "update");
     let kind = if calm { NotificationType::Info } else { NotificationType::Warning };
     let mut shown = Notification::new().message(message).with_type(kind).autohide(calm);
     if let Some(account) = &notice.account {
