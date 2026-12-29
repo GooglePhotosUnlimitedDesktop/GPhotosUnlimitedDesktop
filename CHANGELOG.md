@@ -37,6 +37,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   item is.
 - A button that selects only 10 small items for a first recovery, and a warning
   before starting with many when nothing was recovered yet.
+- Albums named after their path open as folders inside folders in the library,
+  and a download by album makes those folders again.
+- Recovery can keep every original in a folder or on an external drive. Off by
+  default.
 - Recovery has one switch for running by itself to the end, and the copies of
   many items can be checked at once.
 - Completed, cancelled or failed transfers and recoveries can be cleared from

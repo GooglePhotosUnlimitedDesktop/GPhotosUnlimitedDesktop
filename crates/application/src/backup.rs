@@ -49,6 +49,13 @@ impl Hub {
         if !rule.folder.is_dir() {
             return Err(HubError::Refused("folder_missing"));
         }
+        // What recovery keeps would go back to the account, at full cost.
+        for profile in self.db.profiles()? {
+            let kept = self.db.account_settings(&profile.id)?.keep_originals_in;
+            if kept.is_some_and(|kept| crate::recovery::overlap(&kept, &rule.folder)) {
+                return Err(HubError::Refused("backup_folder_keeps"));
+            }
+        }
         let id = self.db.save_backup_rule(rule)?;
         self.rescan.notify_one();
         self.emit(Event::Backup);

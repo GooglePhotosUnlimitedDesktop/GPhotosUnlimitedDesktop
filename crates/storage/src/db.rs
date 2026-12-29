@@ -49,6 +49,7 @@ impl Db {
         let mut db = Self::prepare(connection)?;
         let reports = Connection::open(path)?;
         reports.busy_timeout(Duration::from_secs(10))?;
+        reports.create_collation("NUMBERED", domain::natural_order)?;
         reports.execute_batch("PRAGMA query_only = ON;")?;
         db.reports = Arc::new(Mutex::new(reports));
         Ok(db)
@@ -60,6 +61,8 @@ impl Db {
 
     fn prepare(mut connection: Connection) -> Result<Self> {
         connection.busy_timeout(Duration::from_secs(10))?;
+        // For queries only: an index would not open without it.
+        connection.create_collation("NUMBERED", domain::natural_order)?;
         // FULL: a recorded trash intent must survive a power cut.
         connection.execute_batch(
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;

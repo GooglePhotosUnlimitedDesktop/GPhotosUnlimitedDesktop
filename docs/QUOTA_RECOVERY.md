@@ -66,6 +66,16 @@ The downloaded original and the temporary copy are removed from the computer as
 soon as they are no longer needed, with or without the option below. Files the
 user keeps elsewhere are never touched.
 
+## Keeping the originals (optional)
+
+Off by default. The user chooses a folder, such as an external drive, and every
+original is copied there before anything is uploaded, then read back from the
+drive and compared with the hash Google has. It is read again right before the
+old item goes to the trash, and before it is deleted forever. A missing or
+changed file keeps the old item. An unplugged or full drive pauses the item.
+Nothing in that folder is ever overwritten or removed. A folder that an
+automatic backup watches is refused, because it would send everything again.
+
 ## Deleting originals forever (sensitive)
 
 Off by default, chosen for one selection and confirmed before it starts. It

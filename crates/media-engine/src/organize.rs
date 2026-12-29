@@ -1,5 +1,5 @@
 use chrono::{DateTime, Datelike as _};
-use domain::{MediaItem, MediaKind, OutputLayout};
+use domain::{FOLDER_SEPARATOR, MediaItem, MediaKind, OutputLayout};
 use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -42,7 +42,8 @@ pub fn output_folder(root: &Path, layout: OutputLayout, item: &MediaItem, album:
         OutputLayout::Year => root.join(date.map_or("undated".into(), |date| date.year().to_string())),
         OutputLayout::YearMonth => root.join(dated("%Y")).join(dated("%m")),
         OutputLayout::Date => root.join(dated("%Y-%m-%d")),
-        OutputLayout::Album => root.join(safe_file_name(album.unwrap_or("No album"))),
+        // "Course / CSS" becomes a folder inside a folder again.
+        OutputLayout::Album => root.join(album.unwrap_or("No album").split(FOLDER_SEPARATOR).map(safe_file_name).collect::<PathBuf>()),
         OutputLayout::Kind => root.join(match item.kind {
             MediaKind::Photo => "Photos",
             MediaKind::Video => "Videos",
@@ -99,6 +100,9 @@ mod tests {
         let folder = |layout| output_folder(Path::new("r"), layout, &item, Some("a/b"), "me");
         assert_eq!(folder(OutputLayout::YearMonth), Path::new("r").join("2023").join("12"));
         assert_eq!(folder(OutputLayout::Album), Path::new("r").join("a_b"));
+        let nested = |album| output_folder(Path::new("r"), OutputLayout::Album, &item, Some(album), "me");
+        assert_eq!(nested("Course / CSS"), Path::new("r").join("Course").join("CSS"));
+        assert_eq!(nested(".. / .. / C:\\x"), Path::new("r").join("unnamed").join("unnamed").join("C__x"));
         let dir = tempfile::tempdir().unwrap();
         claim_unique_path(dir.path(), "a.jpg").unwrap();
         assert_eq!(claim_unique_path(dir.path(), "a.jpg").unwrap(), dir.path().join("a (2).jpg"));

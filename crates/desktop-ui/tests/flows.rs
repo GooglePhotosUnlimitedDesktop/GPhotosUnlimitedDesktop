@@ -141,15 +141,14 @@ fn the_library_is_narrowed(cx: &mut TestAppContext) {
         world.server_a.edit(&world.server_a.active()[0].media_key.clone(), |item| item.quota = QuotaState::Free);
     });
     screen.go(cx, Destination::Library);
-    let shown = |cx: &mut TestAppContext| {
-        screen.settle(cx);
-        screen.update(cx, |window, _| window.find_all_by_role(Role::CheckBox).len())
+    let shows = |cx: &mut TestAppContext, count: usize, what: &str| {
+        screen.wait(cx, what, |window, _| window.find_all_by_role(Role::CheckBox).len() == count);
     };
-    assert_eq!(shown(cx), 5);
+    shows(cx, 5, "the library");
     for (option, count) in [("Free", 1), ("Takes up quota", 4), ("Everything", 5)] {
         screen.click(cx, "show");
         screen.pick(cx, option);
-        assert_eq!(shown(cx), count, "{option}");
+        shows(cx, count, option);
     }
     screen.close(cx);
 }
@@ -426,5 +425,34 @@ fn a_backup_rule_is_made(cx: &mut TestAppContext) {
     screen.choose(cx, "album-choice", "One for everything");
     screen.click(cx, "ok");
     screen.wait(cx, "the rule", |_, _| world.hub.db().backup_rules().unwrap().iter().any(|r| r.folder == folder));
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn albums_open_as_folders_inside_folders(cx: &mut TestAppContext) {
+    let screen = english(cx, some_photos);
+    let (hub, account) = (screen.world.hub.clone(), screen.world.a.clone());
+    let photos = screen.world.server_a.active();
+    for (index, title) in ["Course / 10 CSS", "Course / 2 HTML", "Course / 2 HTML / Forms", "Trip"].iter().enumerate() {
+        screen.block(hub.add_to_album(&account, title, &photos[index..=index])).unwrap();
+    }
+    screen.go(cx, Destination::Library);
+    screen.wait(cx, "the albums", |window, _| window.try_find("album").is_some());
+    screen.settle(cx);
+    screen.click(cx, "album");
+    screen.pick(cx, "Course");
+    let folder = |index: usize| ElementId::from(("folder", index));
+    screen.wait(cx, "the course", |window, _| window.try_find(folder(1)).is_some());
+    screen.update(cx, |window, _| assert!(window.try_find(folder(2)).is_none(), "only what is right inside"));
+    // "2 HTML" comes before "10 CSS".
+    screen.click(cx, folder(0));
+    screen.settle(cx);
+    screen.click(cx, folder(0));
+    screen.wait(cx, "the lessons", |window, _| window.try_find(folder(0)).is_none());
+    screen.click(cx, "folder-up");
+    screen.click(cx, "folder-up");
+    screen.wait(cx, "the course again", |window, _| window.try_find(folder(1)).is_some());
+    screen.click(cx, "folder-up");
+    screen.wait(cx, "the whole library", |window, _| window.try_find("folder-up").is_none());
     screen.close(cx);
 }

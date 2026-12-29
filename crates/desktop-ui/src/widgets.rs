@@ -1,6 +1,7 @@
 //! Small building blocks shared by the pages.
 
 use crate::material::{self, Select, Switch};
+use domain::Folder;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
@@ -313,4 +314,15 @@ pub fn save_as<V: 'static>(
         }
     })
     .detach();
+}
+
+/// Albums to choose from, those inside a folder set in below it.
+pub fn folder_options(folders: &[Folder], everything: String) -> Vec<(Option<String>, String)> {
+    let option = |folder: &Folder| (Some(folder.path.clone()), format!("{}{}", "\u{2003}".repeat(folder.depth), folder.name));
+    std::iter::once((None, everything)).chain(folders.iter().map(option)).collect()
+}
+
+/// The albums of a folder and of all folders in it.
+pub fn inside(folders: &[Folder], path: Option<&str>) -> Vec<String> {
+    folders.iter().find(|folder| Some(folder.path.as_str()) == path).map(|folder| folder.collections.clone()).unwrap_or_default()
 }

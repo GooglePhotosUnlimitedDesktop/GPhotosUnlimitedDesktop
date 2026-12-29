@@ -1,34 +1,9 @@
 //! The order in which files are uploaded, for those who care about it.
 
 use crate::scan::ScannedFile;
-use domain::UploadOrder;
+use domain::{UploadOrder, natural_order};
 use std::cmp::Ordering;
 use std::path::Path;
-
-/// Compares names the way people number them: "2" before "10", "01" next to
-/// "1", and without regard to case.
-fn natural(a: &str, b: &str) -> Ordering {
-    let (mut left, mut right) = (a, b);
-    loop {
-        let (Some(x), Some(y)) = (left.chars().next(), right.chars().next()) else {
-            return left.len().cmp(&right.len()).then_with(|| a.cmp(b));
-        };
-        let step = if x.is_ascii_digit() && y.is_ascii_digit() {
-            let number = |text: &str| text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-            let (m, n) = (left.split_at(number(left)), right.split_at(number(right)));
-            (left, right) = (m.1, n.1);
-            let (m, n) = (m.0.trim_start_matches('0'), n.0.trim_start_matches('0'));
-            // Without leading zeros the longer number is the larger one.
-            m.len().cmp(&n.len()).then_with(|| m.cmp(n))
-        } else {
-            (left, right) = (&left[x.len_utf8()..], &right[y.len_utf8()..]);
-            x.to_lowercase().cmp(y.to_lowercase())
-        };
-        if step != Ordering::Equal {
-            return step;
-        }
-    }
-}
 
 /// Folder by folder; the files of a folder come before those of its subfolders.
 fn by_path(a: &Path, b: &Path) -> Ordering {
@@ -36,9 +11,9 @@ fn by_path(a: &Path, b: &Path) -> Ordering {
         path.parent().into_iter().flat_map(Path::components).map(|part| part.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>()
     };
     let (left, right) = (parts(a), parts(b));
-    let folders = left.iter().zip(&right).map(|(x, y)| natural(x, y)).find(|step| *step != Ordering::Equal);
+    let folders = left.iter().zip(&right).map(|(x, y)| natural_order(x, y)).find(|step| *step != Ordering::Equal);
     let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    folders.unwrap_or_else(|| left.len().cmp(&right.len())).then_with(|| natural(&name(a), &name(b)))
+    folders.unwrap_or_else(|| left.len().cmp(&right.len())).then_with(|| natural_order(&name(a), &name(b)))
 }
 
 pub fn sort_files(files: &mut [ScannedFile], order: UploadOrder) {
@@ -77,12 +52,12 @@ mod tests {
     fn the_order_is_total() {
         let names = ["1", "01", "001", "a1", "A1", "a01", "", "a", "é", "99999999999999999999999", "9"];
         for a in names {
-            assert_eq!(natural(a, a), Ordering::Equal);
+            assert_eq!(natural_order(a, a), Ordering::Equal);
             for b in names {
-                assert_eq!(natural(a, b), natural(b, a).reverse(), "{a} {b}");
+                assert_eq!(natural_order(a, b), natural_order(b, a).reverse(), "{a} {b}");
                 for c in names {
-                    if natural(a, b).is_lt() && natural(b, c).is_lt() {
-                        assert!(natural(a, c).is_lt(), "{a} {b} {c}");
+                    if natural_order(a, b).is_lt() && natural_order(b, c).is_lt() {
+                        assert!(natural_order(a, c).is_lt(), "{a} {b} {c}");
                     }
                 }
             }

@@ -44,7 +44,9 @@ Photos still sorts its timeline by capture date.
 
 Files can also go to an album, named by hand, after their folder or after the
 path from the chosen folder. Missing albums are created. Google Photos has no
-folders inside albums.
+folders inside albums, so the path is the title: `Course / CSS / Grid`. The
+library shows such titles as folders inside folders, sorted by name in an open
+album with `2` before `10`, and a download by album makes the folders again.
 
 ## Storage watchdog
 

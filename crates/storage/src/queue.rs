@@ -603,6 +603,7 @@ mod tests {
             second_check: None,
             trash_requested: false,
             delete_requested: false,
+            kept_file: None,
         }
     }
 

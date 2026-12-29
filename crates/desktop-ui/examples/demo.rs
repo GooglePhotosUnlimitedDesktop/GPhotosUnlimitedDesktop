@@ -63,6 +63,10 @@ async fn prepare(world: &World) {
     }
     let trip: Vec<_> = (0..40).map(|index| world.server_a.active()[100 + index].clone()).collect();
     hub.add_to_album(&world.a, "Serra trip", &trip).await.unwrap();
+    for (index, title) in ["Course / 01 HTML", "Course / 02 CSS", "Course / 02 CSS / Grid", "Course / 10 JavaScript"].iter().enumerate() {
+        let lessons: Vec<_> = (0..8).map(|lesson| world.server_a.active()[200 + index * 8 + lesson].clone()).collect();
+        hub.add_to_album(&world.a, title, &lessons).await.unwrap();
+    }
     // The first items are small and whole, so they can really be recovered.
     let small: Vec<_> = world.server_a.active().into_iter().take(6).collect();
     let options = domain::RecoveryOptions {

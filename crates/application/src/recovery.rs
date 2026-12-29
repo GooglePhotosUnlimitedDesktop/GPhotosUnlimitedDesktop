@@ -9,12 +9,12 @@ use crate::hub::Hub;
 use crate::job::{Job, NewFile, dedup_of, sha1_of};
 use crate::queue::{Finish, new_batch};
 use domain::{
-    AccountId, Album, AlbumLink, Eligibility, Ineligible, MediaItem, MediaKind, QuotaCheck, QuotaState, RecoveryItem, RecoveryOptions,
-    RecoveryState, TransferState, TrashBlocker, TrashEvidence, Validation, Verdict, eligibility, judge_replacement, may_delete_forever,
-    may_trash_original, metadata_gaps,
+    AccountId, Album, AlbumLink, Eligibility, Ineligible, MediaItem, MediaKind, OutputLayout, QuotaCheck, QuotaState, RecoveryItem,
+    RecoveryOptions, RecoveryState, TransferState, TrashBlocker, TrashEvidence, Validation, Verdict, eligibility, judge_replacement,
+    may_delete_forever, may_trash_original, metadata_gaps,
 };
 use futures_util::StreamExt as _;
-use media_engine::MarkerError;
+use media_engine::{MarkerError, claim_unique_path, output_folder, safe_file_name, set_modified};
 use photos_protocol::PROTOCOL_REVISION;
 use std::collections::HashMap;
 use std::path::Path;
@@ -199,6 +199,9 @@ impl Hub {
         options.delete_forever &= options.trash_authorized;
         // Only a copy proven byte by byte may take the place of an original.
         options.deep_verify |= options.trash_authorized;
+        if let Some(folder) = &options.keep_in {
+            self.may_keep_in(folder)?;
+        }
         let albums = self.db.albums(account)?;
         let albums = by_collection(&albums);
         let mut recoveries = Vec::with_capacity(items.len());
@@ -223,6 +226,7 @@ impl Hub {
                 second_check: None,
                 trash_requested: false,
                 delete_requested: false,
+                kept_file: None,
             });
         }
         // The trial is the cheapest item to lose time on: the smallest photo.
@@ -230,6 +234,20 @@ impl Hub {
         let count = self.db.enqueue_recovery(account, &new_batch(), &recoveries, trial)?.len();
         self.queue_changed();
         Ok(count)
+    }
+
+    /// Whether originals can be kept in `folder`. A watched folder would send
+    /// them back to the account, at full cost.
+    pub fn may_keep_in(&self, folder: &Path) -> Result<(), HubError> {
+        if !folder.is_absolute() || !folder.is_dir() {
+            return Err(HubError::Refused("keep_folder_missing"));
+        }
+        let watched = self.db.backup_rules()?.into_iter().any(|rule| overlap(&rule.folder, folder));
+        // Temporary files are removed without a question.
+        if watched || overlap(&self.cache_dir(), folder) {
+            return Err(HubError::Refused("keep_folder_watched"));
+        }
+        Ok(())
     }
 
     /// Approves trashing the originals of items that wait for review. All
@@ -291,6 +309,13 @@ impl Hub {
         }
         Ok(())
     }
+}
+
+/// Whether one of the folders is, or is inside, the other.
+pub(crate) fn overlap(a: &Path, b: &Path) -> bool {
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let (a, b) = (real(a), real(b));
+    a.starts_with(&b) || b.starts_with(&a)
 }
 
 /// Outcomes that question every further recovery on the account.
@@ -520,6 +545,7 @@ impl Job {
             return Err(JobError::Attention("hash_mismatch"));
         }
         self.advance(stored, S::IntegrityVerified)?;
+        self.keep_original(stored, &file).await?;
 
         let (upload, copy_sha1, copy_size) = if options.mark_copies {
             let copy = folder.join("copy");
@@ -550,6 +576,71 @@ impl Job {
         let new_key = self.send(&new).await?;
         self.record_upload(stored, new_key)?;
         Ok(space)
+    }
+
+    /// Puts the verified original where the user wants it, and reads it back
+    /// from there. Nothing is uploaded before that.
+    async fn keep_original(&self, stored: &mut StoredRecovery, file: &Path) -> Result<(), JobError> {
+        let Some(root) = stored.item.options.keep_in.clone() else { return Ok(()) };
+        if stored.item.kept_file.is_some() && self.require_kept(stored).await.is_ok() {
+            return Ok(());
+        }
+        // An unplugged drive waits, and is never replaced by a new folder.
+        if !root.is_dir() {
+            return Err(JobError::Blocked("keep_folder_missing"));
+        }
+        let original = &stored.item.original;
+        let name = safe_file_name(&original.file_name);
+        let folder = output_folder(&root, OutputLayout::YearMonth, original, None, "");
+        std::fs::create_dir_all(&folder)?;
+        let same = folder.join(&name);
+        if !self.is_original(stored, &same).await? {
+            let free = crate::hub::free_space(&folder).ok_or(JobError::Blocked("disk_unknown"))?;
+            if free < original.size_bytes.saturating_add(64 << 20) {
+                return Err(JobError::Blocked("keep_folder_full"));
+            }
+            let part = folder.join(format!(".{name}.{}.part", stored.id));
+            let (from, to, taken_at) = (file.to_owned(), part.clone(), original.taken_at_ms);
+            let copied = tokio::task::spawn_blocking(move || {
+                std::fs::copy(&from, &to)?;
+                if taken_at != 0 {
+                    set_modified(&to, taken_at)?;
+                }
+                // On the drive itself, not only on its way there.
+                std::fs::OpenOptions::new().write(true).open(&to)?.sync_all()
+            });
+            copied.await.map_err(|_| JobError::Attention("internal"))?.map_err(|_| JobError::Blocked("keep_folder_failed"))?;
+            if !self.is_original(stored, &part).await? {
+                let _ = std::fs::remove_file(&part);
+                return Err(JobError::Attention("keep_mismatch"));
+            }
+            let target = claim_unique_path(&folder, &name)?;
+            std::fs::rename(&part, &target)?;
+            stored.item.kept_file = Some(target);
+        } else {
+            stored.item.kept_file = Some(same);
+        }
+        self.advance(stored, RecoveryState::IntegrityVerified)
+    }
+
+    async fn is_original(&self, stored: &StoredRecovery, file: &Path) -> Result<bool, JobError> {
+        let original = &stored.item.original;
+        if !std::fs::metadata(file).is_ok_and(|metadata| metadata.is_file() && metadata.len() == original.size_bytes) {
+            return Ok(false);
+        }
+        Ok(Some(sha1_of(file.to_owned(), self.control.clone()).await?.sha1) == original.content_sha1())
+    }
+
+    /// Reads the kept original again, all of it, right before the other one goes.
+    async fn require_kept(&self, stored: &StoredRecovery) -> Result<(), JobError> {
+        let Some(root) = &stored.item.options.keep_in else { return Ok(()) };
+        if !root.is_dir() {
+            return Err(JobError::Blocked("keep_folder_missing"));
+        }
+        match &stored.item.kept_file {
+            Some(file) if self.is_original(stored, file).await? => Ok(()),
+            _ => Err(JobError::Attention("keep_lost")),
+        }
     }
 
     fn record_upload(&self, stored: &mut StoredRecovery, new_key: String) -> Result<(), JobError> {
@@ -722,6 +813,8 @@ impl Job {
             deep_verified: item.deep_verified,
             albums_restored: albums_ok,
             recoverable_copy_exists: local_ok || item.deep_verified,
+            kept: item.options.keep_in.is_none()
+                || item.kept_file.as_ref().is_some_and(|file| std::fs::metadata(file).is_ok_and(|m| m.len() == item.original.size_bytes)),
             authorized,
             first_check: item.first_check,
             second_check: item.second_check,
@@ -741,6 +834,7 @@ impl Job {
     }
 
     async fn trash_original(&self, stored: &mut StoredRecovery) -> Result<(), JobError> {
+        self.require_kept(stored).await?;
         self.refresh().await?;
         self.judge(stored, may_trash_original, stored.item.options.trash_authorized)?.map_err(|blocker| {
             tracing::warn!(id = stored.id, blocker = blocker.code(), "original kept");
@@ -778,6 +872,7 @@ impl Job {
         }
         // After a restart the first request may still have worked: only look.
         if !stored.item.delete_requested {
+            self.require_kept(stored).await?;
             let authorized = stored.item.options.trash_authorized && stored.item.options.delete_forever;
             self.judge(stored, may_delete_forever, authorized)?.map_err(|blocker| {
                 tracing::warn!(id = stored.id, blocker = blocker.code(), "original kept in the trash");

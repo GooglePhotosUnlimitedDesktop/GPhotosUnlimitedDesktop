@@ -167,6 +167,8 @@ pub struct AccountSettings {
     pub recovery_suspended: Option<String>,
     /// Temporary storage of this account, within the global limit.
     pub cache_limit_bytes: Option<u64>,
+    /// Where recovery keeps every original, if the user wants that.
+    pub keep_originals_in: Option<PathBuf>,
 }
 
 /// Proof that one trial item really was stored without cost. It belongs to an

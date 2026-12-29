@@ -85,7 +85,7 @@ fn a_large_library_answers_quickly() {
     let search = MediaFilter { search: "beach".into(), ..Default::default() };
     time("search", &mut || assert_eq!(db.count_media(&account, &search).unwrap().0, PHOTOS as u64 / 20));
     time("search, first page", &mut || assert_eq!(db.list_media(&account, &search, 200, 0).unwrap().len(), 200));
-    let one = MediaFilter { collection_id: Some(album(4)), ..Default::default() };
+    let one = MediaFilter { collections: vec![album(4)], ..Default::default() };
     time("one album", &mut || assert_eq!(db.list_media(&account, &one, 200, 0).unwrap().len(), 50));
     time("years", &mut || assert!(!db.years(&account).unwrap().is_empty()));
     time("albums", &mut || assert_eq!(db.albums(&account).unwrap().len(), ALBUMS));

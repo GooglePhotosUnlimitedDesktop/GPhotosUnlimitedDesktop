@@ -35,7 +35,8 @@ pub struct MediaFilter {
     pub kind: Option<MediaKind>,
     pub year: Option<i32>,
     pub month: Option<u32>,
-    pub collection_id: Option<String>,
+    /// Only what is in one of these albums. Empty for the whole library.
+    pub collections: Vec<String>,
     pub favorites: bool,
     /// `None` shows archived items together with the others.
     pub archived: Option<bool>,
@@ -236,9 +237,21 @@ impl MediaFilter {
             values.push(value);
             sql.push_str(&clause.replace('?', &format!("?{}", values.len())));
         };
-        match &self.collection_id {
-            Some(id) => bind(&mut sql, " AND canonical = 0 AND collection_id = ?", id.clone().into()),
-            None => sql.push_str(" AND canonical = 1"),
+        match self.collections.as_slice() {
+            [] => sql.push_str(" AND canonical = 1"),
+            [id] => bind(&mut sql, " AND canonical = 0 AND collection_id = ?", id.clone().into()),
+            several => {
+                // Something in two of the albums is shown once.
+                let ids = serde_json::Value::from(several.to_vec()).to_string();
+                let trashed = if self.trashed { "> 0" } else { "= 0" };
+                let once = format!(
+                    " AND canonical = 0 AND media_key IN (SELECT MIN(media_key) FROM media WHERE account_id = @1 AND canonical = 0
+                     AND trashed_at {trashed} AND collection_id IN (SELECT value FROM json_each(?)) GROUP BY dedup_key)"
+                );
+                bind(&mut sql, &once, ids.into());
+                // The account, which is bound already.
+                sql = sql.replace("@1", "?1");
+            }
         }
         sql.push_str(if self.trashed { " AND trashed_at > 0" } else { " AND trashed_at = 0" });
         sql.push_str(" AND locked = 0");
@@ -360,6 +373,8 @@ impl Db {
             SortBy::Uploaded => "uploaded_at DESC, media_key",
             SortBy::Largest => "size DESC, media_key",
             SortBy::Smallest => "size, media_key",
+            // Lessons in an album: "2" before "10". The whole library uses its index.
+            SortBy::Name if !filter.collections.is_empty() => "file_name COLLATE NUMBERED, media_key",
             SortBy::Name => "file_name COLLATE NOCASE, media_key",
         };
         // Skipping over keys, which the index has, is much faster than over rows.
@@ -690,6 +705,36 @@ mod tests {
         db.apply_page(&a, &[entry], &[album], &[], &SyncState::default()).unwrap();
         assert_eq!(db.quota_report(&a).unwrap().by_album, [Breakdown { label: "Trip".into(), items: 1, bytes: 20 }]);
         assert_eq!(db.years(&a).unwrap(), [2023]);
+    }
+
+    #[test]
+    fn a_folder_shows_everything_below_it_once_and_in_order() {
+        let (db, a, _) = db();
+        let entry = |key: &str, content: &str, album: &str, name: &str| MediaItem {
+            is_canonical: false,
+            collection_id: album.into(),
+            file_name: name.into(),
+            ..item(key, content, QuotaState::Unknown)
+        };
+        let items = [
+            entry("a", "1", "css", "10 - Grid.mp4"),
+            entry("b", "2", "css", "2 - Flex.mp4"),
+            entry("c", "3", "html", "01 - Intro.mp4"),
+            // The same lesson in both.
+            entry("d", "3", "css", "01 - Intro.mp4"),
+            entry("e", "4", "other", "3.mp4"),
+        ];
+        db.apply_page(&a, &items, &[], &[], &SyncState::default()).unwrap();
+        let shown = |albums: &[&str], trashed| {
+            let collections = albums.iter().map(|id| (*id).to_owned()).collect();
+            let filter = MediaFilter { collections, trashed, sort: SortBy::Name, ..Default::default() };
+            let names: Vec<_> = db.list_media(&a, &filter, 10, 0).unwrap().into_iter().map(|item| item.file_name).collect();
+            assert_eq!(db.count_media(&a, &filter).unwrap().0, names.len() as u64);
+            names
+        };
+        assert_eq!(shown(&["css", "html"], false), ["01 - Intro.mp4", "2 - Flex.mp4", "10 - Grid.mp4"]);
+        assert_eq!(shown(&["html"], false), ["01 - Intro.mp4"]);
+        assert!(shown(&["css", "html"], true).is_empty());
     }
 
     #[test]

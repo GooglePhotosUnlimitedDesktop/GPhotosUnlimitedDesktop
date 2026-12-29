@@ -3,6 +3,7 @@
 
 use crate::{AccountId, Album, AlbumSharing, MediaItem, Origin, QuotaState, StorageMode};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 /// Persistent state of one item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -152,11 +153,21 @@ pub struct RecoveryOptions {
     /// once they are in the trash. Means nothing without `trash_authorized`.
     #[serde(default)]
     pub delete_forever: bool,
+    /// Where the user wants every original kept, such as an external drive.
+    #[serde(default)]
+    pub keep_in: Option<PathBuf>,
 }
 
 impl Default for RecoveryOptions {
     fn default() -> Self {
-        Self { mode: StorageMode::OriginalUnmetered, mark_copies: false, deep_verify: true, trash_authorized: false, delete_forever: false }
+        Self {
+            mode: StorageMode::OriginalUnmetered,
+            mark_copies: false,
+            deep_verify: true,
+            trash_authorized: false,
+            delete_forever: false,
+            keep_in: None,
+        }
     }
 }
 
@@ -191,6 +202,9 @@ pub struct RecoveryItem {
     /// The same for the request to delete the original forever.
     #[serde(default)]
     pub delete_requested: bool,
+    /// The original outside this program's own folders, read back and proven.
+    #[serde(default)]
+    pub kept_file: Option<PathBuf>,
 }
 
 /// What one look at the server said about a replacement.
@@ -311,6 +325,8 @@ pub struct TrashEvidence<'a> {
     pub deep_verified: bool,
     pub albums_restored: bool,
     pub recoverable_copy_exists: bool,
+    /// The original is where the user wanted it kept, or was not wanted anywhere.
+    pub kept: bool,
     pub authorized: bool,
     pub first_check: Option<QuotaCheck>,
     pub second_check: Option<QuotaCheck>,
@@ -335,6 +351,7 @@ pub enum TrashBlocker {
     QuotaCharged,
     MetadataMissing,
     NoRecoverableCopy,
+    NotKept,
     NotStabilized,
 }
 
@@ -355,6 +372,7 @@ impl TrashBlocker {
             Self::QuotaCharged => "quota_charged",
             Self::MetadataMissing => "metadata_missing",
             Self::NoRecoverableCopy => "no_recoverable_copy",
+            Self::NotKept => "not_kept",
             Self::NotStabilized => "not_stabilized",
         }
     }
@@ -464,6 +482,9 @@ fn replacement_is_proven(e: &TrashEvidence<'_>, original: &MediaItem) -> Result<
     if !e.recoverable_copy_exists {
         return Err(TrashBlocker::NoRecoverableCopy);
     }
+    if !e.kept {
+        return Err(TrashBlocker::NotKept);
+    }
     let free = |check: Option<QuotaCheck>| check.filter(|check| check.verdict == Verdict::ConfirmedFree).map(|check| check.at_ms);
     let settled =
         free(e.first_check).zip(free(e.second_check)).is_some_and(|(first, second)| second > first && second - first >= e.settle_ms);
@@ -519,6 +540,7 @@ mod tests {
             deep_verified: true,
             albums_restored: true,
             recoverable_copy_exists: true,
+            kept: true,
             authorized: true,
             first_check: Some(QuotaCheck { at_ms: 1_000, verdict: Verdict::ConfirmedFree }),
             second_check: Some(QuotaCheck { at_ms: 9_000, verdict: Verdict::ConfirmedFree }),
@@ -585,6 +607,7 @@ mod tests {
         assert_eq!(gate(|o, n, _| (place(o, 2.), place(n, 2.5)).0), Err(MetadataMissing));
         assert_eq!(gate(|o, n, _| (place(o, 2.), place(n, 2.0001)).0), Ok(()));
         assert_eq!(gate(|_, _, e| e.recoverable_copy_exists = false), Err(NoRecoverableCopy));
+        assert_eq!(gate(|_, _, e| e.kept = false), Err(NotKept));
         assert_eq!(gate(|o, _, _| o.trashed_at_ms = 5), Err(OriginalChanged));
         assert_eq!(gate(|o, _, _| o.is_edited = true), Err(OriginalChanged));
     }
@@ -630,6 +653,7 @@ mod tests {
             deep_verified: false,
             albums_restored: true,
             recoverable_copy_exists: true,
+            kept: true,
             authorized: true,
             first_check: None,
             second_check: None,

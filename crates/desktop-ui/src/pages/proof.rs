@@ -132,6 +132,9 @@ fn reasons(proof: &CopyProof) -> Vec<(Tone, String)> {
         Some(_) => t!("proof.old_in_library"),
         None => t!("proof.old_gone"),
     };
+    if let Some(file) = &item.kept_file {
+        lines.push((Tone::Good, t!("proof.kept_file", file = file.display()).into_owned()));
+    }
     lines.push((Tone::Plain, place.into_owned()));
     lines
 }

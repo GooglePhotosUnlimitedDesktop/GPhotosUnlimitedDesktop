@@ -269,8 +269,8 @@ upload.album_path:
   en: "One per folder, with its path"
   pt-BR: "Um por pasta, com o caminho"
 upload.album_path_hint:
-  en: "Google Photos has no albums inside albums, so subfolders become \"Trip / Day 1\"."
-  pt-BR: "O Google Fotos não tem álbuns dentro de álbuns; as subpastas viram \"Viagem / Dia 1\"."
+  en: "Google Photos has no albums inside albums, so subfolders become \"Course / Lesson 1\". This program shows them as folders again."
+  pt-BR: "O Google Fotos não tem álbuns dentro de álbuns; as subpastas viram \"Curso / Aula 1\". Este programa mostra tudo como pastas de novo."
 upload.album_named:
   en: "One for everything"
   pt-BR: "Um para tudo"
@@ -2458,3 +2458,54 @@ recovery.checked_bad:
 code.restore_unconfirmed:
   en: "The copy is not proven any more and the old item may still be in the trash. Restore it in Google Photos."
   pt-BR: "A cópia deixou de estar comprovada e o item antigo pode ainda estar na lixeira. Restaure-o no Google Fotos."
+recovery.keep:
+  en: "Keep the originals"
+  pt-BR: "Guardar os originais"
+recovery.keep_hint:
+  en: "Optional. Also saves every original in a folder or on an external drive. Needs as much room as the selection."
+  pt-BR: "Opcional. Salva também cada original numa pasta ou num HD externo. Precisa de tanto espaço quanto a seleção."
+recovery.keep_on:
+  en: "In %{folder}"
+  pt-BR: "Em %{folder}"
+recovery.start_keep:
+  en: "Every original is also saved in %{folder} and read back from there. Without it, the old item stays."
+  pt-BR: "Cada original também é salvo em %{folder} e relido de lá. Sem isso, o item antigo fica."
+proof.kept_file:
+  en: "Original kept in %{file}"
+  pt-BR: "Original guardado em %{file}"
+code.keep_folder_missing:
+  en: "The folder for the originals is not there. The drive may be unplugged."
+  pt-BR: "A pasta dos originais não está disponível. O HD pode estar desconectado."
+fix.keep_folder_missing:
+  en: "Plug the drive in and resume. Nothing was removed."
+  pt-BR: "Conecte o HD e retome. Nada foi removido."
+code.keep_folder_full:
+  en: "There is no room left in the folder for the originals."
+  pt-BR: "Não há mais espaço na pasta dos originais."
+fix.keep_folder_full:
+  en: "Free up space there and resume. Nothing was removed."
+  pt-BR: "Libere espaço nela e retome. Nada foi removido."
+code.keep_folder_failed:
+  en: "The original could not be saved in the chosen folder."
+  pt-BR: "Não foi possível salvar o original na pasta escolhida."
+fix.keep_folder_failed:
+  en: "Check the drive and resume. Nothing was removed."
+  pt-BR: "Verifique o HD e retome. Nada foi removido."
+code.keep_folder_watched:
+  en: "This folder is part of an automatic backup or of the temporary files. Choose another one."
+  pt-BR: "Esta pasta faz parte de um backup automático ou dos arquivos temporários. Escolha outra."
+code.backup_folder_keeps:
+  en: "Recovery keeps the originals in this folder. A backup of it would send them again and use storage."
+  pt-BR: "A recuperação guarda os originais nesta pasta. Um backup dela enviaria tudo de novo e gastaria cota."
+code.keep_mismatch:
+  en: "What was saved in the folder for the originals is not equal to the original."
+  pt-BR: "O que foi salvo na pasta dos originais não é igual ao original."
+fix.keep_mismatch:
+  en: "The drive may be failing. Check it before you try again."
+  pt-BR: "O HD pode estar com defeito. Verifique-o antes de tentar de novo."
+code.keep_lost:
+  en: "The kept original is missing or changed, so the old item was not removed."
+  pt-BR: "O original guardado sumiu ou mudou, então o item antigo não foi removido."
+fix.keep_lost:
+  en: "Look for it in the folder for the originals, or start this item again."
+  pt-BR: "Procure por ele na pasta dos originais ou recomece este item."

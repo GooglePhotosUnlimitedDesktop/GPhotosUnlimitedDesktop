@@ -470,6 +470,7 @@ pub fn authorized() -> RecoveryOptions {
         deep_verify: true,
         trash_authorized: true,
         delete_forever: false,
+        keep_in: None,
     }
 }
 

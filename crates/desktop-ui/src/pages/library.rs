@@ -6,9 +6,9 @@ use crate::pages::downloads::{DownloadForm, announce_queued};
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, announce_saved, ask, empty, filter_choice, note, pointer_area, save_as};
+use crate::widgets::{Page, Question, announce_saved, ask, empty, filter_choice, folder_options, inside, note, pointer_area, save_as};
 use application::{BatchOutcome, HubError};
-use domain::{AccountId, Album, MediaItem, MediaKind, QuotaState};
+use domain::{AccountId, Folder, MediaItem, MediaKind, QuotaState, folders};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
@@ -90,7 +90,9 @@ pub struct Library {
     /// Replaced on every key, so only the last text is searched.
     searching: Option<Task<()>>,
     years: Vec<i32>,
-    albums: Vec<Album>,
+    folders: Vec<Folder>,
+    /// The way to the folder that is open.
+    folder: Option<String>,
     table: Entity<TableState<Rows>>,
     busy: bool,
     /// The item under the pointer.
@@ -290,7 +292,8 @@ impl Library {
             search,
             searching: None,
             years: Vec::new(),
-            albums: Vec::new(),
+            folders: Vec::new(),
+            folder: None,
             table,
             busy: false,
             pointed: None,
@@ -305,9 +308,17 @@ impl Library {
             window,
             cx,
             move |hub| Ok((hub.db().years(&account)?, hub.db().albums(&account)?)),
-            move |this, (years, albums), _, cx| {
+            move |this, (years, albums), window, cx| {
                 let _reading = reading;
-                (this.years, this.albums) = (years, albums);
+                (this.years, this.folders) = (years, folders(&albums));
+                // An album that is new belongs to the open folder too.
+                let now = inside(&this.folders, this.folder.as_deref());
+                if now.is_empty() {
+                    this.folder = None;
+                }
+                if this.catalog.read(cx).filter.collections != now {
+                    this.filter(window, cx, |f| f.collections = now);
+                }
                 cx.notify();
             },
         );
@@ -767,8 +778,7 @@ impl Library {
         let months = std::iter::once((None, everything("all_months")))
             .chain((1..=12).map(|month| (Some(month), text::dynamic("month", &month.to_string()))))
             .collect();
-        let albums = self.albums.iter().map(|album| (Some(album.collection_id.clone()), album.title.clone()));
-        let albums = std::iter::once((None, everything("all_albums"))).chain(albums).collect();
+        let albums = folder_options(&self.folders, everything("all_albums"));
         let sorts = vec![
             (SortBy::Newest, everything("newest")),
             (SortBy::Oldest, everything("oldest")),
@@ -810,10 +820,43 @@ impl Library {
                     Self::filter_from(&d, window, cx, |f| f.month = month)
                 }))
             })
-            .child(filter_choice("album", &filter.collection_id, albums, move |album, window, cx| {
-                Self::filter_from(&e, window, cx, |f| f.collection_id = album)
+            .child(filter_choice("album", &self.folder, albums, move |folder, window, cx| {
+                let _ = e.update(cx, |this, cx| this.open_folder(folder, window, cx));
             }))
             .child(filter_choice("sort", &filter.sort, sorts, move |sort, window, cx| Self::filter_from(&f, window, cx, |f| f.sort = sort)))
+    }
+
+    fn open_folder(&mut self, folder: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let collections = inside(&self.folders, folder.as_deref());
+        self.folder = folder;
+        self.filter(window, cx, |f| f.collections = collections);
+    }
+
+    /// The way back and the folders inside the open one.
+    fn folder_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let open = self.folders.iter().find(|folder| Some(&folder.path) == self.folder.as_ref())?;
+        let inner: Vec<_> = self.folders.iter().filter(|folder| folder.parent() == Some(open.path.as_str())).collect();
+        if inner.is_empty() && open.depth == 0 {
+            return None;
+        }
+        let up = open.parent().map(str::to_owned);
+        let back = Button::new("folder-up")
+            .small()
+            .ghost()
+            .icon(IconName::ArrowLeft)
+            .label(up.as_deref().map_or_else(|| t!("library.all_albums").into_owned(), last_name))
+            .on_click(cx.listener(move |this, _, window, cx| this.open_folder(up.clone(), window, cx)));
+        let inner = inner.into_iter().enumerate().map(|(index, folder)| {
+            let path = folder.path.clone();
+            Button::new(("folder", index))
+                .small()
+                .icon(IconName::Folder)
+                .label(folder.name.clone())
+                .on_click(cx.listener(move |this, _, window, cx| this.open_folder(Some(path.clone()), window, cx)))
+        });
+        // A course can have dozens of them.
+        let bar = h_flex().flex_wrap().gap_x(px(8.)).gap_y(px(16.)).child(back).children(inner);
+        Some(div().id("folder-bar").flex_none().max_h(px(160.)).overflow_y_scroll().px(px(24.)).py(px(8.)).mb(px(8.)).child(bar))
     }
 
     fn selection_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -921,7 +964,7 @@ impl Render for Library {
                 });
             });
         });
-        let body = v_flex().size_full().child(self.filters(cx)).child(self.selection_bar(cx)).child(area);
+        let body = v_flex().size_full().child(self.filters(cx)).children(self.folder_bar(cx)).child(self.selection_bar(cx)).child(area);
         Page::filled(t!("nav.library"), body).action(layout)
     }
 }
@@ -1046,4 +1089,8 @@ impl Render for Details {
             )
             .child(v_flex().gap(px(8.)).text_size(px(14.)).children(facts))
     }
+}
+
+fn last_name(path: &str) -> String {
+    path.rsplit(domain::FOLDER_SEPARATOR).next().unwrap_or(path).to_owned()
 }

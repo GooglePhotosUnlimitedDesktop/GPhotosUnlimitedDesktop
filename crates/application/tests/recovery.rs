@@ -656,3 +656,95 @@ async fn many_copies_are_checked_at_once() {
     assert_eq!(world.hub.recovery_doubts(&world.a, &ids).await.unwrap(), [items[3].id]);
     assert!(world.server_a.state().trash_requests.is_empty(), "it only reads");
 }
+
+/// Everything below a folder, by name.
+fn kept(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.path().is_dir() { found.extend(kept(&entry.path())) } else { found.push(entry.path()) }
+    }
+    found.sort();
+    found
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn originals_are_kept_where_the_user_wants_them() {
+    let world = World::new().await;
+    let drive = tempfile::tempdir().unwrap();
+    // Equal names, and a file of the user's that is in the way.
+    for seed in 0..3 {
+        world.server_a.add("photo.jpg", jpeg(seed));
+    }
+    let options = RecoveryOptions { keep_in: Some(drive.path().into()), delete_forever: true, ..authorized() };
+    world.recover(&world.a, &options).await;
+    assert!(world.settled(&world.a).await.iter().all(|t| t.state == T::Completed));
+    let files = kept(drive.path());
+    assert_eq!(files.len(), 3, "{files:?}");
+    for seed in 0..3 {
+        assert!(files.iter().any(|file| std::fs::read(file).unwrap() == jpeg(seed)), "the original itself, not the changed copy");
+    }
+    let known = world.hub.db().recovery_items(&world.a, 5).unwrap();
+    assert!(known.iter().all(|item| item.item.kept_file.as_ref().is_some_and(|file| files.contains(file))));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_the_kept_original_the_old_item_stays() {
+    // Lost, changed at the same size, or the whole drive gone.
+    for (case, state, code) in
+        [(0, T::NeedsAttention, "keep_lost"), (1, T::NeedsAttention, "keep_lost"), (2, T::Paused, "keep_folder_missing")]
+    {
+        let world = World::new().await;
+        let place = tempfile::tempdir().unwrap();
+        let drive = place.path().join("drive");
+        std::fs::create_dir(&drive).unwrap();
+        let old = world.server_a.add("photo.jpg", jpeg(1));
+        world.recover(&world.a, &RecoveryOptions { keep_in: Some(drive.clone()), trash_authorized: false, ..authorized() }).await;
+        let id = world.settled(&world.a).await[0].id;
+        let file = kept(&drive).remove(0);
+        match case {
+            0 => std::fs::remove_file(&file).unwrap(),
+            1 => std::fs::write(&file, vec![0; jpeg(1).len()]).unwrap(),
+            _ => std::fs::rename(&drive, place.path().join("elsewhere")).unwrap(),
+        }
+        world.hub.approve_recoveries(&[id]).unwrap();
+        assert_eq!(states(&world.settled(&world.a).await), [(state, Some(code))]);
+        assert!(world.server_a.state().trash_requests.is_empty() && !world.server_a.item(&old.media_key).is_trashed());
+        if case == 2 {
+            assert!(!drive.exists(), "no folder is made in its place");
+            std::fs::rename(place.path().join("elsewhere"), &drive).unwrap();
+            world.hub.resume(id).unwrap();
+            assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)], "the drive is back");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn originals_are_never_kept_in_a_watched_folder() {
+    let world = World::new().await;
+    let place = tempfile::tempdir().unwrap();
+    let (watched, inside) = (place.path().join("photos"), place.path().join("photos/kept"));
+    std::fs::create_dir_all(&inside).unwrap();
+    let rule = domain::BackupRule {
+        id: 0,
+        account: world.a.clone(),
+        folder: watched.clone(),
+        recursive: true,
+        album: Default::default(),
+        order: None,
+        filter: Default::default(),
+        schedule: domain::Schedule::Manual,
+        enabled: true,
+        last_run_ms: None,
+    };
+    world.hub.save_backup_rule(&rule).unwrap();
+    assert_eq!(world.hub.may_keep_in(&inside).unwrap_err().code(), "keep_folder_watched");
+    assert_eq!(world.hub.may_keep_in(&place.path().join("none")).unwrap_err().code(), "keep_folder_missing");
+    std::fs::create_dir_all(world.hub.cache_dir()).unwrap();
+    assert_eq!(world.hub.may_keep_in(&world.hub.cache_dir()).unwrap_err().code(), "keep_folder_watched");
+    // Nor the other way round.
+    let other = tempfile::tempdir().unwrap();
+    world.hub.may_keep_in(other.path()).unwrap();
+    world.hub.update_account_settings(&world.a, |settings| settings.keep_originals_in = Some(other.path().into())).unwrap();
+    let error = world.hub.save_backup_rule(&domain::BackupRule { folder: other.path().into(), ..rule }).unwrap_err();
+    assert_eq!(error.code(), "backup_folder_keeps");
+}

@@ -7,7 +7,9 @@ use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::shell::GoSettings;
 use crate::text;
-use crate::widgets::{Page, Question, Tone, ask, choice, figure, figures, note, notice, setting, status, switch_setting, toggle};
+use crate::widgets::{
+    Page, Question, Tone, a_folder, ask, choice, figure, figures, note, notice, pick, setting, status, switch_setting, toggle,
+};
 use application::{RecoveryPlan, RecoveryStatus, plan_totals};
 use domain::{
     AccountId, Ineligible, MediaItem, MediaKind, QuotaCheck, RecoveryOptions, RecoveryState, StorageMode, TransferPayload, TransferState,
@@ -233,11 +235,13 @@ impl Recovery {
                 }
             }
             let stored = hub.db().recovery_items(&account, LIMIT)?;
+            let keep_in = hub.db().account_settings(&account)?.keep_originals_in;
             let jobs: Vec<_> = stored.into_iter().map(|stored| Job { transfer: transfers.remove(&stored.id), stored }).collect();
-            Ok((hub.recovery_status(&account)?, hub.db().recovery_counts(&account)?, jobs))
+            Ok((hub.recovery_status(&account)?, hub.db().recovery_counts(&account)?, jobs, keep_in))
         };
-        services::read(window, cx, read, move |this, (status, counts, jobs), _, cx| {
+        services::read(window, cx, read, move |this, (status, counts, jobs, keep_in), _, cx| {
             let _reading = reading;
+            this.options.keep_in = keep_in;
             this.status = Some(status);
             this.counts = counts;
             this.jobs.update(cx, |grid, cx| {
@@ -327,6 +331,9 @@ impl Recovery {
             _ => t!("recovery.start_review"),
         };
         words.push(ending.into_owned());
+        if let Some(folder) = &self.options.keep_in {
+            words.push(t!("recovery.start_keep", folder = folder.display()).into_owned());
+        }
         if self.count(|state| state == RecoveryState::Completed) == 0 && (count > MANY || self.options.trash_authorized) {
             words.push(t!("recovery.start_small").into_owned());
         }
@@ -341,6 +348,22 @@ impl Recovery {
         ask(question, window, cx, move |window, cx| {
             let (chosen, options) = (chosen.clone(), options.clone());
             let _ = view.update(cx, |this, cx| this.start(chosen, options, window, cx));
+        });
+    }
+
+    /// Remembered for the account, so that it is not forgotten for one batch.
+    fn keep_in(&mut self, folder: Option<std::path::PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let account = self.account.clone();
+        let save = move |hub: &application::Hub| {
+            if let Some(folder) = &folder {
+                hub.may_keep_in(folder)?;
+            }
+            hub.update_account_settings(&account, |settings| settings.keep_originals_in = folder.clone())?;
+            Ok(folder)
+        };
+        services::read(window, cx, save, |this, folder, _, cx| {
+            this.options.keep_in = folder;
+            cx.notify();
         });
     }
 
@@ -517,7 +540,7 @@ impl Recovery {
             }
         };
         let weak = cx.entity().downgrade();
-        let view = weak.clone();
+        let (view, keep) = (weak.clone(), weak.clone());
         let modes = [StorageMode::OriginalUnmetered, StorageMode::StorageSaver].map(|mode| (mode, mode_name(mode))).to_vec();
         let mode = choice("mode", &self.options.mode, modes, move |mode, _, cx| {
             let _ = view.update(cx, |this, cx| {
@@ -543,6 +566,26 @@ impl Recovery {
                 cx,
             ))
             .child(setting(t!("accounts.mode"), "", mode, cx))
+            .child(switch_setting(
+                t!("recovery.keep"),
+                match &self.options.keep_in {
+                    Some(folder) => t!("recovery.keep_on", folder = folder.display()),
+                    None => t!("recovery.keep_hint"),
+                },
+                toggle("keep", self.options.keep_in.is_some(), move |on, window, cx| {
+                    let _ = keep.update(cx, |this, cx| {
+                        if !on {
+                            return this.keep_in(None, window, cx);
+                        }
+                        pick(a_folder(), window, cx, |this, mut folders, window, cx| {
+                            if let Some(folder) = folders.pop() {
+                                this.keep_in(Some(folder), window, cx);
+                            }
+                        });
+                    });
+                }),
+                cx,
+            ))
             .child(switch_setting(
                 t!("recovery.mark"),
                 t!("recovery.mark_hint"),

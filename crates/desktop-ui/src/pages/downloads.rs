@@ -2,9 +2,11 @@ use crate::material::Button;
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{PAGE, Page, a_folder, card, choice, figure, figures, note, pick, setting, switch_setting, toggle};
+use crate::widgets::{
+    PAGE, Page, a_folder, card, choice, figure, figures, folder_options, inside, note, pick, setting, switch_setting, toggle,
+};
 use application::DownloadRequest;
-use domain::{AccountId, Album, MediaKind, OutputLayout};
+use domain::{AccountId, Folder, MediaKind, OutputLayout, folders};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{WindowExt as _, v_flex};
 use gpui_kit::*;
@@ -82,7 +84,8 @@ pub struct Downloads {
     filter: MediaFilter,
     matching: (u64, u64),
     years: Vec<i32>,
-    albums: Vec<Album>,
+    folders: Vec<Folder>,
+    folder: Option<String>,
     form: Entity<DownloadForm>,
     reload: Reload,
 }
@@ -102,7 +105,8 @@ impl Downloads {
             filter: MediaFilter::default(),
             matching: (0, 0),
             years: Vec::new(),
-            albums: Vec::new(),
+            folders: Vec::new(),
+            folder: None,
             form,
             reload: Reload::wanted(),
         }
@@ -117,7 +121,7 @@ impl Downloads {
         services::read(window, cx, read, move |this, (filter, matching, years, albums), _, cx| {
             let _reading = reading;
             if filter == this.filter {
-                (this.matching, this.years, this.albums) = (matching, years, albums);
+                (this.matching, this.years, this.folders) = (matching, years, folders(&albums));
             }
             cx.notify();
         });
@@ -161,10 +165,14 @@ impl Render for Downloads {
             std::iter::once((None, everything.clone())).chain(self.years.iter().map(|year| (Some(*year), year.to_string()))).collect();
         let year = choice("year", &self.filter.year, years, move |year, _, cx| Self::change(&view, cx, |f| f.year = year));
         let view = cx.entity().downgrade();
-        let albums = self.albums.iter().map(|album| (Some(album.collection_id.clone()), album.title.clone()));
-        let albums = std::iter::once((None, everything)).chain(albums).collect();
-        let album =
-            choice("album", &self.filter.collection_id, albums, move |album, _, cx| Self::change(&view, cx, |f| f.collection_id = album));
+        let album = choice("album", &self.folder, folder_options(&self.folders, everything), move |folder: Option<String>, _, cx| {
+            let open = |this: &mut Self| {
+                this.folder = folder;
+                inside(&this.folders, this.folder.as_deref())
+            };
+            let collections = view.update(cx, |this, _| open(this)).unwrap_or_default();
+            Self::change(&view, cx, |f| f.collections = collections);
+        });
         let (charged_view, favorites_view) = (cx.entity().downgrade(), cx.entity().downgrade());
         let charged = toggle("charged", self.filter.charged, move |on, _, cx| Self::change(&charged_view, cx, |f| f.charged = on));
         let favorites =
