@@ -1,7 +1,9 @@
 # Status and limitations
 
 *Implemented*: written and covered by automated tests with a simulated server.
-*Experimental*: also depends on unconfirmed server behavior; off by default.
+*Experimental*: also depends on unconfirmed server behavior. Offered by
+default, never chosen by default: uploads start in original quality, which uses
+storage.
 **On a live Google account only signing in and showing the library with its
 thumbnails were confirmed** (2026-12-28, one account).
 

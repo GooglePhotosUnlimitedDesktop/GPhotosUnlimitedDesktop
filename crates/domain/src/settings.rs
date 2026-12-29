@@ -115,7 +115,8 @@ pub struct GlobalSettings {
     /// Lets a file larger than the cache limit run alone.
     pub allow_oversized_alone: bool,
     pub cache_dir: Option<PathBuf>,
-    /// Unlocks modes that rely on unconfirmed server behavior.
+    /// Offers the modes that rely on unconfirmed server behavior. It does not
+    /// choose one: accounts still start with `StorageMode::Original`.
     pub experimental_enabled: bool,
     pub check_updates: bool,
     /// Seconds between the two quota checks of a replacement.
@@ -141,7 +142,7 @@ impl Default for GlobalSettings {
             free_space_reserve: SpaceReserve::Automatic,
             allow_oversized_alone: false,
             cache_dir: None,
-            experimental_enabled: false,
+            experimental_enabled: true,
             check_updates: false,
             settle_seconds: 120,
             validation_minutes: 360,
@@ -331,9 +332,9 @@ mod tests {
     }
 
     #[test]
-    fn risky_behavior_is_off_by_default() {
+    fn experimental_modes_are_offered_but_not_chosen_by_default() {
         let settings = GlobalSettings::default();
-        assert!(!settings.experimental_enabled && !settings.check_updates);
+        assert!(settings.experimental_enabled && !settings.check_updates);
         assert_eq!(AccountSettings::default().storage_mode, StorageMode::Original);
     }
 

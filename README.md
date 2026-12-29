@@ -33,7 +33,7 @@ understand what uses storage.
 - **Replicate**: copy what another account is missing.
 - **Duplicates, metadata and clean copies**: local tools that never change your
   originals.
-- **Quota recovery (experimental, off by default)**: replaces items that use
+- **Quota recovery (experimental)**: replaces items that use
   storage with verified copies that the server reports as free.
   [How it protects your files](docs/QUOTA_RECOVERY.md).
 

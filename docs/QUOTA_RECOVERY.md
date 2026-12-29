@@ -1,10 +1,11 @@
 # Quota recovery
 
-**Status: experimental, off by default, not validated on a live account.** It
+**Status: experimental, not validated on a live account.** It
 replaces items that use storage with copies that, according to the server, do
 not. It depends on server behavior that Google does not promise.
 
-Turn on *Settings > Experimental features* to use it. Try it first on a
+It is available by default and never starts by itself; *Settings > Allow
+experimental features* turns it off. Try it first on a
 dedicated account with files you can lose.
 
 ## Why a marked copy is needed
