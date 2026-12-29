@@ -405,3 +405,52 @@ async fn a_copy_charged_after_the_trash_keeps_the_original_there() {
     assert_eq!(transfers[0].state, T::NeedsAttention, "{:?}", transfers[0].error);
     assert!(world.server_a.state().delete_requests.is_empty());
 }
+
+/// The library still lists the copy, the server itself no longer has it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_that_vanishes_at_the_last_moment_saves_the_original() {
+    for (finds, trashed) in [(3, 0), (4, 1)] {
+        let world = World::new().await;
+        let original = world.server_a.add("photo.jpg", jpeg(1));
+        // The upload and both checks find it, then the question before the trash, or before
+        // the deletion, does not.
+        world.server_a.state().forget_after_finds = Some(finds);
+        world.recover(&world.a, &forever()).await;
+        assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("copy_vanished"))]);
+        assert!(!world.server_a.item(&original.media_key).is_trashed(), "it is in the library");
+        assert_eq!(world.server_a.state().trash_requests.len(), trashed);
+        assert!(world.server_a.state().delete_requests.is_empty());
+        assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some(), "nothing else goes on");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_proof_of_a_copy_follows_the_server() {
+    let world = World::new().await;
+    let photo = world.server_a.add("photo.jpg", jpeg(1));
+    world.hub.add_to_album(&world.a, "Trip", std::slice::from_ref(&photo)).await.unwrap();
+    world.recover(&world.a, &RecoveryOptions { trash_authorized: false, ..authorized() }).await;
+    let transfers = world.settled(&world.a).await;
+    let id = world.hub.db().recovery_items(&world.a, 1).unwrap()[0].id;
+
+    let proof = world.hub.recovery_proof(id).await.unwrap();
+    assert!(proof.holds(), "{proof:?}");
+    assert!(proof.original.is_some_and(|item| !item.is_trashed()), "the old one is still there");
+    world.hub.approve_recoveries(&[transfers[0].id]).unwrap();
+    world.settled(&world.a).await;
+    let proof = world.hub.recovery_proof(id).await.unwrap();
+    assert!(proof.holds() && proof.original.is_some_and(|item| item.is_trashed()), "still true after the trash");
+
+    // Whatever changes at the server later is seen, never assumed.
+    let copy = proof.copy.unwrap().media_key;
+    world.server_a.edit(&copy, |item| item.quota = QuotaState::Charged(5));
+    let proof = world.hub.recovery_proof(id).await.unwrap();
+    assert_eq!((proof.holds(), proof.now.unwrap().verdict), (false, Verdict::ConfirmedCharged(5)));
+    world.server_a.edit(&copy, |item| (item.quota, item.trashed_at_ms) = (QuotaState::Free, 5));
+    assert_eq!(world.hub.recovery_proof(id).await.unwrap().now.unwrap().verdict, Verdict::Unavailable);
+    world.server_a.edit(&copy, |item| item.trashed_at_ms = 0);
+    world.server_a.state().forget_after_finds = Some(0);
+    assert_eq!(world.hub.recovery_proof(id).await.unwrap().now.unwrap().verdict, Verdict::NotIndexed);
+    // The proof only reads.
+    assert_eq!(world.server_a.state().trash_requests.len(), 1);
+}

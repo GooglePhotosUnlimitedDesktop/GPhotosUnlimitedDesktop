@@ -14,7 +14,7 @@ const CHUNK: usize = 200;
 const CHUNKS_KEPT: usize = 16;
 const THUMBNAILS_KEPT: usize = 300;
 const THUMBNAILS_AT_ONCE: usize = 12;
-const THUMBNAIL_SIZE: u32 = 320;
+pub const THUMBNAIL_SIZE: u32 = 320;
 
 struct Chunk {
     /// Which reading of the library it belongs to; older ones are replaced.
@@ -278,7 +278,7 @@ impl Catalog {
     }
 }
 
-fn format_of(bytes: &[u8]) -> Option<ImageFormat> {
+pub fn format_of(bytes: &[u8]) -> Option<ImageFormat> {
     match media_engine::sniff(bytes) {
         media_engine::Format::Jpeg => Some(ImageFormat::Jpeg),
         media_engine::Format::Png => Some(ImageFormat::Png),

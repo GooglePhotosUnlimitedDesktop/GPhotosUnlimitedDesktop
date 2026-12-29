@@ -1009,9 +1009,6 @@ recovery.start_forever_accept:
 recovery.queued:
   en: "%{n} {recovery|recoveries} queued."
   pt-BR: "%{n} {recuperação|recuperações} na fila."
-recovery.ready:
-  en: "%{n} ready for your review"
-  pt-BR: "%{n} {pronto|prontos} para sua revisão"
 recovery.check_ready:
   en: "Select ready items"
   pt-BR: "Selecionar os prontos"
@@ -2293,3 +2290,129 @@ fix.unavailable:
 fix.metadata_not_restored:
   en: "The old item was kept. Compare both in Google Photos."
   pt-BR: "O item antigo foi mantido. Compare os dois no Google Fotos."
+column.proof:
+  en: "Proof"
+  pt-BR: "Prova"
+code.copy_vanished:
+  en: "Google stopped finding the copy right before the old item would be removed. Nothing was deleted."
+  pt-BR: "O Google deixou de encontrar a cópia logo antes de o item antigo ser removido. Nada foi excluído."
+fix.copy_vanished:
+  en: "See the proof of this item. The old item is in the library; if it is not, look in the trash and restore it."
+  pt-BR: "Veja a prova deste item. O item antigo está na biblioteca; se não estiver, procure na lixeira e restaure."
+recovery.choose_few:
+  en: "Select only %{n} to try"
+  pt-BR: "Selecionar só %{n} para testar"
+recovery.start_small:
+  en: "Nothing was recovered in this account yet. Better start with a few items, without trashing them automatically, and look at the copies in Google Photos."
+  pt-BR: "Nada foi recuperado nesta conta ainda. O melhor é começar com poucos itens, sem lixeira automática, e olhar as cópias no Google Fotos."
+recovery.count_ready:
+  en: "Ready for review"
+  pt-BR: "Prontas para revisar"
+recovery.count_open:
+  en: "Waiting or running"
+  pt-BR: "Na fila ou em andamento"
+recovery.count_done:
+  en: "Completed"
+  pt-BR: "Concluídas"
+recovery.count_stopped:
+  en: "Stopped"
+  pt-BR: "Paradas"
+recovery.shown:
+  en: "Showing %{shown} of %{total}. What needs you comes first."
+  pt-BR: "Mostrando %{shown} de %{total}. O que depende de você vem primeiro."
+proof.see:
+  en: "See proof"
+  pt-BR: "Ver prova"
+proof.asking:
+  en: "Asking Google Photos about this item."
+  pt-BR: "Perguntando ao Google Fotos sobre este item."
+proof.unanswered:
+  en: "Google Photos could not be asked now: %{why} Nothing was changed."
+  pt-BR: "Não foi possível perguntar ao Google Fotos agora: %{why} Nada foi alterado."
+proof.holds:
+  en: "All is well. The copy is in Google Photos, whole and free."
+  pt-BR: "Tudo certo. A cópia está no Google Fotos, completa e gratuita."
+proof.no_copy:
+  en: "There is no copy yet. The old item was not touched."
+  pt-BR: "Ainda não há cópia. O item antigo não foi tocado."
+proof.unfinished:
+  en: "The copy is there, but not everything is proven yet. Keep the old item."
+  pt-BR: "A cópia está lá, mas nem tudo está comprovado ainda. Mantenha o item antigo."
+proof.not_confirmed:
+  en: "The copy was not confirmed now. Keep the old item; if it is in the trash, restore it."
+  pt-BR: "A cópia não foi confirmada agora. Mantenha o item antigo; se ele estiver na lixeira, restaure."
+proof.old:
+  en: "Old item"
+  pt-BR: "Item antigo"
+proof.copy:
+  en: "New copy"
+  pt-BR: "Cópia nova"
+proof.downloaded:
+  en: "The old item was downloaded and matches Google's fingerprint."
+  pt-BR: "O item antigo foi baixado e confere com a impressão digital do Google."
+proof.not_downloaded:
+  en: "The old item was not downloaded yet."
+  pt-BR: "O item antigo ainda não foi baixado."
+proof.there:
+  en: "Google Photos has the copy (%{at})."
+  pt-BR: "O Google Fotos tem a cópia (%{at})."
+proof.not_there:
+  en: "Google Photos did not show the copy, or it is in the trash."
+  pt-BR: "O Google Fotos não mostrou a cópia, ou ela está na lixeira."
+proof.compared:
+  en: "The copy was downloaded again and is the file that was sent, byte for byte."
+  pt-BR: "A cópia foi baixada de novo e é o arquivo enviado, byte a byte."
+proof.not_compared:
+  en: "The copy was not compared byte for byte."
+  pt-BR: "A cópia não foi comparada byte a byte."
+proof.first:
+  en: "First storage check"
+  pt-BR: "Primeira conferência de cota"
+proof.second:
+  en: "Second storage check"
+  pt-BR: "Segunda conferência de cota"
+proof.now:
+  en: "Storage now"
+  pt-BR: "Cota agora"
+proof.kept:
+  en: "Date, location, albums, favorite, archive and caption are the same."
+  pt-BR: "Data, local, álbuns, favorito, arquivamento e legenda são os mesmos."
+proof.lacks:
+  en: "Different from the old item: %{what}."
+  pt-BR: "Diferente do item antigo: %{what}."
+proof.kept_unknown:
+  en: "Date, albums and caption could not be compared."
+  pt-BR: "Não foi possível comparar data, álbuns e legenda."
+proof.album:
+  en: "album \"%{title}\""
+  pt-BR: "álbum \"%{title}\""
+proof.old_in_library:
+  en: "The old item is in the library."
+  pt-BR: "O item antigo está na biblioteca."
+proof.old_in_trash:
+  en: "The old item is in the trash and can still be restored in Google Photos for a limited time."
+  pt-BR: "O item antigo está na lixeira e ainda pode ser restaurado no Google Fotos por tempo limitado."
+proof.old_gone:
+  en: "The old item is no longer in Google Photos, not even in the trash."
+  pt-BR: "O item antigo não está mais no Google Fotos, nem na lixeira."
+proof.check_again:
+  en: "Check again now"
+  pt-BR: "Conferir de novo agora"
+proof.how:
+  en: "This only reads. To see for yourself, open the photo in Google Photos."
+  pt-BR: "Isto só lê. Para ver com seus olhos, abra a foto no Google Fotos."
+proof_gap.capture_date:
+  en: "date"
+  pt-BR: "data"
+proof_gap.location:
+  en: "location"
+  pt-BR: "local"
+proof_gap.favorite:
+  en: "favorite"
+  pt-BR: "favorito"
+proof_gap.archived:
+  en: "archive"
+  pt-BR: "arquivamento"
+proof_gap.caption:
+  en: "caption"
+  pt-BR: "legenda"

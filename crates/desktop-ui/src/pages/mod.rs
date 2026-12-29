@@ -6,6 +6,7 @@ mod duplicates;
 mod library;
 mod metadata;
 mod overview;
+mod proof;
 mod recovery;
 mod replicate;
 mod settings;

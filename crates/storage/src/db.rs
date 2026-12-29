@@ -27,6 +27,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema/003_timeline.sql"),
     include_str!("schema/004_uploads.sql"),
     include_str!("schema/005_corrections.sql"),
+    include_str!("schema/006_recovery.sql"),
 ];
 
 /// Handle to the database. Cheap to clone; statements are short.

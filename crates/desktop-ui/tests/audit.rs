@@ -8,7 +8,7 @@ use desktop_ui::pages::Destination;
 use desktop_ui::text;
 use domain::Language;
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{Bounds, MouseMoveEvent, Pixels, PlatformInput, Point, Role, TestAppContext, Window, px};
+use gpui_kit::{Bounds, ElementId, MouseMoveEvent, Pixels, PlatformInput, Point, Role, TestAppContext, Window, px};
 use screen::{LANGUAGE, Screen, some_photos};
 use std::collections::HashMap;
 
@@ -33,6 +33,10 @@ fn faults(window: &Window) -> Vec<String> {
     let area = Bounds::new(gpui_kit::point(px(0.), px(0.)), window.viewport_size());
     let all = controls(window);
     let mut found = Vec::new();
+    // What is scrolled behind the edge of the found items is not there to see.
+    let scrolled = ElementId::from("recovery-plan");
+    let edge = window.try_find(scrolled.clone()).map(|area| area.bounds());
+    let seen = |e: &ElementSnapshot| edge.filter(|_| e.path().contains(&scrolled)).map_or(e.bounds(), |edge| e.bounds().intersect(&edge));
     // Scrolling down shows what is below, but nothing shows what is beside the window.
     for lost in window.elements().iter().filter(|e| is_control(e) && !is_table(e) && !e.visible()) {
         if lost.bounds().left() >= area.right() - px(8.) || lost.bounds().right() <= px(8.) {
@@ -52,7 +56,7 @@ fn faults(window: &Window) -> Vec<String> {
             found.push(format!("unnamed {id:?} {:?}", one.role()));
         }
         for other in &all[index + 1..] {
-            let common = b.intersect(&other.bounds());
+            let common = seen(one).intersect(&seen(other));
             let nested = one.path().starts_with(other.path()) || other.path().starts_with(one.path());
             // Rows keep their boxes to themselves: tests/flows.rs clicks between them.
             let rows = is_table(one) && is_table(other);

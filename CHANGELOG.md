@@ -32,6 +32,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   default, chosen for each selection.
 - A star on every photo of the library, and a button that shows only the
   favorites.
+- Recovery shows the proof of each copy, asked from Google while you look: both
+  pictures, the comparison, the storage checks, what was kept and where the old
+  item is.
+- A button that selects only 10 small items for a first recovery, and a warning
+  before starting with many when nothing was recovered yet.
 - Starting with the system on Linux.
 - Scripts, portable package, installer and continuous integration.
 - Linux and macOS: the window is built and opened by continuous integration,
@@ -55,6 +60,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Recovery asks the server itself for the copy right before the old item is
+  trashed or deleted, and brings it back from the trash if the copy is gone.
+- A recovery of more than 5000 items no longer hides the ones to review.
 - The star and the box of a photo no longer vanish when the pointer is on them,
   and the star is drawn like the other icons, filled for favorites.
 - The rows of the library list and of the duplicates fill the page.

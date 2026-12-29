@@ -46,6 +46,8 @@ pub struct State {
     pub gather: usize,
     /// Serves other bytes than it lists.
     pub corrupt_downloads: bool,
+    /// After answering this many lookups by content, no content is found.
+    pub forget_after_finds: Option<usize>,
 
     pub commits: usize,
     pub trash_requests: Vec<Vec<String>>,
@@ -183,7 +185,17 @@ impl PhotosApi for Api {
 
     async fn find_by_hash(&self, sha1: &[u8; 20]) -> Result<Option<String>> {
         let key = dedup_key_from_sha1(sha1);
-        Ok(self.state()?.items.iter().find(|item| item.dedup_key == key).map(|item| item.media_key.clone()))
+        let mut state = self.state()?;
+        let found = state.items.iter().find(|item| item.dedup_key == key).map(|item| item.media_key.clone());
+        if found.is_some()
+            && let Some(left) = &mut state.forget_after_finds
+        {
+            if *left == 0 {
+                return Ok(None);
+            }
+            *left -= 1;
+        }
+        Ok(found)
     }
 
     async fn upload(&self, path: &Path, size: u64, _: &[u8; 20], gate: Arc<dyn ByteGate>) -> Result<UploadReceipt> {

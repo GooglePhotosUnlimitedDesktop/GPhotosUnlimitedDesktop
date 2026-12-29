@@ -1,6 +1,7 @@
 use crate::grid::{Grid, Order, View, table};
 use crate::material::{Button, Tabs};
 use crate::pages::accounts::mode_name;
+use crate::pages::proof;
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::shell::GoSettings;
@@ -8,7 +9,8 @@ use crate::text;
 use crate::widgets::{Page, Question, Tone, ask, choice, figure, figures, note, notice, setting, status, switch_setting, toggle};
 use application::{RecoveryPlan, RecoveryStatus, plan_totals};
 use domain::{
-    AccountId, Ineligible, MediaItem, QuotaCheck, RecoveryOptions, RecoveryState, StorageMode, TransferPayload, TransferState, Verdict,
+    AccountId, Ineligible, MediaItem, MediaKind, QuotaCheck, RecoveryOptions, RecoveryState, StorageMode, TransferPayload, TransferState,
+    Verdict,
 };
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::table::{Column, TableState};
@@ -19,6 +21,10 @@ use rust_i18n::t;
 use storage::StoredRecovery;
 
 const LIMIT: usize = 5000;
+/// How many items the button for a first try selects.
+const FEW: usize = 10;
+/// More than this deserves a warning while nothing was recovered yet.
+const MANY: u64 = 50;
 
 /// A recovery and the transfer that carries it out.
 struct Job {
@@ -48,6 +54,7 @@ pub struct Recovery {
     plan: Option<Plan>,
     options: RecoveryOptions,
     status: Option<RecoveryStatus>,
+    counts: Vec<(RecoveryState, u64)>,
     items: Entity<TableState<Grid<MediaItem>>>,
     jobs: Entity<TableState<Grid<Job>>>,
     reload: Reload,
@@ -75,7 +82,7 @@ fn reason(reason: Ineligible) -> String {
     text::dynamic("ineligible", name)
 }
 
-fn check_text(check: Option<QuotaCheck>) -> String {
+pub fn check_text(check: Option<QuotaCheck>) -> String {
     let Some(check) = check else { return t!("recovery.check_waiting").into_owned() };
     let verdict = match check.verdict {
         Verdict::ConfirmedFree => t!("recovery.check_free"),
@@ -88,7 +95,7 @@ fn check_text(check: Option<QuotaCheck>) -> String {
     verdict.into_owned()
 }
 
-fn check_tone(check: Option<QuotaCheck>) -> Tone {
+pub fn check_tone(check: Option<QuotaCheck>) -> Tone {
     match check.map(|check| check.verdict) {
         None => Tone::Plain,
         Some(Verdict::ConfirmedFree) => Tone::Good,
@@ -138,7 +145,8 @@ fn jobs_view() -> View<Job> {
     View {
         columns: vec![
             column("name", 220.),
-            column("state", 280.),
+            column("state", 260.),
+            Column::new("proof", text::dynamic("column", "proof")).width(px(110.)),
             column("first_check", 190.),
             column("second_check", 190.),
             column("charged", 100.),
@@ -148,23 +156,29 @@ fn jobs_view() -> View<Job> {
         text: |job, column| match column {
             0 => job.stored.item.original.file_name.clone(),
             1 => job.state_text(),
-            2 => check_text(job.stored.item.first_check),
-            3 => check_text(job.stored.item.second_check),
-            4 => text::bytes(job.stored.item.original.quota.charged_bytes()),
+            2 => t!("proof.see").into_owned(),
+            3 => check_text(job.stored.item.first_check),
+            4 => check_text(job.stored.item.second_check),
+            5 => text::bytes(job.stored.item.original.quota.charged_bytes()),
             _ => text::date_time(job.stored.updated_at_ms),
         },
         order: |job, column| match column {
             0 => Order::Text(job.stored.item.original.file_name.to_lowercase()),
             1 => Order::Text(job.state_text()),
-            2 => Order::Text(check_text(job.stored.item.first_check)),
-            3 => Order::Text(check_text(job.stored.item.second_check)),
-            4 => Order::Number(job.stored.item.original.quota.charged_bytes() as i64),
+            3 => Order::Text(check_text(job.stored.item.first_check)),
+            4 => Order::Text(check_text(job.stored.item.second_check)),
+            5 => Order::Number(job.stored.item.original.quota.charged_bytes() as i64),
             _ => Order::Number(job.stored.updated_at_ms),
         },
         draw: Some(|job, column, _, cx| match column {
             1 => Some(drawn(job_tone(job.stored.state), job.state_text(), cx)),
-            2 => Some(drawn(check_tone(job.stored.item.first_check), check_text(job.stored.item.first_check), cx)),
-            3 => Some(drawn(check_tone(job.stored.item.second_check), check_text(job.stored.item.second_check), cx)),
+            2 => {
+                let (id, name) = (job.stored.id, job.stored.item.original.file_name.clone());
+                let see = Button::new(ElementId::Name(format!("proof-{id}").into())).ghost().small().label(t!("proof.see").into_owned());
+                Some(see.on_click(move |_, window, cx| proof::show(id, name.clone(), window, cx)).into_any_element())
+            }
+            3 => Some(drawn(check_tone(job.stored.item.first_check), check_text(job.stored.item.first_check), cx)),
+            4 => Some(drawn(check_tone(job.stored.item.second_check), check_text(job.stored.item.second_check), cx)),
             _ => None,
         }),
     }
@@ -180,7 +194,18 @@ impl Recovery {
         let items = Grid::new(items_view(), t!("recovery.empty_scan")).checkable().build(window, cx);
         let jobs = Grid::new(jobs_view(), t!("recovery.empty_jobs")).checkable().build(window, cx);
         let options = RecoveryOptions::default();
-        Self { account, progress: false, scanning: false, plan: None, options, status: None, items, jobs, reload: Reload::wanted() }
+        Self {
+            account,
+            progress: false,
+            scanning: false,
+            plan: None,
+            options,
+            status: None,
+            counts: Vec::new(),
+            items,
+            jobs,
+            reload: Reload::wanted(),
+        }
     }
 
     fn load(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
@@ -194,15 +219,31 @@ impl Recovery {
             }
             let stored = hub.db().recovery_items(&account, LIMIT)?;
             let jobs: Vec<_> = stored.into_iter().map(|stored| Job { transfer: transfers.remove(&stored.id), stored }).collect();
-            Ok((hub.recovery_status(&account)?, jobs))
+            Ok((hub.recovery_status(&account)?, hub.db().recovery_counts(&account)?, jobs))
         };
-        services::read(window, cx, read, move |this, (status, jobs), _, cx| {
+        services::read(window, cx, read, move |this, (status, counts, jobs), _, cx| {
             let _reading = reading;
             this.status = Some(status);
+            this.counts = counts;
             this.jobs.update(cx, |grid, cx| {
                 grid.delegate_mut().set_rows(jobs);
                 cx.notify();
             });
+            cx.notify();
+        });
+    }
+
+    fn count(&self, states: impl Fn(RecoveryState) -> bool) -> u64 {
+        self.counts.iter().filter(|(state, _)| states(*state)).map(|(_, count)| count).sum()
+    }
+
+    /// Selects a handful of small photos, to see everything work first.
+    fn choose_few(&mut self, cx: &mut Context<Self>) {
+        self.items.update(cx, |grid, cx| {
+            let mut items: Vec<_> = grid.delegate().rows().iter().collect();
+            items.sort_by_key(|item| (item.kind != MediaKind::Photo, item.size_bytes));
+            let few: std::collections::HashSet<_> = items.into_iter().take(FEW).map(|item| item.media_key.clone()).collect();
+            grid.delegate_mut().check_where(|item| few.contains(&item.media_key));
             cx.notify();
         });
     }
@@ -271,6 +312,9 @@ impl Recovery {
             _ => t!("recovery.start_review"),
         };
         words.push(ending.into_owned());
+        if self.count(|state| state == RecoveryState::Completed) == 0 && (count > MANY || self.options.trash_authorized) {
+            words.push(t!("recovery.start_small").into_owned());
+        }
         let question = Question {
             title: t!("recovery.start_title").into_owned(),
             text: words.join("\n\n"),
@@ -477,6 +521,10 @@ impl Recovery {
                 cx,
             ))
             .when(self.options.delete_forever, |this| this.child(notice(Tone::Warning, t!("recovery.forever_warning"), cx)));
+        let few = Button::new("choose-few")
+            .label(t!("recovery.choose_few", n = FEW).into_owned())
+            .disabled(eligible <= FEW as u64)
+            .on_click(cx.listener(|this, _, _, cx| this.choose_few(cx)));
         let side = v_flex()
             .id("recovery-options")
             .flex_shrink_0()
@@ -485,6 +533,7 @@ impl Recovery {
             .gap(px(16.))
             .border_color(cx.theme().border)
             .map(|this| if narrow { this.w_full().border_t_1() } else { this.w(px(340.)).h_full().overflow_y_scroll().border_l_1() })
+            .child(h_flex().child(few))
             .child(options)
             .when(!excluded.is_empty(), |this| {
                 this.child(v_flex().gap(px(4.)).child(div().font_medium().child(t!("recovery.left_out").into_owned())).children(excluded))
@@ -498,7 +547,15 @@ impl Recovery {
         if narrow {
             // No room side by side: the options go below the table.
             let items = div().flex_shrink_0().h(px(280.)).child(table(&self.items));
-            return v_flex().id("recovery-plan").size_full().overflow_y_scroll().child(numbers).child(items).child(side).into_any_element();
+            return v_flex()
+                .id("recovery-plan")
+                .test_support()
+                .size_full()
+                .overflow_y_scroll()
+                .child(numbers)
+                .child(items)
+                .child(side)
+                .into_any_element();
         }
         v_flex()
             .size_full()
@@ -519,7 +576,7 @@ impl Recovery {
             .py(px(16.))
             .gap_x(px(8.))
             .gap_y(px(16.))
-            .child(div().flex_1().min_w(px(160.)).child(note(text::counted(&t!("recovery.ready", n = text::count(ready as u64))), cx)))
+            .justify_end()
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.jobs.update(cx, |grid, cx| {
@@ -535,7 +592,22 @@ impl Recovery {
                     .disabled(chosen == 0)
                     .on_click(cx.listener(|this, _, window, cx| this.approve(window, cx))),
             );
-        v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(table(&self.jobs))).into_any_element()
+        let total = self.count(|_| true);
+        let done = self.count(|state| state == RecoveryState::Completed);
+        let waiting = self.count(|state| state == RecoveryState::ReadyForReview);
+        let stopped = self.count(|state| matches!(state, RecoveryState::NeedsAttention | RecoveryState::Failed));
+        let open = self.count(|state| !state.is_terminal()) - waiting;
+        let numbers = figures()
+            .child(figure(text::count(waiting), t!("recovery.count_ready"), cx))
+            .child(figure(text::count(open), t!("recovery.count_open"), cx))
+            .child(figure(text::count(done), t!("recovery.count_done"), cx))
+            .child(figure(text::count(stopped), t!("recovery.count_stopped"), cx));
+        let shown = rows.rows().len() as u64;
+        let numbers =
+            v_flex().px(px(24.)).pt(px(16.)).gap(px(8.)).child(numbers).when(total > shown, |this| {
+                this.child(note(t!("recovery.shown", shown = text::count(shown), total = text::count(total)), cx))
+            });
+        v_flex().size_full().child(numbers).child(bar).child(div().flex_1().min_h_0().child(table(&self.jobs))).into_any_element()
     }
 }
 

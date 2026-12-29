@@ -272,3 +272,35 @@ fn photos_are_selected_with_their_box(cx: &mut TestAppContext) {
 fn named(id: String) -> ElementId {
     ElementId::Name(id.into())
 }
+
+#[gpui_kit::test]
+fn a_first_try_takes_few_items_and_shows_their_proof(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, |world| {
+        for seed in 0..15 {
+            world.server_a.add(&format!("photo-{seed}.jpg"), jpeg(seed));
+        }
+    });
+    screen.go(cx, Destination::Recovery);
+    screen.click(cx, "scan");
+    screen.click(cx, "mark");
+    screen.click(cx, "check-all");
+    screen.click(cx, "choose-few");
+    screen.click(cx, "start-recovery");
+    screen.click(cx, "ok");
+    let world = &screen.world;
+    screen.wait(cx, "the copies", |_, _| {
+        let transfers = world.transfers(&world.a);
+        transfers.len() == 10 && transfers.iter().all(|t| t.state == TransferState::AwaitingReview)
+    });
+    screen.settle(cx);
+    let item = world.hub.db().recovery_items(&world.a, 1).unwrap().remove(0);
+    screen.click(cx, named(format!("proof-{}", item.id)));
+    screen.wait(cx, "the proof", |window, _| window.try_find("proof-holds").is_some());
+    // The next look tells what changed at the server.
+    world.server_a.edit(item.item.new_media_key.as_deref().unwrap(), |copy| copy.trashed_at_ms = 5);
+    screen.click(cx, "check-again");
+    screen.wait(cx, "the doubt", |window, _| window.try_find("proof-open").is_some());
+    assert!(world.server_a.state().trash_requests.is_empty(), "looking changes nothing");
+    screen.close(cx);
+}

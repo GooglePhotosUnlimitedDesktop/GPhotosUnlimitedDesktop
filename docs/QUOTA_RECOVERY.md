@@ -43,8 +43,13 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
 5. **Second check** after a stabilization time (120 s by default). A
    contradiction suspends recovery on the account.
 6. **Review**, unless trashing was authorized for exactly this selection.
+   *See proof* asks the server about one copy at that moment and changes
+   nothing.
 7. **Trash**: `may_trash_original` is the only gate. Anything missing, unknown
-   or different blocks it.
+   or different blocks it. The last step before the request is a lookup of the
+   copy by its content; if the server no longer has it, the account is
+   suspended and the original stays. The same is asked before deleting forever,
+   and then the original is also restored from the trash.
 8. **Confirmation**: the request is sent once and the library is read to learn
    the result. An unclear result is never repeated automatically.
 

@@ -40,6 +40,31 @@ pub struct RecoveryStatus {
     pub trial_item: Option<String>,
 }
 
+/// What shows that a replacement is safe: what was recorded on the way, and
+/// what the server answers now.
+#[derive(Clone, Debug)]
+pub struct CopyProof {
+    pub stored: StoredRecovery,
+    /// The old item, when the library still lists it.
+    pub original: Option<MediaItem>,
+    pub copy: Option<MediaItem>,
+    /// The answer of the server just now. `None` before there is a copy.
+    pub now: Option<QuotaCheck>,
+    /// Properties and albums the copy does not have.
+    pub gaps: Vec<&'static str>,
+    pub missing_albums: Vec<String>,
+}
+
+impl CopyProof {
+    /// Everything was proven, and is still true.
+    pub fn holds(&self) -> bool {
+        let free = |check: Option<QuotaCheck>| check.is_some_and(|check| check.verdict == Verdict::ConfirmedFree);
+        let item = &self.stored.item;
+        let recorded = item.deep_verified && free(item.first_check) && free(item.second_check);
+        recorded && free(self.now) && self.gaps.is_empty() && self.missing_albums.is_empty()
+    }
+}
+
 pub fn plan_totals(items: &[MediaItem]) -> (u64, u64) {
     (items.len() as u64, items.iter().map(|item| item.quota.charged_bytes()).sum())
 }
@@ -107,6 +132,31 @@ impl Hub {
         plan.excluded = excluded.into_iter().map(|(reason, (items, bytes))| (reason, items, bytes)).collect();
         plan.excluded.sort_by_key(|entry| std::cmp::Reverse(entry.2));
         Ok(plan)
+    }
+
+    /// Asks the server about the copy of one recovered item. Reads only.
+    pub async fn recovery_proof(&self, item_id: i64) -> Result<CopyProof, HubError> {
+        let stored = self.db.recovery_item(item_id)?.ok_or(HubError::Refused("recovery_stopped"))?;
+        let account = stored.account.clone();
+        self.refresh(&account).await?;
+        let original = self.db.media_by_key(&account, &stored.item.original.media_key)?;
+        let mut proof = CopyProof { stored, original, copy: None, now: None, gaps: Vec::new(), missing_albums: Vec::new() };
+        let (Some(key), Ok((sha1, size))) = (proof.stored.item.new_media_key.clone(), expected_copy(&proof.stored)) else {
+            return Ok(proof);
+        };
+        proof.copy = self.db.media_by_key(&account, &key)?;
+        let listed = judge_replacement(proof.copy.as_ref(), &dedup_of(&sha1), size);
+        let found = self.api(&account)?.find_by_hash(&sha1).await?;
+        proof.now = Some(QuotaCheck { at_ms: now_ms(), verdict: confirm_by_hash(listed, found.as_deref(), &key) });
+        if let Some(copy) = &proof.copy {
+            // The trash may have changed the old item's own properties.
+            let old = proof.original.as_ref().filter(|item| !item.is_trashed()).unwrap_or(&proof.stored.item.original);
+            proof.gaps = metadata_gaps(old, copy);
+            let present = self.db.collections_of(&account, &copy.dedup_key)?;
+            let missing = proof.stored.item.albums.iter().filter(|album| !present.contains(&album.collection_id));
+            proof.missing_albums = missing.map(|album| album.title.clone()).collect();
+        }
+        Ok(proof)
     }
 
     /// Queues the reviewed items. `options.trash_authorized` covers exactly
@@ -227,6 +277,7 @@ const ALARMING: &[&str] = &[
     "trash_unconfirmed",
     "delete_unconfirmed",
     "replacement_lost",
+    "copy_vanished",
 ];
 /// Outcomes that only say something about the item, unless it is the trial.
 const ALARMING_IN_TRIAL: &[&str] =
@@ -489,13 +540,10 @@ impl Job {
         let key = stored.item.new_media_key.as_deref().ok_or(JobError::Attention("local_storage"))?;
         // The accounting can appear a little after the item itself.
         let row = self.wait_for_item(key, |item| item.quota != QuotaState::Unknown).await?;
-        let mut verdict = judge_replacement(row.as_ref(), &dedup_of(&sha1), size);
+        let listed = judge_replacement(row.as_ref(), &dedup_of(&sha1), size);
         // A second, independent question that no local index can answer.
-        match self.api.find_by_hash(&sha1).await? {
-            None => verdict = Verdict::NotIndexed,
-            Some(found) if found != key => verdict = Verdict::Ambiguous,
-            Some(_) => {}
-        }
+        let found = self.api.find_by_hash(&sha1).await?;
+        let verdict = confirm_by_hash(listed, found.as_deref(), key);
         Ok(QuotaCheck { at_ms: now_ms(), verdict })
     }
 
@@ -644,12 +692,24 @@ impl Job {
         }))
     }
 
+    /// Asks the server itself, not the library read before, whether it still
+    /// has the copy. The last thing done before an original is touched.
+    async fn require_copy(&self, stored: &StoredRecovery) -> Result<(), JobError> {
+        let (sha1, _) = expected_copy(stored)?;
+        if self.api.find_by_hash(&sha1).await? == stored.item.new_media_key {
+            return Ok(());
+        }
+        tracing::warn!(id = stored.id, "the copy is gone, original kept");
+        Err(JobError::Attention("copy_vanished"))
+    }
+
     async fn trash_original(&self, stored: &mut StoredRecovery) -> Result<(), JobError> {
         self.refresh().await?;
         self.judge(stored, may_trash_original, stored.item.options.trash_authorized)?.map_err(|blocker| {
             tracing::warn!(id = stored.id, blocker = blocker.code(), "original kept");
             JobError::Attention("original_kept")
         })?;
+        self.require_copy(stored).await?;
         self.check()?;
         // The watchdog may have stopped the account since this item started.
         self.check_not_suspended()?;
@@ -686,6 +746,13 @@ impl Job {
                 tracing::warn!(id = stored.id, blocker = blocker.code(), "original kept in the trash");
                 JobError::Attention("original_in_trash")
             })?;
+            if let Err(error) = self.require_copy(stored).await {
+                if matches!(error, JobError::Attention("copy_vanished")) {
+                    // The trash empties itself one day: bring it back.
+                    let _ = self.api.restore(std::slice::from_ref(&stored.item.original.dedup_key)).await;
+                }
+                return Err(error);
+            }
             self.check()?;
             self.check_not_suspended()?;
             stored.item.delete_requested = true;
@@ -733,6 +800,15 @@ impl Job {
 }
 
 type Gate = fn(&TrashEvidence<'_>) -> Result<(), TrashBlocker>;
+
+/// What the library says about a copy, unless the lookup by content disagrees.
+fn confirm_by_hash(listed: Verdict, found: Option<&str>, key: &str) -> Verdict {
+    match found {
+        None => Verdict::NotIndexed,
+        Some(found) if found != key => Verdict::Ambiguous,
+        Some(_) => listed,
+    }
+}
 
 /// Hash and size the uploaded copy must have.
 fn expected_copy(stored: &StoredRecovery) -> Result<([u8; 20], u64), JobError> {

@@ -426,17 +426,32 @@ impl Db {
         Ok(keys.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Recoveries, those that need the user first and those that did not start
+    /// last, so a long queue never hides what is ready.
     pub fn recovery_items(&self, account: &AccountId, limit: usize) -> Result<Vec<StoredRecovery>> {
         let db = self.lock();
         let mut statement = db.prepare_cached(
-            "SELECT id, account_id, state, data, note, updated_at FROM recovery_items WHERE account_id = ?1 ORDER BY id DESC LIMIT ?2",
+            "WITH ranked AS (
+                SELECT id, updated_at, CASE state WHEN 'ready_for_review' THEN 0 WHEN 'needs_attention' THEN 1 WHEN 'failed' THEN 1
+                    WHEN 'completed' THEN 3 WHEN 'cancelled' THEN 4 WHEN 'pending' THEN 5 ELSE 2 END AS rank
+                FROM recovery_items WHERE account_id = ?1 ORDER BY rank, updated_at DESC, id DESC LIMIT ?2)
+             SELECT r.id, r.account_id, r.state, r.data, r.note, r.updated_at FROM ranked JOIN recovery_items AS r ON r.id = ranked.id
+             ORDER BY ranked.rank, ranked.updated_at DESC, ranked.id DESC",
         )?;
         let rows = statement.query_map(params![account.as_str(), limit as i64], recovery)?.collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     }
 
-    /// The only way a recovery item changes state. Refuses transitions the
-    /// domain does not allow, and data recorded for another account.
+    /// How many recoveries of the account are in each state.
+    pub fn recovery_counts(&self, account: &AccountId) -> Result<Vec<(RecoveryState, u64)>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached("SELECT state, COUNT(*) FROM recovery_items WHERE account_id = ?1 GROUP BY state")?;
+        let rows = statement.query_map([account.as_str()], |row| {
+            Ok((RecoveryState::from_stored(&row.get::<_, String>(0)?), row.get::<_, i64>(1)? as u64))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Finished recoveries whose replacement costs storage now, with the cost.
     pub fn charged_replacements(&self, account: &AccountId) -> Result<Vec<(StoredRecovery, QuotaState)>> {
         let db = self.lock();
@@ -450,6 +465,8 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The only way a recovery item changes state. Refuses transitions the
+    /// domain does not allow, and data recorded for another account.
     pub fn advance_recovery(&self, stored: &mut StoredRecovery, next: RecoveryState, note: Option<&str>) -> Result<()> {
         let mut db = self.lock();
         let transaction = db.transaction()?;
@@ -616,6 +633,23 @@ mod tests {
         let paused = db.transfers(Some(&a), 10).unwrap().remove(0);
         assert_eq!((paused.state, paused.error.as_deref()), (TransferState::Paused, Some("sign_in_required")));
         assert_eq!(db.transfers(Some(&b), 10).unwrap()[0].state, TransferState::Queued);
+    }
+
+    #[test]
+    fn a_long_queue_shows_what_is_ready_first() {
+        let db = Db::in_memory().unwrap();
+        let account = db.add_profile("a@example.com").unwrap().id;
+        let items: Vec<_> = (0..50).map(|n| recovery_item(&n.to_string())).collect();
+        let ids = db.enqueue_recovery(&account, "1", &items, None).unwrap();
+        assert_eq!(ids.len(), 50);
+        db.lock().execute("UPDATE recovery_items SET state = 'ready_for_review' WHERE media_key = '0'", []).unwrap();
+        db.lock().execute("UPDATE recovery_items SET state = 'completed' WHERE media_key = '1'", []).unwrap();
+        db.lock().execute("UPDATE recovery_items SET state = 'failed' WHERE media_key = '2'", []).unwrap();
+        let shown: Vec<_> = db.recovery_items(&account, 3).unwrap().into_iter().map(|item| item.item.original.media_key).collect();
+        assert_eq!(shown, ["0", "2", "1"]);
+        let mut counts = db.recovery_counts(&account).unwrap();
+        counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        assert_eq!((counts.len(), counts[0]), (4, (RecoveryState::Pending, 47)));
     }
 
     #[test]
