@@ -563,9 +563,12 @@ mod tests {
         let current = if cfg!(target_os = "macos") {
             script(&build.join(format!("{NAME}.app/Contents/MacOS/{NAME}")), "new");
             script(&home.join(format!("{NAME}.app/Contents/MacOS/{NAME}")), "old");
-            let packed =
-                Command::new("/usr/bin/ditto").args(["-c", "-k", "--keepParent"]).arg(build.join(format!("{NAME}.app"))).arg(&package);
-            assert!(packed.status().unwrap().success());
+            let packed = Command::new("/usr/bin/ditto")
+                .args(["-c", "-k", "--keepParent"])
+                .arg(build.join(format!("{NAME}.app")))
+                .arg(&package)
+                .status();
+            assert!(packed.unwrap().success());
             replace_bundle(&package, &home.join(format!("{NAME}.app"))).unwrap();
             home.join(format!("{NAME}.app/Contents/MacOS/{NAME}"))
         } else {
