@@ -323,7 +323,16 @@ impl Hub {
 
     /// Removes the temporary files of an ended recovery. `false` while it is
     /// not known what became of the original: then nothing may be forgotten.
+    /// The same while a stopped one has a copy in the library: another try goes
+    /// on from it, and forgetting it would leave two of the same.
     fn settle_recovery_files(&self, item_id: i64) -> Result<bool, HubError> {
+        if let Some(stored) = self.db.recovery_item(item_id)?
+            && matches!(stored.state, RecoveryState::NeedsAttention | RecoveryState::Failed)
+            && let Some(key) = &stored.item.new_media_key
+            && self.db.media_by_key(&stored.account, key)?.is_some_and(|copy| !copy.is_trashed())
+        {
+            return Ok(false);
+        }
         match self.cancel_recovery(item_id) {
             Ok(()) => Ok(true),
             Err(HubError::Refused("recovery_finishing")) => Ok(false),

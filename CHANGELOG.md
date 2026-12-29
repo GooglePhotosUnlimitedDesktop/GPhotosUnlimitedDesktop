@@ -63,6 +63,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Recovery waits for the server to read the date and place of a copy, which
+  takes it a while with large videos, instead of stopping. Stopped items can be
+  tried again from the same page, and go on from the copy already sent.
 - An upload that took more than two minutes was cut and started over, so large
   files never arrived. It is now only given up when nothing moves.
 - Each file has a connection of its own. The files of an account shared one,

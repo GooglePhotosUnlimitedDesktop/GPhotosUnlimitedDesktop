@@ -39,12 +39,23 @@ impl Job {
         self.stored.state == RecoveryState::ReadyForReview && matches!(self.transfer, Some((_, TransferState::AwaitingReview, _)))
     }
 
+    /// The transfer to run again, for one that stopped.
+    fn can_retry(&self) -> Option<i64> {
+        use TransferState::{Cancelled, Failed, NeedsAttention};
+        let (id, state, _) = self.transfer.as_ref()?;
+        (self.stored.state.is_terminal() && matches!(state, NeedsAttention | Failed | Cancelled)).then_some(*id)
+    }
+
     fn state_text(&self) -> String {
         let state = text::dynamic("recovery_state", self.stored.state.as_str());
         match &self.transfer {
             Some((_, TransferState::Paused, None)) => format!("{state} ({})", text::dynamic("state", "paused")),
             Some((_, _, Some(error))) => format!("{state}: {}", text::code(error)),
-            _ => state,
+            // The transfer may have left its list already.
+            _ => match self.stored.note.as_deref() {
+                Some(code) if !code.is_empty() => format!("{state}: {}", text::code(code)),
+                _ => state,
+            },
         }
     }
 }
@@ -599,7 +610,9 @@ impl Recovery {
         let rows = self.jobs.read(cx).delegate();
         let ready = rows.rows().iter().filter(|job| job.awaits_review()).count();
         let chosen = rows.checked_rows().filter(|job| job.awaits_review()).count();
+        let again: Vec<_> = rows.checked_rows().filter_map(Job::can_retry).collect();
         let bar = h_flex()
+            .flex_none()
             .flex_wrap()
             .px(px(24.))
             .py(px(16.))
@@ -607,6 +620,12 @@ impl Recovery {
             .gap_y(px(16.))
             .justify_end()
             .child(self.tidy())
+            .child(Button::new("retry").label(t!("transfers.retry").into_owned()).disabled(again.is_empty()).on_click(
+                move |_, window, cx| {
+                    let again = again.clone();
+                    services::act(cx, window, move |hub| again.into_iter().try_for_each(|id| hub.retry(id)));
+                },
+            ))
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.jobs.update(cx, |grid, cx| {

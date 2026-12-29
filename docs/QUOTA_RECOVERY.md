@@ -39,7 +39,9 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
    accounting present and free. By default the server's copy is downloaded and
    compared.
 4. **Metadata**: favorite, archive, caption and albums are restored. A lost
-   date or location cannot be restored, so the original stays.
+   date or location cannot be restored, so the original stays. The server reads
+   both from the file some time after it arrived; that is waited for, up to
+   about nine minutes, while other items go on.
 5. **Second check** after a stabilization time (120 s by default). A
    contradiction suspends recovery on the account.
 6. **Review**, unless trashing was authorized for exactly this selection.

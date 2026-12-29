@@ -497,3 +497,32 @@ async fn what_waits_for_the_review_is_not_cleared() {
     assert_eq!(states(&world.transfers(&world.a)), [(T::AwaitingReview, None)]);
     assert_eq!(world.hub.db().recovery_items(&world.a, 10).unwrap().len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn details_the_server_reads_late_are_waited_for() {
+    let world = World::new().await;
+    world.server_a.add("video.mp4", mp4(1, 5000));
+    world.server_a.state().late_details = 9;
+    world.recover(&world.a, &authorized()).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert_eq!(world.server_a.state().late_details, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_item_with_a_copy_goes_on_from_it() {
+    use application::Cleared;
+    let world = World::new().await;
+    world.server_a.add("video.mp4", mp4(1, 5000));
+    world.server_a.state().late_details = 1000;
+    world.recover(&world.a, &authorized()).await;
+    let stopped = world.settled(&world.a).await;
+    assert_eq!(states(&stopped), [(T::NeedsAttention, Some("metadata_not_kept"))]);
+    assert_eq!(world.server_a.active().len(), 2, "the old one stays");
+    let states_of = [RecoveryState::NeedsAttention];
+    assert_eq!(world.hub.clear_recoveries(&world.a, &states_of).unwrap(), Cleared { removed: 0, kept: 1 });
+    world.server_a.state().late_details = 0;
+    world.hub.retry(stopped[0].id).unwrap();
+    // The approval to trash does not outlive the stop.
+    assert_eq!(states(&world.settled(&world.a).await), [(T::AwaitingReview, None)]);
+    assert_eq!(world.server_a.state().commits, 1, "nothing is uploaded twice");
+}

@@ -333,6 +333,9 @@ fn the_list_of_recoveries_is_tidied(cx: &mut TestAppContext) {
     assert_eq!(world.server_a.active().len(), 5, "only the list changed");
     screen.go(cx, Destination::Recovery);
     screen.settle(cx);
-    screen.update(cx, |window, _| assert!(window.try_find("clear").is_some()));
+    screen.update(cx, |window, _| {
+        assert!(window.try_find("clear").is_some());
+        assert_eq!(window.find("retry").disabled(), Some(true), "nothing is chosen");
+    });
     screen.close(cx);
 }

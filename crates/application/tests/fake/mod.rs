@@ -48,6 +48,8 @@ pub struct State {
     pub corrupt_downloads: bool,
     /// After answering this many lookups by content, no content is found.
     pub forget_after_finds: Option<usize>,
+    /// Library reads until the date of a new item is known.
+    pub late_details: usize,
 
     pub commits: usize,
     pub trash_requests: Vec<Vec<String>>,
@@ -166,9 +168,14 @@ impl PhotosApi for Api {
                 state.charge_after_reads = Some((reads - 1, bytes));
             }
         }
+        let mut items: Vec<_> = state.items.iter().chain(&state.entries).cloned().collect();
+        if state.late_details > 0 && items.iter().any(|item| item.quota == QuotaState::Free) {
+            state.late_details -= 1;
+            items.iter_mut().filter(|item| item.quota == QuotaState::Free).for_each(|item| item.taken_at_ms = 0);
+        }
         Ok(LibraryPage {
             sync_token: "same".into(),
-            items: state.items.iter().chain(&state.entries).cloned().collect(),
+            items,
             albums: state.albums.clone(),
             deleted_media_keys: state.deleted.clone(),
             ..Default::default()

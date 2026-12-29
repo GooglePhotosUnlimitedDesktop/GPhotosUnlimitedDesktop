@@ -616,7 +616,8 @@ impl Job {
     async fn restore_metadata(&self, stored: &mut StoredRecovery) -> Result<(), JobError> {
         let key = stored.item.new_media_key.clone().ok_or(JobError::Attention("local_storage"))?;
         let account = stored.account.clone();
-        for attempt in 0..self.hub.tuning.polls.min(4) {
+        let (mut attempt, mut looks) = (0, 0);
+        while attempt < self.hub.tuning.polls.min(4) {
             self.refresh().await?;
             let missing = |key: &str| JobError::Attention(if key.is_empty() { "local_storage" } else { "blocked_replacement_missing" });
             let new = self.hub.db.media_by_key(&account, &key)?.ok_or_else(|| missing(&key))?;
@@ -629,8 +630,18 @@ impl Job {
                 return Ok(());
             }
             if gaps.iter().any(|gap| matches!(*gap, "capture_date" | "location")) {
-                // No known request can set these, so the original stays.
-                return Err(JobError::Attention("metadata_not_kept"));
+                // No known request can set these. The server reads them from
+                // the file, for a large video some time after it arrived.
+                if looks == self.hub.tuning.polls * 3 {
+                    return Err(JobError::Attention("metadata_not_kept"));
+                }
+                self.control.set_parked(true);
+                self.hub.wake.notify_one();
+                let waited = self.poll_pause(looks).await;
+                self.control.set_parked(false);
+                waited?;
+                looks += 1;
+                continue;
             }
             for gap in gaps {
                 match gap {
@@ -644,6 +655,7 @@ impl Job {
                 self.api.add_to_album(&album.album_key, std::slice::from_ref(&key)).await?;
             }
             self.poll_pause(attempt).await?;
+            attempt += 1;
         }
         Err(JobError::Attention("metadata_not_restored"))
     }
