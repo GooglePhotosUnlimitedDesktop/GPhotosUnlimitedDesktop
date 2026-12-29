@@ -8,7 +8,8 @@ use crate::session::{Changed, session};
 use crate::shell::GoSettings;
 use crate::text;
 use crate::widgets::{
-    Page, Question, Tone, a_folder, ask, choice, figure, figures, note, notice, pick, setting, status, switch_setting, toggle,
+    Page, Question, Tone, a_folder, ask, choice, figure, figures, filter_choice, note, notice, pick, setting, status, switch_setting,
+    toggle,
 };
 use application::{RecoveryPlan, RecoveryStatus, plan_totals};
 use domain::{
@@ -68,6 +69,8 @@ pub struct Recovery {
     scanning: bool,
     checking: bool,
     plan: Option<Plan>,
+    /// Shows, and so recovers, only photos or only videos.
+    kind: Option<MediaKind>,
     options: RecoveryOptions,
     status: Option<RecoveryStatus>,
     counts: Vec<(RecoveryState, u64)>,
@@ -216,6 +219,7 @@ impl Recovery {
             scanning: false,
             checking: false,
             plan: None,
+            kind: None,
             options,
             status: None,
             counts: Vec::new(),
@@ -268,7 +272,9 @@ impl Recovery {
     }
 
     fn show_plan(&mut self, plan: RecoveryPlan, cx: &mut Context<Self>) {
-        let RecoveryPlan { eligible, excluded, unknown_quota_items } = plan;
+        let RecoveryPlan { mut eligible, excluded, unknown_quota_items } = plan;
+        // What is not shown also loses its choice, so it is never recovered unseen.
+        eligible.retain(|item| self.kind.is_none_or(|kind| item.kind == kind));
         self.plan = Some(Plan { excluded, unknown: unknown_quota_items });
         self.items.update(cx, |grid, cx| {
             grid.delegate_mut().set_rows(eligible);
@@ -627,6 +633,19 @@ impl Recovery {
             .label(t!("recovery.choose_few", n = FEW).into_owned())
             .disabled(eligible <= FEW as u64)
             .on_click(cx.listener(|this, _, _, cx| this.choose_few(cx)));
+        let kinds = vec![
+            (None, t!("library.all_kinds").into_owned()),
+            (Some(MediaKind::Photo), t!("common.photos").into_owned()),
+            (Some(MediaKind::Video), t!("common.videos").into_owned()),
+        ];
+        let view = cx.entity().downgrade();
+        let kind = filter_choice("recovery-kind", &self.kind, kinds, move |kind, window, cx| {
+            let _ = view.update(cx, |this, cx| {
+                this.kind = kind;
+                this.plan_again(window, cx);
+                cx.notify();
+            });
+        });
         let side = v_flex()
             .id("recovery-options")
             .flex_shrink_0()
@@ -635,7 +654,7 @@ impl Recovery {
             .gap(px(16.))
             .border_color(cx.theme().border)
             .map(|this| if narrow { this.w_full().border_t_1() } else { this.w(px(340.)).h_full().overflow_y_scroll().border_l_1() })
-            .child(h_flex().child(few))
+            .child(h_flex().flex_wrap().gap(px(8.)).child(kind).child(few))
             .child(options)
             .when(!excluded.is_empty(), |this| {
                 this.child(v_flex().gap(px(4.)).child(div().font_medium().child(t!("recovery.left_out").into_owned())).children(excluded))

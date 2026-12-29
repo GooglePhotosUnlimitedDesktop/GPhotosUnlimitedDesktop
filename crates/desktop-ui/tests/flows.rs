@@ -7,7 +7,7 @@ mod screen;
 use desktop_ui::pages::Destination;
 use desktop_ui::text;
 use domain::{Language, QuotaState, ThemeChoice, TransferState};
-use fake::{World, jpeg};
+use fake::{World, jpeg, mp4};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseMoveEvent, PlatformInput, Role, TestAppContext, Window, point, px};
 use screen::{LANGUAGE, Screen, some_photos};
@@ -77,6 +77,46 @@ fn columns_sort_with_a_click(cx: &mut TestAppContext) {
     let twice = order(cx);
     assert_ne!(once, twice, "{first:?}");
     assert_eq!(once.iter().rev().collect::<Vec<_>>(), twice.iter().collect::<Vec<_>>());
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn recovery_takes_only_photos_or_only_videos(cx: &mut TestAppContext) {
+    let screen = english(cx, |world| {
+        some_photos(world);
+        for seed in 1..=2 {
+            world.server_a.add(&format!("v{seed}.mp4"), mp4(seed, 4000));
+        }
+        for item in world.server_a.active() {
+            world.server_a.edit(&item.media_key, |item| item.quota = QuotaState::Charged(500));
+        }
+    });
+    screen.go(cx, Destination::Recovery);
+    screen.click(cx, "scan");
+    screen.settle(cx);
+    let names = |cx: &mut TestAppContext| {
+        screen.settle(cx);
+        let mut names = screen.update(cx, |window, _| {
+            let boxes = window.find_all_by_role(Role::CheckBox).into_iter();
+            boxes.filter_map(|b| b.label().map(str::to_owned)).filter(|l| l.contains(".jpg") || l.contains(".mp4")).collect::<Vec<_>>()
+        });
+        names.sort();
+        names
+    };
+    assert_eq!(names(cx).len(), 7);
+    screen.click(cx, "check-all");
+    screen.click(cx, "recovery-kind");
+    screen.pick(cx, "Videos");
+    assert_eq!(names(cx), ["v1.mp4", "v2.mp4"]);
+    screen.click(cx, "start-recovery");
+    screen.click(cx, "ok");
+    let world = &screen.world;
+    screen.wait(cx, "the start", |_, _| !world.transfers(&world.a).is_empty());
+    let mut sent: Vec<_> = world.transfers(&world.a).into_iter().map(|transfer| transfer.name).collect();
+    sent.sort();
+    assert_eq!(sent, ["v1.mp4", "v2.mp4"], "the photos chosen before were left alone");
+    screen.go(cx, Destination::Recovery);
+    screen.settle(cx);
     screen.close(cx);
 }
 
