@@ -1,3 +1,4 @@
+mod about;
 mod accounts;
 mod backup;
 mod doctor;
@@ -33,10 +34,11 @@ pub enum Destination {
     Transfers,
     Accounts,
     Settings,
+    About,
 }
 
 impl Destination {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Overview,
         Self::Upload,
         Self::Backup,
@@ -50,6 +52,7 @@ impl Destination {
         Self::Transfers,
         Self::Accounts,
         Self::Settings,
+        Self::About,
     ];
 
     pub fn id(self) -> &'static str {
@@ -67,6 +70,7 @@ impl Destination {
             Self::Transfers => "transfers",
             Self::Accounts => "accounts",
             Self::Settings => "settings",
+            Self::About => "about",
         }
     }
 
@@ -76,7 +80,7 @@ impl Destination {
 
     /// Whether the page shows one account, instead of files or all of them.
     pub fn is_of_an_account(self) -> bool {
-        !matches!(self, Self::Accounts | Self::Settings | Self::Duplicates | Self::Metadata | Self::Transfers)
+        !matches!(self, Self::Accounts | Self::Settings | Self::About | Self::Duplicates | Self::Metadata | Self::Transfers)
     }
 
     pub fn icon(self) -> IconName {
@@ -94,6 +98,7 @@ impl Destination {
             Self::Transfers => IconName::ArrowUpDown,
             Self::Accounts => IconName::UsersRound,
             Self::Settings => IconName::Settings,
+            Self::About => IconName::Info,
         }
     }
 
@@ -108,6 +113,7 @@ pub fn build(destination: Destination, account: Option<AccountId>, window: &mut 
     Some(match destination {
         Destination::Accounts => cx.new(|cx| accounts::Accounts::new(window, cx)).into(),
         Destination::Settings => cx.new(|cx| settings::Settings::new(window, cx)).into(),
+        Destination::About => cx.new(|_| about::About).into(),
         Destination::Duplicates => cx.new(|cx| duplicates::Duplicates::new(window, cx)).into(),
         Destination::Metadata => cx.new(|cx| metadata::Metadata::new(window, cx)).into(),
         Destination::Transfers => cx.new(|cx| transfers::Transfers::new(window, cx)).into(),

@@ -69,7 +69,7 @@ fn faults(window: &Window) -> Vec<String> {
 }
 
 fn fits(width: f32, height: f32, cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::sized(cx, width, height, rich);
     let mut found = Vec::new();
     for language in [Language::BrazilianPortuguese, Language::English] {
@@ -144,7 +144,7 @@ fn shown(screen: &Screen, cx: &mut TestAppContext) -> HashMap<String, Bounds<Pix
 
 /// Pointing at a control must not hide or move it, nor anything around it.
 fn steady_under_the_pointer(pages: &[Destination], cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.read().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::sized(cx, 1280., 900., rich);
     queue_some(&screen);
     let mut found = Vec::new();
@@ -222,7 +222,7 @@ fn rich(world: &fake::World) {
 const OUTSIDE: [&str; 2] = ["autostart", "check-updates"];
 
 /// The frame around the page, which every page has.
-const FRAME: [&str; 17] = [
+const FRAME: [&str; 18] = [
     "toggle-sidebar",
     "minimize",
     "maximize",
@@ -231,6 +231,7 @@ const FRAME: [&str; 17] = [
     "account",
     "doctor",
     "settings",
+    "about",
     "overview",
     "library",
     "transfers",
@@ -254,6 +255,8 @@ fn queue_some(screen: &Screen) {
 /// Clicks every control of a page, each in a fresh window, and expects each to
 /// do something.
 fn every_control_answers(page: Destination, cx: &mut TestAppContext) {
+    // Words of another width would move a button between finding and clicking it.
+    let _language = LANGUAGE.read().unwrap_or_else(|e| e.into_inner());
     let mut silent = Vec::new();
     for index in 0.. {
         let screen = Screen::sized(cx, 1280., 2600., rich);
@@ -314,5 +317,5 @@ macro_rules! every_page {
 every_page!(
     overview_answers Overview, upload_answers Upload, backup_answers Backup, downloads_answers Downloads, library_answers Library,
     recovery_answers Recovery, replicate_answers Replicate, duplicates_answers Duplicates, metadata_answers Metadata,
-    doctor_answers Doctor, transfers_answers Transfers, accounts_answers Accounts, settings_answers Settings,
+    doctor_answers Doctor, transfers_answers Transfers, accounts_answers Accounts, settings_answers Settings, about_answers About,
 );

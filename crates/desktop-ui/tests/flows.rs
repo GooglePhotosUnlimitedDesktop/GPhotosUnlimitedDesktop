@@ -51,7 +51,7 @@ fn options(window: &Window) -> Vec<ElementSnapshot> {
 }
 
 fn english(cx: &mut TestAppContext, prepare: impl FnOnce(&World)) -> Screen {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     text::set_language(Language::English);
     Screen::open(cx, prepare)
 }
@@ -219,7 +219,7 @@ fn a_photo_opens_and_its_menu_works(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn favorites_are_shown_added_and_removed(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     let (a, server) = (screen.world.a.clone(), screen.world.server_a.clone());
     let keys: Vec<_> =
@@ -244,7 +244,7 @@ fn favorites_are_shown_added_and_removed(cx: &mut TestAppContext) {
 /// The rows were as wide as their text, and half of the page was empty.
 #[gpui_kit::test]
 fn the_rows_of_the_list_fill_the_page(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     let star = named(format!("star-{}", screen.world.server_a.active()[0].media_key));
     screen.go(cx, Destination::Library);
@@ -264,7 +264,7 @@ fn the_rows_of_the_list_fill_the_page(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn repeated_files_fill_the_page_and_one_always_stays(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, |world| {
         world.file("one.jpg", &fake::jpeg(1));
         world.file("two.jpg", &fake::jpeg(1));
@@ -294,7 +294,7 @@ fn repeated_files_fill_the_page_and_one_always_stays(cx: &mut TestAppContext) {
 /// photo exactly when one pointed at it.
 #[gpui_kit::test]
 fn the_controls_of_a_photo_stay_while_they_are_used(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     let key = screen.world.server_a.active()[0].media_key.clone();
     let (star, area) = (named(format!("star-{key}")), named(format!("star-area-{key}")));

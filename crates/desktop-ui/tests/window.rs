@@ -20,7 +20,7 @@ fn the_window_has_the_name_of_the_program(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn every_page_opens_in_both_languages(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     for language in [Language::English, Language::BrazilianPortuguese] {
         screen.world.hub.update_settings(|settings| settings.language = language).unwrap();
@@ -37,7 +37,7 @@ fn every_page_opens_in_both_languages(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn trashing_asks_first_and_stays_in_its_account(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     screen.go(cx, Destination::Library);
     screen.click(cx, "select-all");
@@ -59,7 +59,7 @@ fn trashing_asks_first_and_stays_in_its_account(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_selection_does_not_follow_to_another_account(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     screen.go(cx, Destination::Library);
     screen.click(cx, "select-all");
@@ -72,7 +72,7 @@ fn a_selection_does_not_follow_to_another_account(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn dropped_files_reach_the_account(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, |_| {});
     let file = screen.world.file("new.jpg", &jpeg(9));
     screen.go(cx, Destination::Upload);
@@ -111,7 +111,7 @@ fn a_choice_does_not_move_the_options(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_dialog_is_accepted_with_its_button(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     screen.go(cx, Destination::Library);
     screen.click(cx, "select-all");
@@ -125,7 +125,7 @@ fn a_dialog_is_accepted_with_its_button(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn recovery_deletes_old_items_forever_only_when_turned_on(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     let old: Vec<_> = screen.world.server_a.active().into_iter().map(|item| item.media_key).collect();
     screen.go(cx, Destination::Recovery);
@@ -169,7 +169,7 @@ fn recovery_deletes_old_items_forever_only_when_turned_on(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn each_account_keeps_its_own_work(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     let (a, b) = (screen.world.a.clone(), screen.world.b.clone());
     let can_start = |window: &mut Window| window.try_find("start-recovery").is_some_and(|button| button.disabled() != Some(true));
@@ -202,7 +202,7 @@ fn each_account_keeps_its_own_work(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn recovery_waits_for_the_review(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     let old: Vec<_> = screen.world.server_a.active().into_iter().map(|item| item.media_key).collect();
     screen.go(cx, Destination::Recovery);
@@ -237,7 +237,7 @@ fn recovery_waits_for_the_review(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn experimental_features_need_consent(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, |world| world.hub.update_settings(|s| s.experimental_enabled = false).unwrap());
     screen.go(cx, Destination::Settings);
     screen.click(cx, "experimental");
@@ -251,7 +251,7 @@ fn experimental_features_need_consent(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn photos_are_selected_with_their_box(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     screen.go(cx, Destination::Library);
     let boxes: Vec<_> = screen.world.server_a.active().iter().map(|item| named(format!("select-{}", item.media_key))).collect();
@@ -283,7 +283,7 @@ fn named(id: String) -> ElementId {
 
 #[gpui_kit::test]
 fn a_first_try_takes_few_items_and_shows_their_proof(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, |world| {
         for seed in 0..15 {
             world.server_a.add(&format!("photo-{seed}.jpg"), jpeg(seed));
@@ -315,7 +315,7 @@ fn a_first_try_takes_few_items_and_shows_their_proof(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_list_of_recoveries_is_tidied(cx: &mut TestAppContext) {
-    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
     let screen = Screen::open(cx, some_photos);
     screen.go(cx, Destination::Recovery);
     // Without a modified copy the server gives the old item back.
@@ -346,5 +346,45 @@ fn the_list_of_recoveries_is_tidied(cx: &mut TestAppContext) {
         assert_eq!(window.find("retry").disabled(), Some(true), "nothing is chosen");
         assert_eq!(window.find("check-chosen").disabled(), Some(true), "nothing is ready");
     });
+    screen.close(cx);
+}
+
+/// A press on the title bar moves the window and never reaches a button on it.
+#[gpui_kit::test]
+fn the_sidebar_folds_from_the_top_of_the_page(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    let place = |id: &'static str, cx: &mut TestAppContext| screen.update(cx, |window, _| window.find(id).bounds());
+    let open = place("toggle-sidebar", cx);
+    assert!(open.top() >= place("close", cx).bottom(), "{open:?} is on the title bar");
+    assert!(open.right() <= place("account", cx).left() && open.left() >= px(240.), "{open:?} is not first on the page");
+    screen.click(cx, "toggle-sidebar");
+    screen.settle(cx);
+    assert_eq!(place("toggle-sidebar", cx).left(), open.left() - px(160.));
+    screen.click(cx, "toggle-sidebar");
+    screen.settle(cx);
+    assert_eq!(place("toggle-sidebar", cx), open);
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
+fn the_about_page_leads_to_the_project(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    screen.click(cx, "about");
+    let project = env!("CARGO_PKG_REPOSITORY");
+    for (link, path) in [
+        ("open-source", ""),
+        ("open-news", "/releases"),
+        ("open-problem", "/issues"),
+        ("open-license", "/blob/main/LICENSE"),
+        ("open-third-party", "/blob/main/THIRD_PARTY_NOTICES.md"),
+    ] {
+        screen.click(cx, link);
+        assert_eq!(cx.opened_url(), Some(format!("{project}{path}")), "{link}");
+    }
+    screen.click(cx, "copy-details");
+    let copied = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+    assert!(copied.contains(env!("CARGO_PKG_VERSION")), "{copied}");
     screen.close(cx);
 }

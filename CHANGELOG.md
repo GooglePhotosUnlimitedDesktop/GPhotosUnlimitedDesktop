@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Desktop window with 13 pages, four themes, English and Brazilian Portuguese.
+- Desktop window with 14 pages, four themes, English and Brazilian Portuguese.
 - Several accounts with isolated queues, settings, history and credentials.
 - Library with search, filters, albums, favorites, archive, trash and restore.
 - Uploads and downloads with resume, integrity checks and adaptive limits.
@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   before starting with many when nothing was recovered yet.
 - Albums named after their path open as folders inside folders in the library,
   and a download by album makes those folders again.
+- A page about the program: version, project, privacy and licenses.
 - Recovery can keep every original in a folder or on an external drive. Off by
   default.
 - Recovery has one switch for running by itself to the end, and the copies of
@@ -69,6 +70,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The button that folds the sidebar answers to the mouse on Windows. It was on
+  the title bar, where a press moves the window; it is now at the top of the page.
 - An original never stays in the trash for a copy that is not free: the copy is
   checked again right after the trash, and the watchdog brings the original
   back if Google starts to charge later.

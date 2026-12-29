@@ -224,8 +224,8 @@ impl Shell {
             .child(group(t!("nav.group_tools").into_owned(), &[Recovery, Duplicates, Metadata], cx))
     }
 
-    /// The account on one side, what needs attention and the settings on the
-    /// other.
+    /// The switch of the navigation and the account on one side, what needs
+    /// attention, the settings and the program on the other.
     fn top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let totals = session(cx).read(cx).totals;
         let waiting = totals.awaiting_review + totals.needs_attention + totals.failed;
@@ -238,13 +238,20 @@ impl Shell {
         let doctor = div().relative().child(place(Destination::Doctor, cx)).when(waiting > 0, |this| {
             this.child(div().absolute().top_0().right_0().child(material::count_badge(text::count(waiting), cx)))
         });
+        // Not in the title bar: Windows takes a press there for moving the window.
+        let toggle = Button::new("toggle-sidebar")
+            .ghost()
+            .icon(IconName::PanelLeft)
+            .tooltip(t!("shell.toggle_sidebar").into_owned())
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx)));
+        let divider = div().w(px(1.)).h(px(24.)).bg(cx.theme().border);
         h_flex()
             .flex_shrink_0()
             .px(px(16.))
             .pt(px(8.))
             .justify_between()
-            .child(self.account_switch(cx))
-            .child(h_flex().gap(px(8.)).child(doctor).child(place(Destination::Settings, cx)))
+            .child(h_flex().gap(px(8.)).child(toggle).child(divider).child(self.account_switch(cx)))
+            .child(h_flex().gap(px(8.)).child(doctor).child(place(Destination::Settings, cx)).child(place(Destination::About, cx)))
     }
 
     fn account_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -302,7 +309,8 @@ impl Shell {
                 let label = t!("settings.update_title", version = update.version).into_owned();
                 this.child(KitButton::new("update").link().xsmall().label(label).on_click(move |_, _, cx| cx.open_url(&update.page)))
             })
-            .child(t!("shell.unofficial").into_owned())
+            // The first to give way in a narrow window.
+            .child(div().min_w_0().truncate().child(t!("shell.unofficial").into_owned()))
     }
 }
 
@@ -362,14 +370,6 @@ impl Render for Shell {
                 TitleBar::new().child(
                     h_flex()
                         .gap(px(8.))
-                        .child(
-                            Button::new("toggle-sidebar")
-                                .ghost()
-                                .small()
-                                .icon(IconName::PanelLeft)
-                                .tooltip(t!("shell.toggle_sidebar").into_owned())
-                                .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx))),
-                        )
                         .child(img(if cx.theme().is_dark() { LOGO_FOR_DARK } else { LOGO_FOR_LIGHT }).size(px(18.)).flex_shrink_0())
                         .child(div().text_size(px(14.)).font_medium().child(crate::NAME)),
                 ),

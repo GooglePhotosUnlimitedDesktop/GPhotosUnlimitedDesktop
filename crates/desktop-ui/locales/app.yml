@@ -112,6 +112,9 @@ nav.accounts:
 nav.settings:
   en: "Settings"
   pt-BR: "Configurações"
+nav.about:
+  en: "About"
+  pt-BR: "Sobre"
 nav.group_library:
   en: "Your photos"
   pt-BR: "Suas fotos"
@@ -2509,3 +2512,60 @@ code.keep_lost:
 fix.keep_lost:
   en: "Look for it in the folder for the originals, or start this item again."
   pt-BR: "Procure por ele na pasta dos originais ou recomece este item."
+about.version:
+  en: "Version %{version}"
+  pt-BR: "Versão %{version}"
+about.what:
+  en: "Manage one or many Google Photos libraries from the desktop: back up, download, organize, and see what uses storage."
+  pt-BR: "Gerencie uma ou várias bibliotecas do Google Fotos no computador: faça backup, baixe, organize e veja o que ocupa armazenamento."
+about.unofficial:
+  en: "Not made, endorsed or supported by Google. It uses an undocumented protocol that can change or stop working, and using it may be against Google’s terms."
+  pt-BR: "Não é feito, aprovado nem mantido pelo Google. Usa um protocolo não documentado, que pode mudar ou parar de funcionar, e o uso pode contrariar os termos do Google."
+about.copy:
+  en: "Copy version details"
+  pt-BR: "Copiar dados da versão"
+about.copied:
+  en: "Copied. Paste it in your report."
+  pt-BR: "Copiado. Cole no seu relato."
+about.project:
+  en: "Project"
+  pt-BR: "Projeto"
+about.source:
+  en: "Source code"
+  pt-BR: "Código-fonte"
+about.source_hint:
+  en: "Open to read, build and improve, on GitHub."
+  pt-BR: "Aberto para ler, compilar e melhorar, no GitHub."
+about.news:
+  en: "Versions"
+  pt-BR: "Versões"
+about.news_hint:
+  en: "Downloads and what changed in each one."
+  pt-BR: "Downloads e o que mudou em cada uma."
+about.problem:
+  en: "Report a problem"
+  pt-BR: "Relatar um problema"
+about.problem_hint:
+  en: "Public page. Leave out account names, tokens and photos."
+  pt-BR: "Página pública. Não inclua nomes de contas, tokens nem fotos."
+about.legal:
+  en: "Privacy and licenses"
+  pt-BR: "Privacidade e licenças"
+about.privacy:
+  en: "Privacy"
+  pt-BR: "Privacidade"
+about.privacy_hint:
+  en: "No telemetry and no servers of our own. Sign-in data stays in the credential store of this computer."
+  pt-BR: "Sem telemetria e sem servidores próprios. Os dados de acesso ficam no cofre de credenciais deste computador."
+about.license:
+  en: "License"
+  pt-BR: "Licença"
+about.license_hint:
+  en: "Apache-2.0, by the GPhotosUnlimitedDesktop contributors."
+  pt-BR: "Apache-2.0, por colaboradores do GPhotosUnlimitedDesktop."
+about.third_party:
+  en: "Third-party software"
+  pt-BR: "Software de terceiros"
+about.third_party_hint:
+  en: "Libraries, fonts and icons. Google Photos is a trademark of Google LLC."
+  pt-BR: "Bibliotecas, fontes e ícones. Google Fotos é marca da Google LLC."

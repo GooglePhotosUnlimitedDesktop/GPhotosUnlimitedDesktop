@@ -37,6 +37,7 @@ image-off broken_image
 images photo_library
 inbox inbox
 info info
+info-fill info:fill
 layout-dashboard dashboard
 loader progress_activity
 loader-circle progress_activity

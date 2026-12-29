@@ -1,6 +1,7 @@
 use crate::background::{autostart, can_hide};
 use crate::field::Field;
 use crate::material::Button;
+use crate::pages::about::{VERSION, check_updates};
 use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
@@ -185,32 +186,6 @@ impl Settings {
             autostart: autostart::is_on(),
         }
     }
-
-    fn check_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let version = env!("CARGO_PKG_VERSION");
-        services::run(
-            window,
-            cx,
-            move |hub| async move { hub.check_for_update(version).await },
-            |_, result, window, cx| {
-                use gpui_kit::component::WindowExt as _;
-                use gpui_kit::component::notification::Notification;
-                match result {
-                    Ok(Some(update)) => {
-                        let question = Question {
-                            title: t!("settings.update_title", version = update.version).into_owned(),
-                            text: t!("settings.update_text").into_owned(),
-                            accept: t!("settings.update_open").into_owned(),
-                            danger: false,
-                        };
-                        ask(question, window, cx, move |_, cx| cx.open_url(&update.page));
-                    }
-                    Ok(None) => window.push_notification(Notification::success(t!("settings.up_to_date").into_owned()), cx),
-                    Err(error) => services::show_error(&error, window, cx),
-                }
-            },
-        );
-    }
 }
 
 impl Render for Settings {
@@ -337,11 +312,9 @@ impl Render for Settings {
         let about = card(label("about"), cx)
             .gap_0()
             .child(setting(
-                format!("{} {}", crate::NAME, env!("CARGO_PKG_VERSION")),
+                format!("{} {}", crate::NAME, VERSION),
                 label("about_hint"),
-                Button::new("check-updates")
-                    .label(label("check_now"))
-                    .on_click(cx.listener(|this, _, window, cx| this.check_updates(window, cx))),
+                Button::new("check-updates").label(label("check_now")).on_click(cx.listener(|_, _, window, cx| check_updates(window, cx))),
                 cx,
             ))
             .child(switch_setting(

@@ -13,11 +13,12 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, ElementId, Entity, PlatformInput, ScrollDelta, ScrollEvent, TestAppContext, Window,
     WindowBounds, WindowOptions, point, px, size,
 };
-use std::sync::Mutex;
+use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
-/// The language is one for the whole process.
-pub static LANGUAGE: Mutex<()> = Mutex::new(());
+/// The language is one for the whole process: tests that change it, or that
+/// would notice, take turns.
+pub static LANGUAGE: RwLock<()> = RwLock::new(());
 
 pub struct Screen {
     pub world: World,
