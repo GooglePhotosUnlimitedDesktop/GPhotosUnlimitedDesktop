@@ -96,6 +96,10 @@ pub struct HttpOptions {
     pub endpoints: Endpoints,
     pub proxy: Option<String>,
     pub request_timeout: Duration,
+    /// How long a connection may move nothing before it counts as lost.
+    pub quiet: Duration,
+    /// Downloads of at least this many bytes use several connections.
+    pub split_from: u64,
     pub retry: RetryPolicy,
     pub on_signal: Option<SignalHandler>,
 }
@@ -106,6 +110,8 @@ impl Default for HttpOptions {
             endpoints: Endpoints::default(),
             proxy: None,
             request_timeout: Duration::from_secs(60),
+            quiet: Duration::from_secs(120),
+            split_from: 64 << 20,
             retry: RetryPolicy::default(),
             on_signal: None,
         }
@@ -116,10 +122,27 @@ impl HttpOptions {
     /// TLS is always verified, also through a proxy, and redirects are never
     /// followed on their own: a token must not travel to another host.
     pub(crate) fn client(&self) -> Result<Client> {
-        let mut builder = Client::builder()
+        self.build(Client::builder().read_timeout(self.quiet))
+    }
+
+    /// For whole files. Over HTTP/2 every file of the account would share one
+    /// connection, and the server allows 1 MiB on its way there: some 5 MB/s
+    /// for all of them together at 200 ms. Here each has a connection.
+    pub(crate) fn download_client(&self) -> Result<Client> {
+        self.build(Client::builder().http1_only().read_timeout(self.quiet))
+    }
+
+    /// Without `read_timeout`: it runs from the first byte sent until the
+    /// answer, so it would cut every upload longer than that, however well it
+    /// goes. The upload watches its own progress instead.
+    pub(crate) fn upload_client(&self) -> Result<Client> {
+        self.build(Client::builder().http1_only().tcp_nodelay(true))
+    }
+
+    fn build(&self, builder: reqwest::ClientBuilder) -> Result<Client> {
+        let mut builder = builder
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(20))
-            .read_timeout(Duration::from_secs(120))
             .pool_idle_timeout(Duration::from_secs(90))
             .tcp_keepalive(Duration::from_secs(30));
         if let Some(proxy) = self.proxy.as_deref().filter(|p| !p.trim().is_empty()) {

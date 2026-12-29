@@ -24,6 +24,7 @@ pub use doctor::{DoctorReport, Finding, FolderReport, Severity};
 pub use error::HubError;
 pub use hub::{Connector, Event, GoogleConnector, Hub, Live, Notice, Paths, Running, Tuning};
 pub use library::{BatchOutcome, DownloadRequest, RemoteDuplicate, UploadOptions};
+pub use queue::Cleared;
 pub use recovery::{CopyProof, RecoveryPlan, RecoveryStatus, plan_totals};
 pub use replicate::ReplicaPlan;
 pub use share::ShareOutcome;

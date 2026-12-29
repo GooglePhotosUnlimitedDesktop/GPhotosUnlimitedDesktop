@@ -21,6 +21,12 @@ starts nothing new when the system is short of memory.
   ranges. Uploads start again, since no session resume is known.
 - **Integrity**: a download gets its final name only after its size and SHA-1
   match. Files being changed by another program wait.
+- **Own connection**: every file has one, over HTTP/1.1. The upload host allows
+  1 MiB on its way per HTTP/2 connection, shared by all its files, which is some
+  5 MB/s in total from far away. A download of 64 MiB or more uses four, one per
+  part; the SHA-1 of the whole file is still checked. A connection counts as
+  lost after two minutes in which nothing moves, never for being slow. The user's
+  speed limit is not silence.
 - **Pause and cancel** act between chunks of 256 KiB.
 - **Restart**: interrupted transfers continue. An upload whose commit was
   unclear is looked up by content before anything is sent again.

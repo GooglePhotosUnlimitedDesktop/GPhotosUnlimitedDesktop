@@ -4,11 +4,11 @@ use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{Page, Question, Tone, announce_saved, ask, figure, figures, note, save_as, status};
-use application::Running;
+use application::{Cleared, HubError, Running};
 use domain::{AccountId, TransferPayload, TransferRecord, TransferState};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::table::{Column, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -126,11 +126,18 @@ enum Act {
     Retry,
     First,
     Cancel,
+    Remove,
 }
 
 impl Act {
-    const ALL: [(Self, &'static str); 5] =
-        [(Self::Pause, "pause"), (Self::Resume, "resume"), (Self::Retry, "retry"), (Self::First, "first"), (Self::Cancel, "cancel")];
+    const ALL: [(Self, &'static str); 6] = [
+        (Self::Pause, "pause"),
+        (Self::Resume, "resume"),
+        (Self::Retry, "retry"),
+        (Self::First, "first"),
+        (Self::Cancel, "cancel"),
+        (Self::Remove, "remove"),
+    ];
 
     fn applies(self, state: TransferState) -> bool {
         use TransferState::*;
@@ -140,10 +147,14 @@ impl Act {
             Self::Retry => matches!(state, Failed | NeedsAttention | Cancelled),
             Self::First => matches!(state, Queued | Paused),
             Self::Cancel => !state.is_finished(),
+            Self::Remove => state.is_finished() || matches!(state, Failed | NeedsAttention),
         }
     }
 
     fn run(self, ids: Vec<i64>, window: &mut Window, cx: &mut App) {
+        if matches!(self, Self::Remove) {
+            return clear(window, cx, move |hub| hub.clear_transfers(&ids));
+        }
         services::act(cx, window, move |hub| {
             let highest = if matches!(self, Self::First) {
                 hub.db().transfers(None, 1000)?.iter().map(|t| t.priority).max().unwrap_or(0) + 1
@@ -156,9 +167,30 @@ impl Act {
                 Self::Retry => hub.retry(id),
                 Self::First => hub.set_priority(id, highest),
                 Self::Cancel => hub.cancel(id),
+                Self::Remove => Ok(()),
             })
         });
     }
+}
+
+/// Tidies a list and says what came of it.
+pub fn clear(window: &mut Window, cx: &mut App, job: impl FnOnce(&application::Hub) -> Result<Cleared, HubError> + Send + 'static) {
+    let task = services::blocking(cx, job);
+    window
+        .spawn(cx, async move |cx| {
+            let Ok(Ok(result)) = task.await else { return };
+            let _ = cx.update(|window, cx| match result {
+                Ok(Cleared { removed, kept }) => {
+                    let mut words = text::counted(&t!("transfers.cleared", n = text::count(removed as u64)));
+                    if kept > 0 {
+                        words = format!("{words} {}", text::counted(&t!("transfers.kept", n = text::count(kept as u64))));
+                    }
+                    window.push_notification(Notification::success(words), cx);
+                }
+                Err(error) => services::show_error(&error, window, cx),
+            });
+        })
+        .detach();
 }
 
 fn row_menu(row: &Row, menu: PopupMenu, _: &mut Window, _: &mut App) -> PopupMenu {
@@ -262,15 +294,21 @@ impl Transfers {
     fn more(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (only, view) = (self.only.clone(), cx.entity().downgrade());
         Button::new("more").icon(IconName::Ellipsis).tooltip(t!("common.more").into_owned()).menu({
-            let (retry, clear, cancel) = (only.clone(), only.clone(), only);
+            let (retry, tidy, cancel) = (only.clone(), only.clone(), only);
             let retry_all = MaterialMenuItem::new(t!("transfers.retry_failed").into_owned()).on_click(move |_, window, cx| {
                 let only = retry.clone();
                 services::act(cx, window, move |hub| hub.retry_failed(only.as_ref()));
             });
-            let clear_all = MaterialMenuItem::new(t!("transfers.clear_finished").into_owned()).on_click(move |_, window, cx| {
-                let only = clear.clone();
-                services::act(cx, window, move |hub| hub.clear_finished(only.as_ref()));
-            });
+            let tidy = |name: &str, states: &'static [TransferState]| {
+                let only = tidy.clone();
+                MaterialMenuItem::new(text::dynamic("transfers", name)).on_click(move |_, window, cx| {
+                    let only = only.clone();
+                    clear(window, cx, move |hub| hub.clear_transfers_in(only.as_ref(), states));
+                })
+            };
+            let completed = tidy("clear_completed", &[TransferState::Completed, TransferState::Skipped]);
+            let cancelled = tidy("clear_cancelled", &[TransferState::Cancelled]);
+            let failed = tidy("clear_failed", &[TransferState::Failed, TransferState::NeedsAttention]);
             let export = MaterialMenuItem::new(t!("transfers.export").into_owned()).on_click(move |_, window, cx| {
                 let _ = view.update(cx, |this, cx| this.export(window, cx));
             });
@@ -287,7 +325,7 @@ impl Transfers {
                     services::act(cx, window, move |hub| hub.cancel_all(only.as_ref(), None));
                 });
             });
-            [vec![retry_all, clear_all, export], vec![cancel_all]]
+            [vec![retry_all, export], vec![completed, cancelled, failed], vec![cancel_all]]
         })
     }
 }
@@ -351,9 +389,12 @@ impl Render for Transfers {
                 .on_click(move |_, window, cx| act.run(ids.clone(), window, cx))
         });
         let selection = h_flex()
+            .flex_none()
             .flex_wrap()
             .px(px(24.))
-            .py(px(8.))
+            .pt(px(8.))
+            // Room for the touch area of a last line of buttons.
+            .pb(px(20.))
             .gap_x(px(8.))
             .gap_y(px(16.))
             .child(note(text::counted(&t!("common.selected", n = text::count(checked.len() as u64))), cx))

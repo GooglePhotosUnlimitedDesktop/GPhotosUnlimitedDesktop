@@ -26,8 +26,9 @@ impl Lanes {
         // Only where "automatic" begins; it grows from here.
         let cores = std::thread::available_parallelism().map_or(4, usize::from);
         Arc::new(Self {
-            uploads: Limiter::new(limits.uploads, cores.div_ceil(2)),
-            downloads: Limiter::new(limits.downloads, cores),
+            // One connection to a distant server fills little of a fast line.
+            uploads: Limiter::new(limits.uploads, cores.max(8)),
+            downloads: Limiter::new(limits.downloads, cores.max(8)),
             operations: Limiter::new(limits.operations, cores * 2),
             upload_speed: Arc::new(Bandwidth::new(limits.upload_bytes_per_s)),
             download_speed: Arc::new(Bandwidth::new(limits.download_bytes_per_s)),

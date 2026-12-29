@@ -8,6 +8,7 @@ mod auth;
 mod error;
 mod google;
 mod http;
+mod parts;
 
 pub use api::{ByteGate, CommitUpload, Download, NoGate, PhotosApi, Stopped};
 pub use auth::{Credential, exchange_setup_token};

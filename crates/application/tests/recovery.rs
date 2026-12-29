@@ -454,3 +454,46 @@ async fn the_proof_of_a_copy_follows_the_server() {
     // The proof only reads.
     assert_eq!(world.server_a.state().trash_requests.len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn clearing_the_list_forgets_nothing_that_matters() {
+    use application::Cleared;
+    let world = World::new().await;
+    // One completed, whose copy costs storage only after the list was cleared.
+    world.server_a.add("done.jpg", jpeg(1));
+    world.recover(&world.a, &authorized()).await;
+    world.settled(&world.a).await;
+    let copy = world.server_a.active()[0].media_key.clone();
+    let done = [RecoveryState::Completed];
+    assert_eq!(world.hub.clear_recoveries(&world.a, &done).unwrap(), Cleared { removed: 1, kept: 0 });
+    assert!(world.hub.db().recovery_items(&world.a, 10).unwrap().is_empty() && world.transfers(&world.a).is_empty());
+    assert_eq!(world.server_a.active().len(), 1, "nothing changes in the library");
+    world.server_a.edit(&copy, |item| item.quota = QuotaState::Charged(5));
+    world.hub.refresh(&world.a).await.unwrap();
+    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some(), "the copy is still watched");
+    world.server_a.edit(&copy, |item| item.quota = QuotaState::Free);
+    world.hub.refresh(&world.a).await.unwrap();
+    world.hub.lift_suspensions(&world.a).unwrap();
+
+    // One whose original may or may not be in the trash stays on both lists.
+    let unclear = world.server_a.add("unclear.jpg", jpeg(2));
+    world.server_a.state().ignore_trash_of = vec![unclear.dedup_key.clone()];
+    world.recover(&world.a, &authorized()).await;
+    world.settled(&world.a).await;
+    let stopped = [RecoveryState::NeedsAttention, RecoveryState::Failed];
+    assert_eq!(world.hub.clear_recoveries(&world.a, &stopped).unwrap(), Cleared { removed: 0, kept: 1 });
+    assert_eq!(world.hub.clear_transfers_in(None, &[T::NeedsAttention]).unwrap(), Cleared { removed: 0, kept: 1 });
+    assert_eq!(world.transfers(&world.a).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_waits_for_the_review_is_not_cleared() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.recover(&world.a, &RecoveryOptions { trash_authorized: false, ..authorized() }).await;
+    let id = world.settled(&world.a).await[0].id;
+    world.hub.clear_transfers(&[id]).unwrap();
+    world.hub.clear_recoveries(&world.a, &RecoveryState::ALL).unwrap();
+    assert_eq!(states(&world.transfers(&world.a)), [(T::AwaitingReview, None)]);
+    assert_eq!(world.hub.db().recovery_items(&world.a, 10).unwrap().len(), 1);
+}

@@ -1568,11 +1568,8 @@ transfers.retry_at:
   en: "Tries again at %{at}"
   pt-BR: "Tenta de novo em %{at}"
 transfers.retry_failed:
-  en: "Retry all failed"
-  pt-BR: "Tentar de novo todas as que falharam"
-transfers.clear_finished:
-  en: "Clear finished"
-  pt-BR: "Limpar terminadas"
+  en: "Retry those with errors"
+  pt-BR: "Repetir as com erro"
 transfers.export:
   en: "Export"
   pt-BR: "Exportar"
@@ -2416,3 +2413,36 @@ proof_gap.archived:
 proof_gap.caption:
   en: "caption"
   pt-BR: "legenda"
+transfers.remove:
+  en: "Remove from the list"
+  pt-BR: "Remover da lista"
+transfers.clear_completed:
+  en: "Clear completed"
+  pt-BR: "Limpar concluídas"
+transfers.clear_cancelled:
+  en: "Clear cancelled"
+  pt-BR: "Limpar canceladas"
+transfers.clear_failed:
+  en: "Clear those with errors"
+  pt-BR: "Limpar as que deram erro"
+transfers.cleared:
+  en: "%{n} {item removed|items removed} from the list."
+  pt-BR: "%{n} {item removido|itens removidos} da lista."
+transfers.kept:
+  en: "%{n} {stayed: it is|stayed: they are} not settled yet."
+  pt-BR: "%{n} {ficou: ainda não está resolvido|ficaram: ainda não estão resolvidos}."
+recovery.clear:
+  en: "Clear"
+  pt-BR: "Limpar"
+recovery.clear_completed:
+  en: "Clear completed"
+  pt-BR: "Limpar concluídas"
+recovery.clear_stopped:
+  en: "Clear stopped"
+  pt-BR: "Limpar paradas"
+recovery.clear_cancelled:
+  en: "Clear cancelled"
+  pt-BR: "Limpar canceladas"
+recovery.clear_text:
+  en: "They leave this list, with their proof. Nothing changes in Google Photos, and the copies are still watched. What is not settled stays."
+  pt-BR: "Elas saem desta lista, junto com a prova. Nada muda no Google Fotos, e as cópias continuam vigiadas. O que não está resolvido permanece."

@@ -2,6 +2,7 @@ use crate::grid::{Grid, Order, View, table};
 use crate::material::{Button, Tabs};
 use crate::pages::accounts::mode_name;
 use crate::pages::proof;
+use crate::pages::transfers::clear;
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::shell::GoSettings;
@@ -17,6 +18,7 @@ use gpui_kit::component::table::{Column, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use gpui_kit_material::components::MaterialMenuItem;
 use rust_i18n::t;
 use storage::StoredRecovery;
 
@@ -566,6 +568,33 @@ impl Recovery {
             .into_any_element()
     }
 
+    /// Takes ended recoveries off the list, after saying what that means.
+    fn tidy(&self) -> impl IntoElement + use<> {
+        let entry = |name: &'static str, states: &'static [RecoveryState]| {
+            let account = self.account.clone();
+            let count = self.count(|state| states.contains(&state));
+            let label = format!("{} ({})", text::dynamic("recovery", name), text::count(count));
+            MaterialMenuItem::new(label).disabled(count == 0).on_click(move |_, window, cx| {
+                let question = Question {
+                    title: text::dynamic("recovery", name),
+                    text: t!("recovery.clear_text").into_owned(),
+                    accept: t!("recovery.clear").into_owned(),
+                    danger: false,
+                };
+                let account = account.clone();
+                ask(question, window, cx, move |window, cx| {
+                    let account = account.clone();
+                    clear(window, cx, move |hub| hub.clear_recoveries(&account, states));
+                });
+            })
+        };
+        Button::new("clear").label(t!("recovery.clear").into_owned()).menu([vec![
+            entry("clear_completed", &[RecoveryState::Completed]),
+            entry("clear_stopped", &[RecoveryState::NeedsAttention, RecoveryState::Failed]),
+            entry("clear_cancelled", &[RecoveryState::Cancelled]),
+        ]])
+    }
+
     fn jobs(&self, cx: &mut Context<Self>) -> AnyElement {
         let rows = self.jobs.read(cx).delegate();
         let ready = rows.rows().iter().filter(|job| job.awaits_review()).count();
@@ -577,6 +606,7 @@ impl Recovery {
             .gap_x(px(8.))
             .gap_y(px(16.))
             .justify_end()
+            .child(self.tidy())
             .child(Button::new("check-ready").label(t!("recovery.check_ready").into_owned()).disabled(ready == 0).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.jobs.update(cx, |grid, cx| {

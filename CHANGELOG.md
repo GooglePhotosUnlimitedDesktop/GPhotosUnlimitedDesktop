@@ -37,6 +37,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   item is.
 - A button that selects only 10 small items for a first recovery, and a warning
   before starting with many when nothing was recovered yet.
+- Completed, cancelled or failed transfers and recoveries can be cleared from
+  the lists, by kind or one by one. What is not settled stays, and the copies
+  are still watched.
 - Starting with the system on Linux.
 - Scripts, portable package, installer and continuous integration.
 - Linux and macOS: the window is built and opened by continuous integration,
@@ -60,6 +63,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- An upload that took more than two minutes was cut and started over, so large
+  files never arrived. It is now only given up when nothing moves.
+- Each file has a connection of its own. The files of an account shared one,
+  which the server limits to a few megabytes per second for all of them. Large
+  downloads use four, and more files go at once from the start.
 - Recovery asks the server itself for the copy right before the old item is
   trashed or deleted, and brings it back from the trash if the copy is gone.
 - A recovery of more than 5000 items no longer hides the ones to review.

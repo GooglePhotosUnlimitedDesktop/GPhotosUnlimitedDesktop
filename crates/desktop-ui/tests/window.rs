@@ -304,3 +304,35 @@ fn a_first_try_takes_few_items_and_shows_their_proof(cx: &mut TestAppContext) {
     assert!(world.server_a.state().trash_requests.is_empty(), "looking changes nothing");
     screen.close(cx);
 }
+
+#[gpui_kit::test]
+fn the_list_of_recoveries_is_tidied(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    screen.go(cx, Destination::Recovery);
+    // Without a modified copy the server gives the old item back.
+    screen.click(cx, "scan");
+    screen.click(cx, "check-all");
+    screen.click(cx, "start-recovery");
+    screen.click(cx, "ok");
+    let world = &screen.world;
+    screen.wait(cx, "the refusal", |_, _| world.transfers(&world.a).iter().any(|t| t.state == TransferState::NeedsAttention));
+    screen.settle(cx);
+    let stopped = world.transfers(&world.a).iter().filter(|t| t.state == TransferState::NeedsAttention).count();
+    // From the transfers, only the chosen one leaves.
+    screen.go(cx, Destination::Transfers);
+    screen.settle(cx);
+    let before = world.transfers(&world.a).len();
+    screen.update(cx, |window, _| assert_eq!(window.find("remove").disabled(), Some(true), "nothing is chosen"));
+    assert!(stopped == 1 && before == 5);
+    let failed = world.transfers(&world.a).into_iter().find(|t| t.state == TransferState::NeedsAttention).unwrap();
+    screen.click(cx, ElementId::NamedChild(std::sync::Arc::new("groups".into()), "1".into()));
+    screen.click(cx, named(format!("check-{}", failed.id)));
+    screen.click(cx, "remove");
+    screen.wait(cx, "the shorter list", |_, _| world.transfers(&world.a).len() == before - 1);
+    assert_eq!(world.server_a.active().len(), 5, "only the list changed");
+    screen.go(cx, Destination::Recovery);
+    screen.settle(cx);
+    screen.update(cx, |window, _| assert!(window.try_find("clear").is_some()));
+    screen.close(cx);
+}

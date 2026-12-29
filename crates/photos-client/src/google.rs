@@ -1,6 +1,7 @@
 use crate::api::{ByteGate, CommitUpload, Download, PhotosApi};
 use crate::auth::{Bearer, now_s, renew};
 use crate::http::{MAX_RESPONSE, check_status, read_limited};
+use crate::parts::Parts;
 use crate::{ApiError, Credential, HttpOptions, Result};
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -12,9 +13,9 @@ use photos_protocol::messages::{self, Commit, DeviceProfile, UploadReceipt};
 use photos_protocol::{ProtocolError, endpoints as paths};
 use reqwest::{Client, StatusCode, header};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, PoisonError};
+use std::time::{Duration, Instant};
 use tokio::io::AsyncReadExt as _;
 use tokio::sync::Mutex;
 
@@ -25,6 +26,9 @@ pub struct GooglePhotos {
     account: AccountId,
     credential: Credential,
     client: Client,
+    downloads: Client,
+    uploads: Client,
+    parts: Parts,
     options: HttpOptions,
     user_agent: String,
     /// Held while renewing, so parallel calls renew once.
@@ -43,6 +47,9 @@ impl GooglePhotos {
         Ok(Self {
             account: AccountId::from_email(credential.email()),
             client: options.client()?,
+            downloads: options.download_client()?,
+            uploads: options.upload_client()?,
+            parts: Parts::default(),
             user_agent: paths::user_agent(credential.language()),
             credential,
             options,
@@ -157,10 +164,50 @@ impl GooglePhotos {
     }
 }
 
+/// When an upload last handed bytes to the connection.
+struct Progress(std::sync::Mutex<(Instant, Phase)>);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Phase {
+    Sending,
+    /// Held by the user's speed limit, which is not a fault.
+    Held,
+    /// All is sent; the server takes its time with large files.
+    Sent,
+}
+
+impl Progress {
+    fn set(&self, phase: Phase) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = (Instant::now(), phase);
+    }
+
+    /// Resolves when the connection moved nothing for too long.
+    async fn stalled(&self, quiet: Duration) {
+        loop {
+            let (since, phase) = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let allowed = match phase {
+                Phase::Sending => quiet,
+                Phase::Sent => quiet * 5,
+                Phase::Held => Duration::MAX,
+            };
+            if since.elapsed() >= allowed {
+                return;
+            }
+            tokio::time::sleep((quiet / 10).max(Duration::from_millis(10))).await;
+        }
+    }
+}
+
 /// Streams the file through the gate. Never holds more than one chunk.
-fn file_body(file: tokio::fs::File, size: u64, gate: Arc<dyn ByteGate>, stopped: Arc<AtomicBool>) -> reqwest::Body {
+fn file_body(
+    file: tokio::fs::File,
+    size: u64,
+    gate: Arc<dyn ByteGate>,
+    stopped: Arc<AtomicBool>,
+    progress: Arc<Progress>,
+) -> reqwest::Body {
     let body = stream::try_unfold((file, size), move |(mut file, left)| {
-        let (gate, stopped) = (gate.clone(), stopped.clone());
+        let (gate, stopped, progress) = (gate.clone(), stopped.clone(), progress.clone());
         async move {
             if left == 0 {
                 return Ok(None);
@@ -171,10 +218,12 @@ fn file_body(file: tokio::fs::File, size: u64, gate: Arc<dyn ByteGate>, stopped:
                 return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
             }
             chunk.truncate(read);
+            progress.set(Phase::Held);
             if gate.pass(read).await.is_err() {
                 stopped.store(true, Ordering::Relaxed);
                 return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
             }
+            progress.set(if left == read as u64 { Phase::Sent } else { Phase::Sending });
             Ok(Some((Bytes::from(chunk), (file, left - read as u64))))
         }
     });
@@ -225,8 +274,9 @@ impl PhotosApi for GooglePhotos {
                     async move {
                         let file = tokio::fs::File::open(path).await.map_err(|_| ApiError::LocalFile)?;
                         gate.restart();
+                        let progress = Arc::new(Progress(std::sync::Mutex::new((Instant::now(), Phase::Sending))));
                         let request = self
-                            .client
+                            .uploads
                             .put(url)
                             .query(&[("upload_id", &session)])
                             .timeout(timeout)
@@ -234,9 +284,15 @@ impl PhotosApi for GooglePhotos {
                             .header(header::USER_AGENT, &self.user_agent)
                             .header(header::ACCEPT_LANGUAGE, self.credential.language())
                             .header(header::CONTENT_LENGTH, size)
-                            .body(file_body(file, size, gate, stopped));
-                        let response = request.send().await.map_err(|error| ApiError::from_reqwest(&error))?;
-                        let raw = read_limited(check_status(response)?, 1 << 20).await?;
+                            .body(file_body(file, size, gate, stopped, progress.clone()));
+                        let answer = async {
+                            let response = request.send().await.map_err(|error| ApiError::from_reqwest(&error))?;
+                            read_limited(check_status(response)?, 1 << 20).await
+                        };
+                        let raw = tokio::select! {
+                            answer = answer => answer?,
+                            () = progress.stalled(self.options.quiet) => return Err(ApiError::Network("timed out")),
+                        };
                         Ok(UploadReceipt::parse(&raw)?)
                     }
                 })
@@ -274,7 +330,7 @@ impl PhotosApi for GooglePhotos {
         for _ in 0..=5 {
             self.options.endpoints.check_download(&url)?;
             // Signed address: no credentials are sent to the download hosts.
-            let mut request = self.client.get(url.clone()).header(header::ACCEPT_ENCODING, "identity");
+            let mut request = self.downloads.get(url.clone()).header(header::ACCEPT_ENCODING, "identity");
             if offset > 0 {
                 request = request.header(header::RANGE, format!("bytes={offset}-"));
             }
@@ -297,6 +353,12 @@ impl PhotosApi for GooglePhotos {
             };
             if start != 0 && start != offset {
                 return Err(ProtocolError::Malformed("content range").into());
+            }
+            let split = total.and_then(|total| Some((total, self.parts.admit(total.checked_sub(start)?, &self.options)?)));
+            if let Some((total, permit)) = split {
+                let source = (self.downloads.clone(), self.options.clone(), url);
+                let body = self.parts.body(permit, response, source, (start, total));
+                return Ok(Download { offset: start, total: Some(total), body });
             }
             let body = response.bytes_stream().map(|chunk| chunk.map_err(|error| ApiError::from_reqwest(&error)));
             return Ok(Download { offset: start, total, body: body.boxed() });
@@ -355,7 +417,7 @@ impl PhotosApi for GooglePhotos {
 }
 
 /// `bytes 100-199/200` → (100, Some(200)).
-fn parse_content_range(text: &str) -> Option<(u64, Option<u64>)> {
+pub(crate) fn parse_content_range(text: &str) -> Option<(u64, Option<u64>)> {
     let (range, total) = text.strip_prefix("bytes ")?.split_once('/')?;
     let start = range.split_once('-')?.0.parse().ok()?;
     Some((start, total.parse().ok()))

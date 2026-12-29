@@ -383,9 +383,38 @@ impl Db {
         self.move_transfers(&[TransferState::Running], TransferState::Queued, None, None)
     }
 
-    pub fn clear_finished(&self, account: Option<&AccountId>) -> Result<usize> {
-        let sql = "DELETE FROM transfers WHERE state IN ('completed', 'skipped', 'cancelled') AND (?1 IS NULL OR account_id = ?1)";
-        Ok(self.lock().execute(sql, [account.map(AccountId::as_str)])?)
+    /// Takes ended transfers off the list. Others in `ids` are left alone.
+    pub fn remove_transfers(&self, ids: &[i64]) -> Result<usize> {
+        let mut db = self.lock();
+        let transaction = db.transaction()?;
+        let mut removed = 0;
+        {
+            let mut statement = transaction.prepare_cached(
+                "DELETE FROM transfers WHERE id = ?1 AND state IN ('completed', 'skipped', 'cancelled', 'failed', 'needs_attention')",
+            )?;
+            for id in ids {
+                removed += statement.execute([id])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(removed)
+    }
+
+    /// Takes ended recoveries off the list and keeps what is known about them.
+    pub fn hide_recoveries(&self, ids: &[i64]) -> Result<usize> {
+        let mut db = self.lock();
+        let transaction = db.transaction()?;
+        let mut hidden = 0;
+        {
+            let mut statement = transaction.prepare_cached(
+                "UPDATE recovery_items SET cleared = 1 WHERE id = ?1 AND state IN ('completed', 'cancelled', 'failed', 'needs_attention')",
+            )?;
+            for id in ids {
+                hidden += statement.execute([id])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(hidden)
     }
 
     pub fn queue_totals(&self, account: Option<&AccountId>) -> Result<QueueTotals> {
@@ -434,7 +463,7 @@ impl Db {
             "WITH ranked AS (
                 SELECT id, updated_at, CASE state WHEN 'ready_for_review' THEN 0 WHEN 'needs_attention' THEN 1 WHEN 'failed' THEN 1
                     WHEN 'completed' THEN 3 WHEN 'cancelled' THEN 4 WHEN 'pending' THEN 5 ELSE 2 END AS rank
-                FROM recovery_items WHERE account_id = ?1 ORDER BY rank, updated_at DESC, id DESC LIMIT ?2)
+                FROM recovery_items WHERE account_id = ?1 AND cleared = 0 ORDER BY rank, updated_at DESC, id DESC LIMIT ?2)
              SELECT r.id, r.account_id, r.state, r.data, r.note, r.updated_at FROM ranked JOIN recovery_items AS r ON r.id = ranked.id
              ORDER BY ranked.rank, ranked.updated_at DESC, ranked.id DESC",
         )?;
@@ -445,7 +474,8 @@ impl Db {
     /// How many recoveries of the account are in each state.
     pub fn recovery_counts(&self, account: &AccountId) -> Result<Vec<(RecoveryState, u64)>> {
         let db = self.lock();
-        let mut statement = db.prepare_cached("SELECT state, COUNT(*) FROM recovery_items WHERE account_id = ?1 GROUP BY state")?;
+        let mut statement =
+            db.prepare_cached("SELECT state, COUNT(*) FROM recovery_items WHERE account_id = ?1 AND cleared = 0 GROUP BY state")?;
         let rows = statement.query_map([account.as_str()], |row| {
             Ok((RecoveryState::from_stored(&row.get::<_, String>(0)?), row.get::<_, i64>(1)? as u64))
         })?;

@@ -1,7 +1,7 @@
 use crate::error::{HubError, JobError};
 use crate::hub::{Event, Hub, RunningJob, locked};
 use crate::job::Job;
-use domain::{AccountId, TransferKind, TransferPayload, TransferRecord, TransferState};
+use domain::{AccountId, RecoveryState, TransferKind, TransferPayload, TransferRecord, TransferState};
 use std::sync::Arc;
 use std::time::Duration;
 use storage::now_ms;
@@ -13,6 +13,14 @@ pub(crate) enum Finish {
     /// The content was already there.
     Skipped,
     Review,
+}
+
+/// What came of tidying a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cleared {
+    pub removed: usize,
+    /// Left on the list because they are not settled.
+    pub kept: usize,
 }
 
 const MAX_ATTEMPTS: u32 = 6;
@@ -30,7 +38,8 @@ impl Hub {
         let allowed = match kind {
             TransferKind::Upload => up,
             TransferKind::Download => down,
-            TransferKind::Recovery | TransferKind::Replicate => up.zip(down).map(|(up, down)| up.max(down)),
+            // Each is in one direction at a time: enough of them for both.
+            TransferKind::Recovery | TransferKind::Replicate => up.zip(down).map(|(up, down)| up.saturating_add(down)),
         };
         allowed.map_or(usize::MAX, |allowed| allowed.saturating_add(2))
     }
@@ -253,10 +262,73 @@ impl Hub {
         Ok(())
     }
 
-    pub fn clear_finished(&self, account: Option<&AccountId>) -> Result<(), HubError> {
-        self.db.clear_finished(account)?;
-        self.emit(Event::Transfers);
-        Ok(())
+    /// Takes ended transfers off the list, all of an account or of everyone.
+    pub fn clear_transfers_in(&self, account: Option<&AccountId>, states: &[TransferState]) -> Result<Cleared, HubError> {
+        self.clear_records(self.db.transfers_in(account, states, usize::MAX)?)
+    }
+
+    /// The same for chosen ones.
+    pub fn clear_transfers(&self, ids: &[i64]) -> Result<Cleared, HubError> {
+        let records = ids.iter().filter_map(|id| self.db.transfer(*id).transpose()).collect::<Result<_, _>>()?;
+        self.clear_records(records)
+    }
+
+    fn clear_records(&self, records: Vec<TransferRecord>) -> Result<Cleared, HubError> {
+        let (mut ids, mut kept) = (Vec::new(), 0);
+        for record in records {
+            let ended = record.state.is_finished() || matches!(record.state, TransferState::Failed | TransferState::NeedsAttention);
+            let settled = match record.payload {
+                TransferPayload::Recovery { item_id } if ended => self.settle_recovery_files(item_id)?,
+                _ => true,
+            };
+            if ended && settled { ids.push(record.id) } else { kept += 1 }
+        }
+        let removed = self.db.remove_transfers(&ids)?;
+        // A failed file can hold those after it in an ordered upload.
+        self.queue_changed();
+        Ok(Cleared { removed, kept })
+    }
+
+    /// Takes ended recoveries of an account off the list, with their
+    /// transfers. Nothing changes in Google Photos, and the copies are still
+    /// watched.
+    pub fn clear_recoveries(&self, account: &AccountId, states: &[RecoveryState]) -> Result<Cleared, HubError> {
+        let mut transfers = std::collections::HashMap::new();
+        for record in self.db.transfers_in(Some(account), &TransferState::ALL, usize::MAX)? {
+            if let TransferPayload::Recovery { item_id } = record.payload {
+                transfers.insert(item_id, record);
+            }
+        }
+        let (mut items, mut kept) = (Vec::new(), 0);
+        let mut records = Vec::new();
+        for stored in self.db.recovery_items(account, usize::MAX >> 1)? {
+            if !states.contains(&stored.state) || !stored.state.is_terminal() {
+                continue;
+            }
+            // It ends a moment before its transfer does.
+            let busy =
+                transfers.get(&stored.id).is_some_and(|record| matches!(record.state, TransferState::Running | TransferState::Queued));
+            if busy || !self.settle_recovery_files(stored.id)? {
+                kept += 1;
+                continue;
+            }
+            items.push(stored.id);
+            records.extend(transfers.remove(&stored.id).map(|record| record.id));
+        }
+        self.db.remove_transfers(&records)?;
+        let removed = self.db.hide_recoveries(&items)?;
+        self.queue_changed();
+        Ok(Cleared { removed, kept })
+    }
+
+    /// Removes the temporary files of an ended recovery. `false` while it is
+    /// not known what became of the original: then nothing may be forgotten.
+    fn settle_recovery_files(&self, item_id: i64) -> Result<bool, HubError> {
+        match self.cancel_recovery(item_id) {
+            Ok(()) => Ok(true),
+            Err(HubError::Refused("recovery_finishing")) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) fn change(&self, id: i64, from: &[TransferState], to: TransferState) -> Result<(), HubError> {
