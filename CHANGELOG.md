@@ -4,6 +4,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Quota recovery has seven modes on a slider: no, one or two checks, each ending
+  in the trash or in deletion forever, and one that waits for the review. They
+  replace the switches for the automatic mode and for deleting forever.
+
+### Changed
+
+- Modified copies are uploaded by default, because Google gives the old item
+  back for an identical file.
+
 ## [1.0.1] - 2026-12-29
 
 ### Changed

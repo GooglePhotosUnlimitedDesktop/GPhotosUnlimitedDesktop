@@ -17,11 +17,12 @@ use domain::{
     Verdict,
 };
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::table::{Column, TableState};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use gpui_kit_material::components::MaterialMenuItem;
+use gpui_kit_material::components::{MaterialMenuItem, MaterialSlider, SliderAppearance, SliderColor};
 use rust_i18n::t;
 use storage::StoredRecovery;
 
@@ -72,6 +73,7 @@ pub struct Recovery {
     /// Shows, and so recovers, only photos or only videos.
     kind: Option<MediaKind>,
     options: RecoveryOptions,
+    level: Entity<SliderState>,
     status: Option<RecoveryStatus>,
     counts: Vec<(RecoveryState, u64)>,
     items: Entity<TableState<Grid<MediaItem>>>,
@@ -130,6 +132,19 @@ fn job_tone(state: RecoveryState) -> Tone {
         RecoveryState::NeedsAttention | RecoveryState::ReadyForReview => Tone::Warning,
         _ => Tone::Plain,
     }
+}
+
+fn checks_text(options: &RecoveryOptions) -> String {
+    text::dynamic("recovery", &format!("checks_{}", options.checks.min(2)))
+}
+
+fn ending_text(options: &RecoveryOptions) -> String {
+    let ending = match (options.trash_authorized, options.delete_forever) {
+        (true, true) => t!("recovery.end_forever"),
+        (true, false) => t!("recovery.end_trash"),
+        _ => t!("recovery.start_review"),
+    };
+    ending.into_owned()
 }
 
 fn items_view() -> View<MediaItem> {
@@ -213,6 +228,15 @@ impl Recovery {
         let items = Grid::new(items_view(), t!("recovery.empty_scan")).checkable().build(window, cx);
         let jobs = Grid::new(jobs_view(), t!("recovery.empty_jobs")).checkable().build(window, cx);
         let options = RecoveryOptions::default();
+        let last = f32::from(RecoveryOptions::LEVELS);
+        let level = cx.new(|_| SliderState::new().min(1.).max(last).step(1.).default_value(last));
+        cx.subscribe(&level, |this, _, event, cx| {
+            if let SliderEvent::Change(value) = event {
+                this.options.set_level(value.end().round() as u8);
+                cx.notify();
+            }
+        })
+        .detach();
         Self {
             account,
             progress: false,
@@ -221,6 +245,7 @@ impl Recovery {
             plan: None,
             kind: None,
             options,
+            level,
             status: None,
             counts: Vec::new(),
             items,
@@ -331,12 +356,13 @@ impl Recovery {
             mode = mode_name(self.options.mode)
         ))];
         words.push(if self.options.mark_copies { t!("recovery.start_marked") } else { t!("recovery.start_unmarked") }.into_owned());
-        let ending = match (self.options.trash_authorized, self.options.delete_forever) {
-            (true, true) => t!("recovery.start_forever"),
-            (true, false) => t!("recovery.start_trash"),
-            _ => t!("recovery.start_review"),
-        };
-        words.push(ending.into_owned());
+        words.push(format!("{} {}", checks_text(&self.options), ending_text(&self.options)));
+        if self.options.delete_forever {
+            words.push(t!("recovery.forever_warning").into_owned());
+        }
+        if self.options.trash_authorized {
+            words.push(t!("recovery.start_trash").into_owned());
+        }
         if let Some(folder) = &self.options.keep_in {
             words.push(t!("recovery.start_keep", folder = folder.display()).into_owned());
         }
@@ -381,8 +407,8 @@ impl Recovery {
             move |hub| hub.start_recovery(&account, &chosen, &options),
             |this, count, window, cx| {
                 // An authorization covers one reviewed selection only.
-                this.options.trash_authorized = false;
-                this.options.delete_forever = false;
+                this.options.withdraw();
+                this.level.update(cx, |level, cx| level.set_value(f32::from(RecoveryOptions::LEVELS), window, cx));
                 this.progress = true;
                 this.plan_again(window, cx);
                 this.items.update(cx, |grid, cx| {
@@ -506,6 +532,25 @@ impl Recovery {
         v_flex().gap(px(4.)).child(line).child(note(t!("recovery.watch"), cx).pl(px(24.))).into_any_element()
     }
 
+    /// How much is checked, and what becomes of the old items.
+    fn levels(&self, cx: &App) -> Div {
+        let level = self.options.level();
+        let title = t!("recovery.level", n = level, total = RecoveryOptions::LEVELS).into_owned();
+        let slider = MaterialSlider::new(&self.level, title.clone()).id("level-slider").appearance(SliderAppearance::Classic).stops(true);
+        v_flex()
+            .gap(px(8.))
+            .child(div().font_medium().child(title))
+            .child(div().id("level").px(px(10.)).test_support().child(slider.color(if self.options.delete_forever {
+                SliderColor::Error
+            } else {
+                SliderColor::Primary
+            })))
+            .child(note(checks_text(&self.options), cx).text_color(cx.theme().foreground))
+            .child(note(ending_text(&self.options), cx).text_color(cx.theme().foreground))
+            .when(self.options.delete_forever, |this| this.child(notice(Tone::Warning, t!("recovery.forever_warning"), cx)))
+            .child(note(t!("recovery.level_hint"), cx))
+    }
+
     fn find(&self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let Some(plan) = &self.plan else {
             let explain = v_flex()
@@ -555,22 +600,7 @@ impl Recovery {
             });
         });
         let options = v_flex()
-            .child(switch_setting(
-                t!("recovery.trash"),
-                t!("recovery.trash_hint"),
-                toggle(
-                    "trash",
-                    self.options.trash_authorized,
-                    change(weak.clone(), |o, on| {
-                        o.trash_authorized = on;
-                        o.delete_forever &= on;
-                        // It cannot work without the first and is not safe without the second.
-                        o.mark_copies |= on;
-                        o.deep_verify |= on;
-                    }),
-                ),
-                cx,
-            ))
+            .child(self.levels(cx))
             .child(setting(t!("accounts.mode"), "", mode, cx))
             .child(switch_setting(
                 t!("recovery.keep"),
@@ -598,37 +628,15 @@ impl Recovery {
                 toggle("mark", self.options.mark_copies, change(weak.clone(), |o, on| o.mark_copies = on)),
                 cx,
             ))
-            .child(switch_setting(
-                t!("recovery.deep"),
-                t!("recovery.deep_hint"),
-                toggle(
-                    "deep",
-                    self.options.deep_verify,
-                    change(weak.clone(), |o, on| {
-                        o.deep_verify = on;
-                        o.trash_authorized &= on;
-                        o.delete_forever &= on;
-                    }),
-                ),
-                cx,
-            ))
-            .child(switch_setting(
-                t!("recovery.forever"),
-                t!("recovery.forever_hint"),
-                toggle(
-                    "forever",
-                    self.options.delete_forever,
-                    change(weak, |o, on| {
-                        o.delete_forever = on;
-                        // It needs both; turning it off leaves them as they are.
-                        o.trash_authorized |= on;
-                        o.mark_copies |= on;
-                        o.deep_verify |= on;
-                    }),
-                ),
-                cx,
-            ))
-            .when(self.options.delete_forever, |this| this.child(notice(Tone::Warning, t!("recovery.forever_warning"), cx)));
+            // Every other level decides this by itself.
+            .when(self.options.level() == RecoveryOptions::LEVELS, |this| {
+                this.child(switch_setting(
+                    t!("recovery.deep"),
+                    t!("recovery.deep_hint"),
+                    toggle("deep", self.options.deep_verify, change(weak, |o, on| o.deep_verify = on)),
+                    cx,
+                ))
+            });
         let few = Button::new("choose-few")
             .label(t!("recovery.choose_few", n = FEW).into_owned())
             .disabled(eligible <= FEW as u64)

@@ -45,14 +45,14 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
    date or location cannot be restored, so the original stays. The server reads
    both from the file some time after it arrived; that is waited for, up to
    about nine minutes, while other items go on.
-5. **Second check** after a stabilization time (120 s by default). A
+5. **Second check**, in the modes with two, after a stabilization time (120 s by
+   default). A
    contradiction ends the item, and its original stays.
 6. **Review**, unless trashing was authorized for exactly this selection.
    *See proof* asks the server about one copy at that moment and changes
    nothing.
-7. **Trash**: `may_trash_original` is the only gate. It always asks for the byte
-   by byte comparison, whatever the options say. Anything missing, unknown
-   or different blocks it. The last step before the request is a lookup of the
+7. **Trash**: `may_trash_original` is the only gate. It asks for everything that
+   the mode checks. Anything missing or different blocks it. The last step before the request is a lookup of the
    copy by its content; if the server no longer has it, the item
    ends and the original stays. The same is asked before deleting forever,
    and then the original is also restored from the trash.
@@ -61,6 +61,32 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
    The copy is then checked again; unless it is still there and free, the
    original is restored. The watchdog does the same, once, if a copy starts to
    cost storage later.
+
+## Modes
+
+| Mode | Checks | The original |
+| --- | --- | --- |
+| 1 | none | deleted forever |
+| 2 | none | in the trash |
+| 3 | one | deleted forever |
+| 4 | one | in the trash |
+| 5 | two | deleted forever |
+| 6 | two | in the trash |
+| 7 (default) | two | stays until the review |
+
+- **No check** asks that the copy arrived: the server lists it with the hash and
+  size of the file that was sent, and has its date, place, caption and albums. It
+  is not downloaded again and its cost may be unknown.
+- **One check** also downloads the copy, compares every byte and asks once
+  whether it is free. **Two checks** ask again after the stabilization time.
+- In every mode, a copy that is known to be charged keeps its original, the copy
+  is looked up by its content right before the trash and before the deletion,
+  and the first item of an account, or the next one after a failure, goes
+  through both checks.
+- With no or one check a charge that comes late is noticed late. An original
+  that was deleted forever does not come back; the copy stays.
+- The mode covers one selection and returns to 7 after it starts. The temporary
+  files on the computer are removed in all of them.
 
 ## When an item goes wrong
 
@@ -101,12 +127,12 @@ automatic backup watches is refused, because it would send everything again.
 
 ## Deleting originals forever (sensitive)
 
-Off by default, chosen for one selection and confirmed before it starts. It
-turns on trashing without review and the byte by byte comparison. After step 8:
+Off by default. Modes 1, 3 and 5, chosen for one selection and confirmed before
+it starts. After step 8:
 
 1. The library is read again and `may_delete_forever` repeats the checks: the
    original is in the trash and is the reviewed one, and the copy is there, is
-   identical, is free and has the metadata and albums.
+   identical, is not charged and has the metadata and albums.
 2. One request names only that original. The rest of the trash is not touched.
 3. The library is read until the original is gone. An unclear result ends
    the item and is never repeated: a retry ends the recovery and

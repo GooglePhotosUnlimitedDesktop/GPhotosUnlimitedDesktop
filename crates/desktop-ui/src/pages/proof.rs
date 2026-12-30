@@ -115,7 +115,10 @@ fn reasons(proof: &CopyProof) -> Vec<(Tone, String)> {
         lines.push((if there { Tone::Good } else { Tone::Problem }, words.into_owned()));
         lines.push(known(item.deep_verified, "compared", "not_compared"));
         lines.push(check("first", item.first_check));
-        lines.push(check("second", item.second_check));
+        // A mode with fewer checks does not lack this one.
+        if item.options.checks > 1 || item.second_check.is_some() {
+            lines.push(check("second", item.second_check));
+        }
         lines.push(check("now", proof.now));
         let mut missing: Vec<_> = proof.gaps.iter().map(|gap| text::dynamic("proof_gap", gap)).collect();
         missing.extend(proof.missing_albums.iter().map(|title| t!("proof.album", title = title).into_owned()));

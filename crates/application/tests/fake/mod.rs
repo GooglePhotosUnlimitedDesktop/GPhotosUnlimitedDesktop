@@ -471,6 +471,7 @@ pub fn authorized() -> RecoveryOptions {
         mode: StorageMode::OriginalUnmetered,
         mark_copies: true,
         deep_verify: true,
+        checks: 2,
         trash_authorized: true,
         delete_forever: false,
         keep_in: None,

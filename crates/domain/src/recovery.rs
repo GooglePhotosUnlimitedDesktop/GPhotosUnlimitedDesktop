@@ -147,6 +147,10 @@ pub struct RecoveryOptions {
     pub mark_copies: bool,
     /// Download the replacement again and compare every byte before trashing.
     pub deep_verify: bool,
+    /// How often the copy must be confirmed as free before its original may
+    /// go: 2, 1, or 0, which only asks that the copy arrived whole.
+    #[serde(default = "both_checks")]
+    pub checks: u8,
     /// The user reviewed the selection and approved trashing its originals.
     pub trash_authorized: bool,
     /// Experimental. The user also approved deleting those originals forever
@@ -158,12 +162,59 @@ pub struct RecoveryOptions {
     pub keep_in: Option<PathBuf>,
 }
 
+fn both_checks() -> u8 {
+    2
+}
+
+impl RecoveryOptions {
+    /// The number of ways to end a recovery, from the quickest to the one that
+    /// leaves every original to the user.
+    pub const LEVELS: u8 = 7;
+
+    /// 1, 3 and 5 delete the original forever and 2, 4 and 6 trash it, after
+    /// no, one or two checks. The last one waits for the review.
+    pub fn level(&self) -> u8 {
+        if !self.trash_authorized {
+            return Self::LEVELS;
+        }
+        self.checks.min(2) * 2 + if self.delete_forever { 1 } else { 2 }
+    }
+
+    /// An unknown level is the careful one.
+    pub fn set_level(&mut self, level: u8) {
+        self.trash_authorized = (1..Self::LEVELS).contains(&level);
+        self.delete_forever = self.trash_authorized && level % 2 == 1;
+        self.checks = if self.trash_authorized { (level - 1) / 2 } else { 2 };
+        // Without a changed copy the server gives the original back.
+        self.mark_copies |= self.trash_authorized;
+        self.settle_doubts();
+    }
+
+    /// Takes back the approval to remove the original.
+    pub fn withdraw(&mut self) {
+        self.set_level(Self::LEVELS);
+    }
+
+    /// Makes the choices agree. A check always includes the bytes, and what
+    /// was not approved for removal gets both.
+    pub fn settle_doubts(&mut self) {
+        self.delete_forever &= self.trash_authorized;
+        if self.trash_authorized {
+            self.checks = self.checks.min(2);
+            self.deep_verify = self.checks > 0;
+        } else {
+            self.checks = 2;
+        }
+    }
+}
+
 impl Default for RecoveryOptions {
     fn default() -> Self {
         Self {
             mode: StorageMode::OriginalUnmetered,
-            mark_copies: false,
+            mark_copies: true,
             deep_verify: true,
+            checks: 2,
             trash_authorized: false,
             delete_forever: false,
             keep_in: None,
@@ -328,6 +379,8 @@ pub struct TrashEvidence<'a> {
     /// The original is where the user wanted it kept, or was not wanted anywhere.
     pub kept: bool,
     pub authorized: bool,
+    /// Checks the user asked for, 0 to 2.
+    pub checks: u8,
     pub first_check: Option<QuotaCheck>,
     pub second_check: Option<QuotaCheck>,
     /// Required time between the two checks.
@@ -424,8 +477,7 @@ pub fn may_trash_original(e: &TrashEvidence<'_>) -> Result<(), TrashBlocker> {
 }
 
 /// The only gate in front of deleting an original forever. There is no way
-/// back, so the copy must have been compared byte by byte whatever the options
-/// say, and everything that allowed the trash must still be true.
+/// back, so everything that allowed the trash must still be true.
 pub fn may_delete_forever(e: &TrashEvidence<'_>) -> Result<(), TrashBlocker> {
     if !e.authorized {
         return Err(TrashBlocker::NotAuthorized);
@@ -446,7 +498,8 @@ pub fn may_delete_forever(e: &TrashEvidence<'_>) -> Result<(), TrashBlocker> {
     replacement_is_proven(e, e.reviewed)
 }
 
-/// The copy is there, is the expected one, is free and lacks nothing.
+/// The copy is there, is the expected one and lacks nothing. With checks it
+/// was also compared byte by byte and is free. A charge always blocks.
 fn replacement_is_proven(e: &TrashEvidence<'_>, original: &MediaItem) -> Result<(), TrashBlocker> {
     let new = e.replacement_now.ok_or(TrashBlocker::ReplacementMissing)?;
     if new.media_key == original.media_key {
@@ -467,12 +520,12 @@ fn replacement_is_proven(e: &TrashEvidence<'_>, original: &MediaItem) -> Result<
     if e.expected_new_size != Some(new.size_bytes) {
         return Err(TrashBlocker::SizeMismatch);
     }
-    // Whatever the options say: nothing leaves the library on trust.
-    if !e.deep_verified {
+    if e.checks > 0 && !e.deep_verified {
         return Err(TrashBlocker::ContentNotVerified);
     }
     match new.quota {
         QuotaState::Free => {}
+        QuotaState::Unknown if e.checks == 0 => {}
         QuotaState::Unknown => return Err(TrashBlocker::QuotaUnknown),
         QuotaState::Charged(_) => return Err(TrashBlocker::QuotaCharged),
     }
@@ -486,8 +539,11 @@ fn replacement_is_proven(e: &TrashEvidence<'_>, original: &MediaItem) -> Result<
         return Err(TrashBlocker::NotKept);
     }
     let free = |check: Option<QuotaCheck>| check.filter(|check| check.verdict == Verdict::ConfirmedFree).map(|check| check.at_ms);
-    let settled =
-        free(e.first_check).zip(free(e.second_check)).is_some_and(|(first, second)| second > first && second - first >= e.settle_ms);
+    let settled = match e.checks {
+        0 => true,
+        1 => free(e.first_check).is_some(),
+        _ => free(e.first_check).zip(free(e.second_check)).is_some_and(|(first, second)| second > first && second - first >= e.settle_ms),
+    };
     if !settled {
         return Err(TrashBlocker::NotStabilized);
     }
@@ -542,6 +598,7 @@ mod tests {
             recoverable_copy_exists: true,
             kept: true,
             authorized: true,
+            checks: 2,
             first_check: Some(QuotaCheck { at_ms: 1_000, verdict: Verdict::ConfirmedFree }),
             second_check: Some(QuotaCheck { at_ms: 9_000, verdict: Verdict::ConfirmedFree }),
             settle_ms: 5_000,
@@ -624,6 +681,64 @@ mod tests {
     }
 
     #[test]
+    fn fewer_checks_still_ask_for_the_right_copy() {
+        use TrashBlocker::*;
+        for (checks, forever) in [(0, false), (0, true), (1, false), (1, true)] {
+            let gate = |change: Change| {
+                judge(if forever { may_delete_forever } else { may_trash_original }, |o, n, e| {
+                    o.trashed_at_ms = if forever { 5 } else { 0 };
+                    (e.checks, e.second_check) = (checks, None);
+                    if checks == 0 {
+                        (e.first_check, e.deep_verified) = (None, false);
+                    }
+                    change(o, n, e);
+                })
+            };
+            assert_eq!(gate(|_, _, _| {}), Ok(()));
+            let cases: [(Change, TrashBlocker); 9] = [
+                (|_, _, e| e.authorized = false, NotAuthorized),
+                (|_, n, _| n.trashed_at_ms = 5, ReplacementTrashed),
+                (|_, n, _| n.media_key = "other".into(), IdentityAmbiguous),
+                (|_, n, _| n.dedup_key = dedup_key_from_sha1(&[9; 20]), IdentityAmbiguous),
+                (|_, n, _| n.size_bytes = 99, SizeMismatch),
+                (|_, n, _| n.quota = QuotaState::Charged(1), QuotaCharged),
+                (|_, n, _| n.is_favorite = true, MetadataMissing),
+                (|_, _, e| e.recoverable_copy_exists = false, NoRecoverableCopy),
+                (|_, _, e| e.kept = false, NotKept),
+            ];
+            for (change, blocker) in cases {
+                assert_eq!(gate(change), Err(blocker), "{checks} checks, forever {forever}");
+            }
+            let unknown = if checks == 0 { Ok(()) } else { Err(QuotaUnknown) };
+            assert_eq!(gate(|_, n, _| n.quota = QuotaState::Unknown), unknown);
+        }
+        assert_eq!(gate(|_, _, e| (e.checks, e.first_check) = (1, None)), Err(NotStabilized));
+        assert_eq!(gate(|_, _, e| (e.checks, e.deep_verified) = (1, false)), Err(ContentNotVerified));
+    }
+
+    #[test]
+    fn levels_say_what_they_do() {
+        let mut options = RecoveryOptions::default();
+        assert_eq!((options.level(), options.mark_copies), (RecoveryOptions::LEVELS, true));
+        let expected = [(0, true), (0, false), (1, true), (1, false), (2, true), (2, false)];
+        for (level, (checks, forever)) in (1..).zip(expected) {
+            options.set_level(level);
+            assert_eq!((options.level(), options.checks, options.delete_forever), (level, checks, forever));
+            assert!(options.trash_authorized && options.deep_verify == (checks > 0));
+        }
+        for level in [7, 0, 200] {
+            options.set_level(1);
+            options.set_level(level);
+            assert_eq!((options.level(), options.checks), (7, 2));
+            assert!(!options.trash_authorized && !options.delete_forever);
+        }
+        // Stored before there was a choice.
+        let mut old = serde_json::to_value(RecoveryOptions::default()).unwrap();
+        old.as_object_mut().unwrap().remove("checks");
+        assert_eq!(serde_json::from_value::<RecoveryOptions>(old).unwrap().checks, 2);
+    }
+
+    #[test]
     fn every_answer_about_a_replacement_has_its_own_verdict() {
         let row = item("new", 2, QuotaState::Free);
         let judge = |row: &MediaItem| judge_replacement(Some(row), &dedup_key_from_sha1(&[2; 20]), 100);
@@ -655,6 +770,7 @@ mod tests {
             recoverable_copy_exists: true,
             kept: true,
             authorized: true,
+            checks: 0,
             first_check: None,
             second_check: None,
             settle_ms: 0,

@@ -628,6 +628,109 @@ async fn no_failure_costs_an_original() {
     }
 }
 
+fn level(level: u8) -> RecoveryOptions {
+    let mut options = RecoveryOptions::default();
+    options.set_level(level);
+    options
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_level_makes_its_checks_and_ends_as_it_says() {
+    for (number, checks, forever) in [(1, 0, true), (2, 0, false), (3, 1, true), (4, 1, false), (5, 2, true), (6, 2, false)] {
+        let world = World::new().await;
+        let old: Vec<_> = (0..4).map(|seed| world.server_a.add(&format!("{seed}.jpg"), jpeg(seed)).media_key).collect();
+        world.recover(&world.a, &level(number)).await;
+        let transfers = world.settled(&world.a).await;
+        assert!(transfers.iter().all(|t| t.state == T::Completed), "level {number}: {:?}", states(&transfers));
+        let done = world.hub.db().recovery_items(&world.a, 10).unwrap();
+        // The first one is always proven in full.
+        let twice = done.iter().filter(|r| r.item.second_check.is_some()).count();
+        let compared = done.iter().filter(|r| r.item.deep_verified).count();
+        assert_eq!((twice, compared), (if checks == 2 { 4 } else { 1 }, if checks > 0 { 4 } else { 1 }), "level {number}");
+        {
+            let state = world.server_a.state();
+            assert_eq!((state.trash_requests.len(), state.delete_requests.len()), (4, if forever { 4 } else { 0 }), "level {number}");
+            let left = state.items.iter().filter(|item| old.contains(&item.media_key));
+            assert_eq!(left.filter(|item| item.is_trashed()).count(), if forever { 0 } else { 4 }, "level {number}");
+            assert_eq!(state.items.iter().filter(|item| !item.is_trashed() && item.quota == QuotaState::Free).count(), 4);
+        }
+        assert_eq!(temporary_files(&world), 0, "level {number}");
+        for id in done.iter().map(|r| r.id) {
+            assert!(world.hub.recovery_proof(id).await.unwrap().holds(), "level {number}");
+        }
+    }
+}
+
+/// Once the account is proven, only the levels without a check accept a copy
+/// whose cost is not known. None accepts a charged one.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unknown_cost_is_enough_only_without_checks() {
+    for number in 1..=6 {
+        let world = World::new().await;
+        world.server_a.add("first.jpg", jpeg(1));
+        world.recover(&world.a, &level(number)).await;
+        assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+        let left = |name: &str, seed| {
+            let old = world.server_a.add(name, jpeg(seed));
+            let world = &world;
+            async move {
+                world.hub.refresh(&world.a).await.unwrap();
+                let item = world.hub.db().media_by_key(&world.a, &old.media_key).unwrap().unwrap();
+                world.hub.start_recovery(&world.a, &[item], &level(number)).unwrap();
+                world.settled(&world.a).await;
+                world.server_a.active().iter().any(|item| item.media_key == old.media_key)
+            }
+        };
+        world.server_a.state().new_quota = None;
+        assert_eq!(left("unknown.jpg", 2).await, number > 2, "level {number}");
+        world.server_a.state().new_quota = Some(9);
+        assert!(left("charged.jpg", 3).await, "level {number}");
+    }
+}
+
+/// Whatever goes wrong at whatever level: an original only leaves the library
+/// when its copy is there.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_level_leaves_a_photo_without_a_copy() {
+    type Fault = fn(&mut fake::State);
+    // With `true`, the fault begins with the first copy, so nothing may leave.
+    let faults: &[(&str, bool, Fault)] = &[
+        ("copies are charged", true, |s| s.new_quota = Some(9)),
+        ("copies have no accounting", true, |s| s.new_quota = None),
+        ("charged after some time", false, |s| s.charge_after_reads = Some((8, 9))),
+        ("charged once something is trashed", true, |s| s.charge_after_trash = Some(9)),
+        ("wrong bytes", true, |s| s.corrupt_downloads = true),
+        ("details never arrive", true, |s| s.late_details = 100_000),
+        ("the copy vanishes before the trash", true, |s| s.forget_after_finds = Some(3)),
+        ("the copy vanishes after the trash", true, |s| s.forget_after_finds = Some(4)),
+        ("the copies vanish later", false, |s| s.forget_after_finds = Some(9)),
+        ("the answers make no sense", true, |s| s.garbled = true),
+    ];
+    for (name, at_once, fault) in faults {
+        for number in 1..=6 {
+            let world = World::new().await;
+            for seed in 0..4 {
+                world.server_a.add(&format!("{seed}.jpg"), jpeg(seed));
+            }
+            world.hub.refresh(&world.a).await.unwrap();
+            let items = world.hub.plan_recovery(&world.a).unwrap().eligible;
+            fault(&mut world.server_a.state());
+            world.hub.start_recovery(&world.a, &items, &level(number)).unwrap();
+            world.settled(&world.a).await;
+            let _ = world.hub.refresh(&world.a).await;
+            world.hub.shutdown().await;
+            let done = world.hub.db().recovery_items(&world.a, 10).unwrap();
+            let state = world.server_a.state();
+            let there = |key: &str| state.items.iter().any(|item| item.media_key == key && !item.is_trashed());
+            for item in &items {
+                let copy = done.iter().find(|r| r.item.original.media_key == item.media_key).and_then(|r| r.item.new_media_key.clone());
+                let safe = there(&item.media_key) || (!at_once && copy.is_some_and(|key| there(&key)));
+                assert!(safe, "{name}, level {number}, {}", item.file_name);
+            }
+        }
+    }
+}
+
 /// Every combination of the options does what it says, and nothing more.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_combination_of_options_keeps_its_word() {

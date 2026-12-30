@@ -125,6 +125,13 @@ fn a_dialog_is_accepted_with_its_button(cx: &mut TestAppContext) {
     screen.close(cx);
 }
 
+/// Moves the slider of the recovery with a key.
+fn level(screen: &Screen, cx: &mut TestAppContext, key: &str) {
+    screen.click(cx, "level");
+    cx.simulate_keystrokes(screen.window, key);
+    screen.settle(cx);
+}
+
 #[gpui_kit::test]
 fn recovery_deletes_old_items_forever_only_when_turned_on(cx: &mut TestAppContext) {
     let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
@@ -132,10 +139,9 @@ fn recovery_deletes_old_items_forever_only_when_turned_on(cx: &mut TestAppContex
     let old: Vec<_> = screen.world.server_a.active().into_iter().map(|item| item.media_key).collect();
     screen.go(cx, Destination::Recovery);
     screen.click(cx, "scan");
-    screen.click(cx, "mark");
-    // Turning off what it needs turns it off as well: the review is back.
-    screen.click(cx, "forever");
-    screen.click(cx, "trash");
+    // Back at the last level the review is back, and nothing is removed.
+    level(&screen, cx, "home");
+    level(&screen, cx, "end");
     screen.click(cx, "check-all");
     screen.click(cx, "start-recovery");
     screen.click(cx, "ok");
@@ -151,8 +157,7 @@ fn recovery_deletes_old_items_forever_only_when_turned_on(cx: &mut TestAppContex
     let screen = Screen::open(cx, some_photos);
     screen.go(cx, Destination::Recovery);
     screen.click(cx, "scan");
-    screen.click(cx, "mark");
-    screen.click(cx, "forever");
+    level(&screen, cx, "home");
     screen.click(cx, "check-all");
     screen.click(cx, "start-recovery");
     assert!(screen.world.transfers(&screen.world.a).is_empty(), "nothing starts before the answer");
@@ -182,7 +187,6 @@ fn each_account_keeps_its_own_work(cx: &mut TestAppContext) {
     screen.settle(cx);
     screen.update(cx, |window, _| assert!(window.try_find("check-all").is_none(), "the other account has no scan"));
     screen.select(cx, &a);
-    screen.click(cx, "mark");
     screen.click(cx, "check-all");
     screen.wait(cx, "the selection", |window, _| can_start(window));
 
@@ -209,7 +213,6 @@ fn recovery_waits_for_the_review(cx: &mut TestAppContext) {
     let old: Vec<_> = screen.world.server_a.active().into_iter().map(|item| item.media_key).collect();
     screen.go(cx, Destination::Recovery);
     screen.click(cx, "scan");
-    screen.click(cx, "mark");
     screen.click(cx, "check-all");
     screen.click(cx, "start-recovery");
     assert!(screen.world.transfers(&screen.world.a).is_empty(), "nothing starts before the answer");
@@ -293,7 +296,6 @@ fn a_first_try_takes_few_items_and_shows_their_proof(cx: &mut TestAppContext) {
     });
     screen.go(cx, Destination::Recovery);
     screen.click(cx, "scan");
-    screen.click(cx, "mark");
     screen.click(cx, "check-all");
     screen.click(cx, "choose-few");
     screen.click(cx, "start-recovery");
@@ -322,6 +324,7 @@ fn the_list_of_recoveries_is_tidied(cx: &mut TestAppContext) {
     screen.go(cx, Destination::Recovery);
     // Without a modified copy the server gives the old item back.
     screen.click(cx, "scan");
+    screen.click(cx, "mark");
     screen.click(cx, "check-all");
     screen.click(cx, "start-recovery");
     screen.click(cx, "ok");

@@ -61,7 +61,12 @@ impl CopyProof {
     pub fn holds(&self) -> bool {
         let free = |check: Option<QuotaCheck>| check.is_some_and(|check| check.verdict == Verdict::ConfirmedFree);
         let item = &self.stored.item;
-        let recorded = item.deep_verified && free(item.first_check) && free(item.second_check);
+        // What the user did not ask for is not missing.
+        let recorded = match item.options.checks {
+            0 => true,
+            1 => item.deep_verified && free(item.first_check),
+            _ => item.deep_verified && free(item.first_check) && free(item.second_check),
+        };
         recorded && free(self.now) && self.gaps.is_empty() && self.missing_albums.is_empty()
     }
 }
@@ -196,9 +201,7 @@ impl Hub {
         }
         crate::error::check_mode(options.mode, true, suspended).map_err(HubError::Refused)?;
         let mut options = options.clone();
-        options.delete_forever &= options.trash_authorized;
-        // Only a copy proven byte by byte may take the place of an original.
-        options.deep_verify |= options.trash_authorized;
+        options.settle_doubts();
         if let Some(folder) = &options.keep_in {
             self.may_keep_in(folder)?;
         }
@@ -259,7 +262,7 @@ impl Hub {
             let Some(mut item) = self.db.recovery_item(item_id)? else { continue };
             if record.state == TransferState::AwaitingReview && item.state == RecoveryState::ReadyForReview {
                 item.item.options.trash_authorized = true;
-                item.item.options.deep_verify = true;
+                item.item.options.settle_doubts();
                 self.db.advance_recovery(&mut item, RecoveryState::ReadyForReview, None)?;
                 self.change(*id, &[TransferState::AwaitingReview], TransferState::Queued)?;
             }
@@ -285,8 +288,7 @@ impl Hub {
     /// replacement that was uploaded is checked again, not uploaded twice.
     pub(crate) fn reset_recovery(&self, item_id: i64) -> Result<(), HubError> {
         if let Some(mut item) = self.db.recovery_item(item_id)?.filter(|item| item.state.is_terminal()) {
-            item.item.options.trash_authorized = false;
-            item.item.options.delete_forever = false;
+            item.item.options.withdraw();
             item.item.deep_verified = false;
             item.item.first_check = None;
             item.item.second_check = None;
@@ -439,6 +441,9 @@ impl Job {
             } else {
                 *trial = true;
                 *trial_guard = Some(guard);
+                // Whatever the rest of the batch gets, this one is proven.
+                stored.item.options.checks = 2;
+                stored.item.options.settle_doubts();
                 let name = stored.item.original.file_name.clone();
                 self.hub.with_slot(&self.record.account, |slot| slot.trial_item = Some(name));
                 self.hub.emit(crate::Event::Transfers);
@@ -465,7 +470,9 @@ impl Job {
             }
             self.restore_metadata(stored).await?;
             self.advance(stored, S::Stabilizing)?;
-            self.second_check(stored).await?;
+            if stored.item.options.checks > 1 {
+                self.second_check(stored).await?;
+            }
             if trial_guard.take().is_some() {
                 let options = &stored.item.options;
                 let proof = Validation {
@@ -520,8 +527,7 @@ impl Job {
             }
             self.poll_pause(attempt).await?;
         }
-        stored.item.options.trash_authorized = false;
-        stored.item.options.delete_forever = false;
+        stored.item.options.withdraw();
         self.advance(stored, RecoveryState::RemoteVerifying)
     }
 
@@ -674,7 +680,8 @@ impl Job {
         let (sha1, size) = expected_copy(stored)?;
         let key = stored.item.new_media_key.as_deref().ok_or(JobError::Attention("local_storage"))?;
         // The accounting can appear a little after the item itself.
-        let row = self.wait_for_item(key, |item| item.quota != QuotaState::Unknown).await?;
+        let known = stored.item.options.checks > 0;
+        let row = self.wait_for_item(key, |item| !known || item.quota != QuotaState::Unknown).await?;
         let listed = judge_replacement(row.as_ref(), &dedup_of(&sha1), size);
         // A second, independent question that no local index can answer.
         let found = self.api.find_by_hash(&sha1).await?;
@@ -690,6 +697,8 @@ impl Job {
                 self.hub.db.add_history(&stored.account, "quota_charged", name, bytes)?;
                 "quota_charged"
             }
+            // Only its arrival was asked for.
+            Verdict::Unknown if stored.item.options.checks == 0 => return Ok(()),
             Verdict::Unknown => "quota_unknown",
             Verdict::NotIndexed => "blocked_replacement_missing",
             Verdict::Unavailable => "replacement_unavailable",
@@ -834,6 +843,7 @@ impl Job {
             kept: item.options.keep_in.is_none()
                 || item.kept_file.as_ref().is_some_and(|file| std::fs::metadata(file).is_ok_and(|m| m.len() == item.original.size_bytes)),
             authorized,
+            checks: item.options.checks,
             first_check: item.first_check,
             second_check: item.second_check,
             settle_ms: self.settle_ms(),

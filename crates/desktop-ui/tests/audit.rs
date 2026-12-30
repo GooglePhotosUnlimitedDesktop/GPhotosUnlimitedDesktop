@@ -18,7 +18,20 @@ fn is_control(element: &ElementSnapshot) -> bool {
     use Role::*;
     matches!(
         element.role(),
-        Some(Button | CheckBox | Switch | Tab | RadioButton | MenuItem | MenuItemCheckBox | ComboBox | TextInput | SearchInput | Link)
+        Some(
+            Button
+                | CheckBox
+                | Switch
+                | Slider
+                | Tab
+                | RadioButton
+                | MenuItem
+                | MenuItemCheckBox
+                | ComboBox
+                | TextInput
+                | SearchInput
+                | Link
+        )
     )
 }
 
@@ -101,7 +114,9 @@ fn fits(width: f32, height: f32, cx: &mut TestAppContext) {
         screen.go(cx, Destination::Recovery);
         screen.click(cx, "scan");
         screen.settle(cx);
-        screen.click(cx, "trash");
+        // The first level has the most to say.
+        screen.click(cx, "level");
+        cx.simulate_keystrokes(screen.window, "home");
         let here = screen.update(cx, |window, _| faults(window));
         found.extend(here.into_iter().map(|fault| format!("{language:?} the found items: {fault}")));
         // Its list is usable, not squeezed out by what is above it.

@@ -138,7 +138,7 @@ impl Hub {
                 let (state, note) = (stored.state, stored.note.clone());
                 self.db.advance_recovery(&mut stored, state, note.as_deref())?;
             }
-            if stored.state != RecoveryState::Completed || stored.item.new_quota != QuotaState::Free {
+            if stored.state != RecoveryState::Completed || matches!(stored.item.new_quota, QuotaState::Charged(_)) {
                 continue; // Reported before.
             }
             stored.item.new_quota = quota;

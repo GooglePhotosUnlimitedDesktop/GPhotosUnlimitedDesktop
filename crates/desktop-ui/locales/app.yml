@@ -886,8 +886,8 @@ recovery.trial_needed:
   en: "The next recovery starts with one trial item. The others wait until its copy proves to be free."
   pt-BR: "A próxima recuperação começa com um item de teste. Os outros esperam até a cópia dele se mostrar gratuita."
 recovery.watch:
-  en: "Every copy is checked twice. If one is charged, only that item stops: its old item stays, or comes back from the trash. After 3 failures in a row, or 3 copies charged later, recovery stops for the account."
-  pt-BR: "Cada cópia é conferida duas vezes. Se uma for cobrada, só esse item é interrompido: o antigo continua na biblioteca ou volta da lixeira. Depois de 3 falhas seguidas, ou de 3 cópias cobradas mais tarde, a recuperação é interrompida nesta conta."
+  en: "If a copy is charged, only that item stops: its old item stays, or comes back from the trash. After 3 failures in a row, or 3 copies charged later, recovery stops for the account."
+  pt-BR: "Se uma cópia for cobrada, só esse item é interrompido: o antigo continua na biblioteca ou volta da lixeira. Depois de 3 falhas seguidas, ou de 3 cópias cobradas mais tarde, a recuperação é interrompida nesta conta."
 recovery.tab_find:
   en: "Find"
   pt-BR: "Encontrar"
@@ -904,8 +904,8 @@ recovery.step_2:
   en: "You choose the items. Each one is downloaded and compared with Google's fingerprint of it."
   pt-BR: "Você escolhe os itens. Cada um é baixado e comparado com a impressão digital do Google."
 recovery.step_3:
-  en: "A new copy is uploaded, found again on the server and checked for its cost, twice."
-  pt-BR: "Uma nova cópia é enviada, localizada no servidor e tem o custo conferido duas vezes."
+  en: "A new copy is uploaded, found again on the server and checked as often as you choose."
+  pt-BR: "Uma nova cópia é enviada, localizada no servidor e conferida quantas vezes você escolher."
 recovery.step_4:
   en: "Albums, favorite, archive and caption are restored on the copy."
   pt-BR: "Álbuns, favorito, arquivamento e legenda são refeitos na cópia."
@@ -954,18 +954,27 @@ recovery.deep:
 recovery.deep_hint:
   en: "Downloads the uploaded copy and compares it. Uses more traffic."
   pt-BR: "Baixa a cópia enviada e compara. Consome mais tráfego."
-recovery.trash:
-  en: "Automatic, up to the trash"
-  pt-BR: "Automático, até a lixeira"
-recovery.trash_hint:
-  en: "Uploads, checks the cost twice and compares every byte. Only then the old item goes to the trash, without asking for each one. On any error or doubt it stays. Only for this selection."
-  pt-BR: "Envia, confere a cota duas vezes e compara byte a byte. Só então o antigo vai para a lixeira, sem perguntar um por um. Com qualquer erro ou dúvida, ele fica. Vale só para esta seleção."
-recovery.forever:
-  en: "Delete old items forever (sensitive)"
-  pt-BR: "Excluir antigos de vez (sensível)"
-recovery.forever_hint:
-  en: "After the trash, deletes only these old items from Google Photos. Turns on the automatic mode too."
-  pt-BR: "Depois da lixeira, exclui do Google Fotos só estes itens antigos. Liga também o modo automático."
+recovery.level:
+  en: "Mode %{n} of %{total}"
+  pt-BR: "Modo %{n} de %{total}"
+recovery.level_hint:
+  en: "The files on this computer are always deleted at the end. In every mode, the first item gets both checks, and on any error the old one stays. Only for this selection."
+  pt-BR: "Os arquivos neste computador são sempre apagados no fim. Em todos os modos, o primeiro item passa pelas 2 conferências e, com qualquer erro, o antigo fica. Vale só para esta seleção."
+recovery.checks_0:
+  en: "Downloads, uploads and confirms that the whole copy arrived. It is not compared again, and nobody looks whether Google charges it."
+  pt-BR: "Baixa, envia e confirma que a cópia inteira chegou. Ela não é comparada de novo, e não se confere se o Google a cobra."
+recovery.checks_1:
+  en: "Downloads, uploads, compares the copy byte by byte and checks its cost once."
+  pt-BR: "Baixa, envia, compara a cópia byte a byte e confere a cota 1 vez."
+recovery.checks_2:
+  en: "Downloads, uploads, compares the copy byte by byte and checks its cost twice, with a pause in between."
+  pt-BR: "Baixa, envia, compara a cópia byte a byte e confere a cota 2 vezes, com uma pausa entre elas."
+recovery.end_forever:
+  en: "Then the old item is deleted from Google Photos forever."
+  pt-BR: "Depois, exclui o item antigo do Google Fotos de vez."
+recovery.end_trash:
+  en: "Then the old item goes to the trash of Google Photos."
+  pt-BR: "Depois, o item antigo vai para a lixeira do Google Fotos."
 recovery.forever_warning:
   en: "There is no way to get them back. Only the uploaded copies remain."
   pt-BR: "Não há como trazê-los de volta. Só as cópias enviadas permanecem."
@@ -991,11 +1000,8 @@ recovery.start_review:
   en: "Old items stay until you review and approve each result."
   pt-BR: "Os itens antigos ficam até você revisar e aprovar cada resultado."
 recovery.start_trash:
-  en: "It runs by itself to the end. An old item goes to the trash only when its copy is in Google Photos, compared byte by byte, with every detail, and confirmed as free twice. It is checked once more after that. On any error or doubt the old item stays in the library and the next item is tried. Only after 3 failures in a row does everything stop, so that charged copies do not fill your storage."
-  pt-BR: "Roda sozinho até o fim. Um item antigo só vai para a lixeira quando a cópia dele está no Google Fotos, conferida byte a byte, com todos os detalhes e confirmada como gratuita duas vezes. Depois disso ela é conferida mais uma vez. Com qualquer erro ou dúvida, o antigo fica na biblioteca e o próximo item é tentado. A recuperação só é interrompida depois de 3 falhas seguidas, para que cópias cobradas não ocupem seu espaço."
-recovery.start_forever:
-  en: "Once every check passes, the old items go to the trash and are then DELETED FOREVER, without review. This cannot be undone. The temporary files on this computer are removed too."
-  pt-BR: "Quando todas as conferências passarem, os itens antigos vão para a lixeira e depois são EXCLUÍDOS DE VEZ, sem revisão. Isso não pode ser desfeito. Os arquivos temporários neste computador também são apagados."
+  en: "On any error or doubt the old item stays in the library and the next item is tried. Only after 3 failures in a row does everything stop, so that charged copies do not fill your storage."
+  pt-BR: "Com qualquer erro ou dúvida, o antigo fica na biblioteca e o próximo item é tentado. A recuperação só é interrompida depois de 3 falhas seguidas, para que cópias cobradas não ocupem seu espaço."
 recovery.start_forever_accept:
   en: "Start and delete forever"
   pt-BR: "Iniciar e excluir de vez"
