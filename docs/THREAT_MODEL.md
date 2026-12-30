@@ -10,6 +10,7 @@ privacy of file names and metadata.
 | Threat | Answer |
 | --- | --- |
 | Credential theft from disk | Only in the operating system's store; never in files or logs |
+| Session in the sign-in window read by another program | Random port on this computer only, open only during the sign-in; the profile is deleted. A program of the same user can still reach it |
 | Token sent to another host | Fixed hosts, no redirects, verified TLS also through a proxy |
 | Hostile or changed server answers | Strict decoding, size limits, checked download hosts |
 | File names that escape the folder | Names are sanitized; reserved Windows names are changed |

@@ -48,10 +48,22 @@ fn faults(window: &Window) -> Vec<String> {
     let area = Bounds::new(gpui_kit::point(px(0.), px(0.)), window.viewport_size());
     let all = controls(window);
     let mut found = Vec::new();
-    // What is scrolled behind the edge of the found items is not there to see.
-    let scrolled = ElementId::from("recovery-plan");
-    let edge = window.try_find(scrolled.clone()).map(|area| area.bounds());
-    let seen = |e: &ElementSnapshot| edge.filter(|_| e.path().contains(&scrolled)).map_or(e.bounds(), |edge| e.bounds().intersect(&edge));
+    // What is scrolled behind the edge of what holds it is not there to see.
+    let scrolled = ["recovery-plan", "page-body", "navigation", "list"].map(ElementId::from);
+    let edges: Vec<_> = scrolled.iter().filter_map(|id| Some((id, window.try_find(id.clone())?.bounds()))).collect();
+    let seen =
+        |e: &ElementSnapshot| edges.iter().filter(|(id, _)| e.path().contains(id)).fold(e.bounds(), |seen, (_, edge)| seen.intersect(edge));
+    // A list has room for some rows, all of it on the page, and no column beside it.
+    if let Some(list) = window.try_find("list").map(|list| list.bounds()) {
+        if list.size.height < px(100.) || list.size.width < area.size.width * 0.5 {
+            found.push(format!("squeezed list {list:?}"));
+        }
+        for one in window.elements().iter().filter(|e| e.role() == Some(Role::ColumnHeader)) {
+            if one.bounds().right() > list.right() + px(1.) || one.bounds().left() < list.left() - px(1.) {
+                found.push(format!("column beside the table {:?} {:?} in {list:?}", one.label(), one.bounds()));
+            }
+        }
+    }
     // Scrolling down shows what is below, but nothing shows what is beside the window.
     for lost in window.elements().iter().filter(|e| is_control(e) && !is_table(e) && !e.visible()) {
         if lost.bounds().left() >= area.right() - px(8.) || lost.bounds().right() <= px(8.) {
@@ -138,6 +150,52 @@ fn fits(width: f32, height: f32, cx: &mut TestAppContext) {
     text::set_language(Language::English);
     screen.close(cx);
     assert!(found.is_empty(), "{width} x {height}:\n{}", found.join("\n"));
+}
+
+/// Every page at every size, in a window that the user resizes.
+fn fits_sizes(sizes: &[(f32, f32)], cx: &mut TestAppContext) {
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::sized(cx, 1280., 900., rich);
+    queue_some(&screen);
+    let mut found = Vec::new();
+    // The longest words, and three scripts.
+    for (language, layout) in [(Language::German, "2"), (Language::Russian, "0"), (Language::Japanese, "1")] {
+        screen.world.hub.update_settings(|settings| settings.language = language).unwrap();
+        cx.simulate_window_resize(screen.window, gpui_kit::size(px(1280.), px(900.)));
+        screen.settle(cx);
+        screen.go(cx, Destination::Library);
+        screen.click(cx, layout);
+        for (width, height) in sizes {
+            cx.simulate_window_resize(screen.window, gpui_kit::size(px(*width), px(*height)));
+            for page in Destination::ALL {
+                screen.go(cx, page);
+                screen.settle(cx);
+                let here = screen.update(cx, |window, _| faults(window));
+                found.extend(here.into_iter().map(|fault| format!("{width} x {height} {language:?} {page:?} {fault}")));
+            }
+        }
+    }
+    text::set_language(Language::English);
+    screen.close(cx);
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// 140p, 240p and phones, upright and on their side.
+#[gpui_kit::test]
+fn every_page_fits_tiny_screens_and_phones(cx: &mut TestAppContext) {
+    fits_sizes(&[(256., 144.), (320., 240.), (360., 640.), (390., 844.), (640., 360.), (844., 390.)], cx);
+}
+
+/// Tablets and notebooks, HD and Full HD.
+#[gpui_kit::test]
+fn every_page_fits_tablets_and_notebooks(cx: &mut TestAppContext) {
+    fits_sizes(&[(600., 960.), (768., 1024.), (1024., 768.), (1280., 720.), (1366., 768.), (1920., 1080.)], cx);
+}
+
+/// 2K, ultrawide, 4K, 5K and 8K without scaling, where everything is smallest.
+#[gpui_kit::test]
+fn every_page_fits_big_screens(cx: &mut TestAppContext) {
+    fits_sizes(&[(2560., 1440.), (3440., 1440.), (3840., 2160.), (5120., 2880.), (7680., 4320.)], cx);
 }
 
 #[gpui_kit::test]
@@ -248,7 +306,7 @@ fn rich(world: &fake::World) {
 }
 
 /// These would change this computer or reach the network.
-const OUTSIDE: [&str; 2] = ["autostart", "check-updates"];
+const OUTSIDE: [&str; 3] = ["autostart", "check-updates", "browser-sign-in"];
 
 /// The frame around the page, which every page has.
 const FRAME: [&str; 18] = [

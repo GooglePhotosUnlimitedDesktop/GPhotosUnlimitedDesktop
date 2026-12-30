@@ -333,6 +333,21 @@ accounts.added:
 accounts.risk:
   en: "This uses an interface that Google does not document or support for other applications. Use it at your own risk, and try it first with an account you can afford to lose."
   pt-BR: "Isto usa uma interface que o Google não documenta nem oferece a outros aplicativos. Use por sua conta e risco e experimente primeiro com uma conta que você possa perder."
+accounts.browser:
+  en: "Sign in with Google"
+  pt-BR: "Entrar com o Google"
+accounts.browser_waiting:
+  en: "Waiting for the browser"
+  pt-BR: "Aguardando o navegador"
+accounts.browser_hint:
+  en: "Opens Google's page in a separate window of Chrome, Edge or another browser of this computer. Sign in there and select \"I agree\": the window closes by itself and the account appears here. The program does not see your password, and what the window kept is deleted."
+  pt-BR: "Abre a página do Google em uma janela separada do Chrome, do Edge ou de outro navegador deste computador. Entre na conta e selecione \"Concordo\": a janela fecha sozinha e a conta aparece aqui. O programa não vê sua senha, e o que a janela guardou é apagado."
+accounts.by_hand:
+  en: "Do it by hand"
+  pt-BR: "Fazer manualmente"
+accounts.by_hand_hide:
+  en: "Hide the steps"
+  pt-BR: "Ocultar os passos"
 accounts.step_open:
   en: "Open Google's sign-in page in your browser and sign in."
   pt-BR: "Abra a página de login do Google no navegador e entre na conta."
@@ -957,6 +972,45 @@ recovery.deep_hint:
 recovery.level:
   en: "Mode %{n} of %{total}"
   pt-BR: "Modo %{n} de %{total}"
+recovery.pace_fast:
+  en: "Fastest: each item is downloaded once and uploaded once."
+  pt-BR: "Mais rápido: cada item é baixado uma vez e enviado uma vez."
+recovery.pace_middle:
+  en: "In between: the copy is also downloaded again, to compare it."
+  pt-BR: "Intermediário: a cópia também é baixada de novo, para comparar."
+recovery.pace_slow:
+  en: "Slowest: the copy is downloaded again, and the second check waits %{wait}."
+  pt-BR: "Mais lento: a cópia é baixada de novo e a segunda conferência espera %{wait}."
+recovery.pace_wait:
+  en: "Slow: the second check waits %{wait}. The copy is not downloaded again."
+  pt-BR: "Lento: a segunda conferência espera %{wait}. A cópia não é baixada de novo."
+recovery.time:
+  en: "Estimated time"
+  pt-BR: "Tempo estimado"
+recovery.time_unknown:
+  en: "Measure the connection to see how long each mode takes."
+  pt-BR: "Meça a conexão para ver quanto tempo cada modo leva."
+recovery.time_about:
+  en: "About %{time} for %{n} {item|items} (%{size}) in this mode."
+  pt-BR: "Cerca de %{time} para %{n} {item|itens} (%{size}) neste modo."
+recovery.time_modes:
+  en: "Modes 1 and 2: %{fast}. Modes 3 and 4: %{middle}. Modes 5 to 7: %{slow}."
+  pt-BR: "Modos 1 e 2: %{fast}. Modos 3 e 4: %{middle}. Modos 5 a 7: %{slow}."
+recovery.measured:
+  en: "Download %{down}, upload %{up}, answer in %{ms} ms. Measured %{at}."
+  pt-BR: "Download %{down}, envio %{up}, resposta em %{ms} ms. Medido em %{at}."
+recovery.time_rough:
+  en: "This is an estimate. Your network and Google's limits can make it longer, and your own review is not included."
+  pt-BR: "É uma estimativa. Sua rede e os limites do Google podem aumentar o tempo, e a sua revisão não está incluída."
+recovery.measure:
+  en: "Measure connection"
+  pt-BR: "Medir conexão"
+recovery.measuring:
+  en: "Measuring"
+  pt-BR: "Medindo"
+recovery.measure_hint:
+  en: "Takes a few seconds and moves about 64 MB each way at most, only with Google Photos. Nothing is added to the library."
+  pt-BR: "Leva alguns segundos e usa no máximo cerca de 64 MB em cada direção, só com o Google Fotos. Nada é adicionado à biblioteca."
 recovery.level_hint:
   en: "The files on this computer are always deleted at the end. In every mode, the first item gets both checks, and on any error the old one stays. Only for this selection."
   pt-BR: "Os arquivos neste computador são sempre apagados no fim. Em todos os modos, o primeiro item passa pelas 2 conferências e, com qualquer erro, o antigo fica. Vale só para esta seleção."
@@ -1812,6 +1866,9 @@ settings.download_speed:
 settings.speed_hint:
   en: "Such as 5 MB/s."
   pt-BR: "Por exemplo, 5 MB/s."
+settings.number:
+  en: "Number"
+  pt-BR: "Número"
 settings.no_limit:
   en: "No limit"
   pt-BR: "Sem limite"
@@ -2070,6 +2127,24 @@ code.invalid_number:
 code.invalid_size:
   en: "Type a size, such as 20 GB."
   pt-BR: "Digite um tamanho, como 20 GB."
+code.browser_missing:
+  en: "No Chrome, Edge, Brave, Vivaldi or Chromium was found on this computer. Follow the steps by hand."
+  pt-BR: "Nenhum Chrome, Edge, Brave, Vivaldi ou Chromium foi encontrado neste computador. Siga os passos manualmente."
+code.browser_silent:
+  en: "The browser opened but did not answer the program. Follow the steps by hand."
+  pt-BR: "O navegador abriu, mas não respondeu ao programa. Siga os passos manualmente."
+code.browser_closed:
+  en: "The browser window closed before the sign-in was done. Try again, or follow the steps by hand."
+  pt-BR: "A janela do navegador fechou antes de o login terminar. Tente de novo ou siga os passos manualmente."
+code.measure_busy:
+  en: "Transfers are running and would distort the measurement. Pause them or wait until they end."
+  pt-BR: "Há transferências em andamento, e elas distorceriam a medição. Pause ou espere terminarem."
+code.measure_empty:
+  en: "The library is empty here, so there is nothing to measure with. Refresh it first."
+  pt-BR: "A biblioteca está vazia aqui, então não há com o que medir. Atualize primeiro."
+code.measure_failed:
+  en: "No data arrived in time, so there is no measurement. Try again."
+  pt-BR: "Nenhum dado chegou a tempo, então não há medição. Tente de novo."
 code.invalid_proxy:
   en: "Type a proxy address, such as http://localhost:8080."
   pt-BR: "Digite um endereço de proxy, como http://localhost:8080."

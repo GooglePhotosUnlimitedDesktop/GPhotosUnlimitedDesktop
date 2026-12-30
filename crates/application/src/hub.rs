@@ -143,6 +143,8 @@ pub struct Hub {
     pub(crate) running: Mutex<HashMap<i64, RunningJob>>,
     pub(crate) wake: Notify,
     pub(crate) rescan: Notify,
+    /// Ends a sign-in that waits for the browser.
+    pub(crate) give_up: Notify,
     vault: Arc<dyn SecretVault>,
     connector: Arc<dyn Connector>,
     settings: RwLock<GlobalSettings>,
@@ -197,6 +199,7 @@ impl Hub {
             running: Mutex::default(),
             wake: Notify::new(),
             rescan: Notify::new(),
+            give_up: Notify::new(),
             vault,
             connector,
             global_lanes: Lanes::new(&settings.limits),
@@ -213,6 +216,8 @@ impl Hub {
         tokio::spawn(self.clone().run_queue());
         tokio::spawn(self.clone().run_backups());
         let hub = self.clone();
+        tokio::task::spawn_blocking(move || hub.forget_browser_sessions());
+        let hub = self.clone();
         tokio::spawn(async move {
             for profile in hub.profiles().unwrap_or_default().into_iter().filter(|p| !p.needs_sign_in) {
                 let _ = hub.refresh(&profile.id).await;
@@ -223,6 +228,7 @@ impl Hub {
     /// Stops running transfers in an orderly way; they continue next time.
     pub async fn shutdown(&self) {
         *locked(&self.closing) = true;
+        self.stop_browser_sign_in();
         for (_, _, control) in locked(&self.running).values() {
             control.halt(Halt::Shutdown);
         }

@@ -54,7 +54,7 @@ pub fn window_options(cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(1240.), px(800.)), cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(600.), px(560.))),
+        window_min_size: Some(size(px(256.), px(144.))),
         // The name of the desktop entry, which gives the window its icon on Linux.
         app_id: Some(crate::NAME.into()),
         // Drawn by the title bar itself, but read by the taskbar and the window switcher.
@@ -65,6 +65,28 @@ pub fn window_options(cx: &App) -> WindowOptions {
 
 /// Where the large window class of Material 3 starts.
 const LARGE: Pixels = px(1200.);
+/// Below this, in the compact class, the navigation opens over the page.
+const COMPACT: Pixels = px(600.);
+/// Lower windows keep their lines for the page.
+const LOW: Pixels = px(420.);
+
+/// The window classes of Material 3 that the navigation tells apart.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Class {
+    Compact,
+    Medium,
+    Large,
+}
+
+impl Class {
+    fn of(window: &Window) -> Self {
+        match window.viewport_size().width {
+            width if width < COMPACT => Self::Compact,
+            width if width < LARGE => Self::Medium,
+            _ => Self::Large,
+        }
+    }
+}
 
 pub struct Shell {
     destination: Destination,
@@ -73,8 +95,8 @@ pub struct Shell {
     open: HashMap<(Option<AccountId>, Destination), AnyView>,
     /// What the user chose. Unset, it follows the width of the window.
     collapsed: Option<bool>,
-    /// Whether the window was in the large class when last drawn.
-    large: bool,
+    /// The class of the window when last drawn.
+    class: Class,
     look: (Language, ThemeChoice),
     focus: FocusHandle,
 }
@@ -117,7 +139,7 @@ impl Shell {
         // Without any focus the shortcuts would reach nobody.
         cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)).detach();
         let destination = if session.read(cx).profiles.is_empty() { Destination::Accounts } else { Destination::Overview };
-        Self { destination, open: HashMap::new(), collapsed: None, large: true, look, focus }
+        Self { destination, open: HashMap::new(), collapsed: None, class: Class::Large, look, focus }
     }
 
     fn apply_look(&mut self, session: &Entity<Session>, window: &mut Window, cx: &mut Context<Self>) {
@@ -137,6 +159,9 @@ impl Shell {
 
     pub fn go(&mut self, destination: Destination, cx: &mut Context<Self>) {
         self.destination = destination;
+        if self.class == Class::Compact {
+            self.collapsed = None;
+        }
         cx.notify();
     }
 
@@ -169,9 +194,9 @@ impl Shell {
     }
 
     /// Below the large window class of Material 3 the navigation shows only
-    /// icons, until the user says otherwise.
+    /// icons, and in the compact one nothing, until the user says otherwise.
     fn is_collapsed(&self, window: &Window) -> bool {
-        self.collapsed.unwrap_or_else(|| window.viewport_size().width < LARGE)
+        self.collapsed.unwrap_or_else(|| Class::of(window) != Class::Large)
     }
 
     fn toggle_sidebar(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -222,11 +247,36 @@ impl Shell {
             .child(group(t!("nav.group_library").into_owned(), &[Overview, Library, Transfers], cx))
             .child(group(t!("nav.group_move").into_owned(), &[Backup, Downloads, Replicate], cx))
             .child(group(t!("nav.group_tools").into_owned(), &[Recovery, Duplicates, Metadata], cx))
+            // The top bar of a compact window has no room for these.
+            .when(self.class == Class::Compact, |this| {
+                let items = [Settings, About].map(|destination| item(destination, cx));
+                this.child(v_flex().items_start().pt(px(12.)).children(items))
+            })
+    }
+
+    /// The navigation over the page, which takes no clicks meanwhile.
+    fn drawer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let close = cx.listener(|this, _: &MouseDownEvent, _, cx| {
+            this.collapsed = None;
+            cx.notify();
+        });
+        let theme = cx.theme();
+        let (surface, scrim) = (theme.sidebar, theme.overlay);
+        h_flex()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .items_stretch()
+            .occlude()
+            .bg(scrim)
+            .child(div().h_full().flex_shrink_0().bg(surface).child(self.sidebar(false, cx)))
+            .child(div().id("close-navigation").test_support().flex_1().h_full().on_mouse_down(MouseButton::Left, close))
     }
 
     /// The switch of the navigation and the account on one side, what needs
     /// attention, the settings and the program on the other.
-    fn top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn top_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let totals = session(cx).read(cx).totals;
         let waiting = totals.awaiting_review + totals.needs_attention + totals.failed;
         let place = |destination: Destination, cx: &mut Context<Self>| {
@@ -244,20 +294,22 @@ impl Shell {
             .icon(IconName::PanelLeft)
             .tooltip(t!("shell.toggle_sidebar").into_owned())
             .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(window, cx)));
-        let divider = div().w(px(1.)).h(px(24.)).bg(cx.theme().border);
+        let divider = div().w(px(1.)).h(px(24.)).flex_shrink_0().bg(cx.theme().border);
+        let compact = self.class == Class::Compact;
         h_flex()
             .flex_shrink_0()
-            .px(px(16.))
-            .pt(px(8.))
+            .w_full()
+            .px(px(if compact { 8. } else { 16. }))
+            .when(window.viewport_size().height >= LOW, |this| this.pt(px(8.)))
             .justify_between()
-            .child(h_flex().gap(px(8.)).child(toggle).child(divider).child(self.account_switch(cx)))
+            .child(h_flex().flex_1().min_w_0().gap(px(8.)).child(toggle).child(divider).child(self.account_switch(cx)))
             .child(
                 h_flex()
+                    .flex_shrink_0()
                     .gap(px(8.))
-                    .children(updates::button(cx))
+                    .children(updates::button(crate::widgets::tight(window), cx))
                     .child(doctor)
-                    .child(place(Destination::Settings, cx))
-                    .child(place(Destination::About, cx)),
+                    .when(!compact, |this| this.child(place(Destination::Settings, cx)).child(place(Destination::About, cx))),
             )
     }
 
@@ -273,10 +325,10 @@ impl Shell {
             if alert { "!".into() } else { label.chars().next().map(|first| first.to_uppercase().to_string()).unwrap_or_default() };
         let (color, on_color) = if alert { (theme.danger, theme.danger_foreground) } else { (theme.primary, theme.primary_foreground) };
         let avatar = h_flex().size(px(32.)).flex_shrink_0().justify_center().rounded(px(16.)).bg(color).text_color(on_color).child(initial);
-        let button = KitButton::new("account").ghost().rounded(px(24.)).h(px(48.)).accessibility_label(label.clone());
+        let button = KitButton::new("account").ghost().min_w_0().rounded(px(24.)).h(px(48.)).accessibility_label(label.clone());
         let caret = Icon::new(IconName::ChevronDown).with_size(px(20.));
-        let name = div().max_w(px(260.)).truncate().font_medium().child(label);
-        let button = button.px(px(8.)).child(h_flex().gap(px(12.)).child(avatar).child(name).child(caret));
+        let name = div().min_w_0().max_w(px(260.)).truncate().font_medium().child(label);
+        let button = button.px(px(8.)).child(h_flex().min_w_0().gap(px(12.)).child(avatar).child(name).child(caret));
         button.dropdown_menu(move |menu, _, _| {
             let menu = profiles.iter().fold(menu.min_w(px(220.)), |menu, profile| {
                 let (id, session) = (profile.id.clone(), session.clone());
@@ -296,6 +348,8 @@ impl Shell {
         let running = state.live.running.iter().filter(|r| !r.parked).count() as u64;
         h_flex()
             .h(px(26.))
+            .overflow_hidden()
+            .whitespace_nowrap()
             .flex_shrink_0()
             .px(px(12.))
             .gap(px(16.))
@@ -354,10 +408,11 @@ impl Focusable for Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let large = window.viewport_size().width >= LARGE;
-        if large != self.large {
-            (self.large, self.collapsed) = (large, None);
+        let class = Class::of(window);
+        if class != self.class {
+            (self.class, self.collapsed) = (class, None);
         }
+        let compact = class == Class::Compact;
         let collapsed = self.is_collapsed(window);
         let page = self.page(window, cx);
         let go = |destination| move |this: &mut Self, cx: &mut Context<Self>| this.go(destination, cx);
@@ -380,24 +435,32 @@ impl Render for Shell {
                     h_flex()
                         .gap(px(8.))
                         .child(img(if cx.theme().is_dark() { LOGO_FOR_DARK } else { LOGO_FOR_LIGHT }).size(px(18.)).flex_shrink_0())
-                        .child(div().text_size(px(14.)).font_medium().child(crate::NAME)),
+                        .min_w_0()
+                        .child(div().min_w_0().truncate().text_size(px(14.)).font_medium().child(crate::NAME)),
                 ),
             )
             .child(
                 // The page is one rounded surface on top of the navigation.
-                h_flex().flex_1().min_h_0().items_stretch().child(self.sidebar(collapsed, cx)).child(
-                    div().flex_1().min_w_0().h_full().pr(px(8.)).child(
-                        v_flex()
-                            .size_full()
-                            .rounded(cx.theme().radius_lg)
-                            .overflow_hidden()
-                            .bg(cx.theme().background)
-                            .child(self.top_bar(cx))
-                            .child(div().flex_1().min_h_0().child(page)),
-                    ),
-                ),
+                h_flex()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .items_stretch()
+                    .when(!compact, |this| this.child(self.sidebar(collapsed, cx)))
+                    .child(
+                        div().flex_1().min_w_0().h_full().when(!compact, |this| this.pr(px(8.))).child(
+                            v_flex()
+                                .size_full()
+                                .rounded(cx.theme().radius_lg)
+                                .overflow_hidden()
+                                .bg(cx.theme().background)
+                                .child(self.top_bar(window, cx))
+                                .child(div().flex_1().min_h_0().child(page)),
+                        ),
+                    )
+                    .when(compact && !collapsed, |this| this.child(self.drawer(cx))),
             )
-            .child(self.status_line(cx))
+            .when(window.viewport_size().height >= LOW, |this| this.child(self.status_line(cx)))
     }
 }
 

@@ -1,9 +1,9 @@
-use crate::grid::{Grid, Order, View, table};
+use crate::grid::{Fit, Grid, Order, View, table};
 use crate::material::{Button, dialog_actions, dialog_surface, dialog_title, text_field};
 use crate::pages::duplicates::follow;
 use crate::services;
 use crate::text;
-use crate::widgets::{Page, Tone, a_folder, announce_saved, choice, empty, note, pick, save_as, setting, some_files, status};
+use crate::widgets::{Page, Tone, a_folder, announce_saved, choice, empty, note, pick, rest, save_as, setting, some_files, status, tight};
 use application::{CorrectionPlan, HubError, Progress};
 use chrono::NaiveDateTime;
 use gpui_kit::assets::IconName;
@@ -35,15 +35,16 @@ fn view() -> View<LocalMetadata> {
     let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width)).sortable();
     View {
         columns: vec![
-            column("name", 240.),
+            column("name", 180.),
             column("taken", 140.),
-            column("issues", 320.),
+            column("issues", 200.),
             column("camera", 180.),
             column("place", 160.),
             column("dimensions", 110.),
             column("size", 90.),
-            column("folder", 320.),
+            column("folder", 200.),
         ],
+        fit: Fit { wide: &[0, 2, 7], leave: &[4, 5, 3, 7, 6, 1, 2], stay: &[], named: &[] },
         key: |row| row.path.to_string_lossy().into_owned(),
         text: |row, column| match column {
             0 => row.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -65,6 +66,7 @@ fn view() -> View<LocalMetadata> {
             6 => Order::Number(row.size as i64),
             _ => Order::Text(row.path.to_string_lossy().to_lowercase()),
         },
+        mark: None,
         draw: Some(|row, column, _, cx| {
             let words = Some(issues(row)).filter(|words| column == 2 && !words.is_empty())?;
             let icon = Icon::new(Tone::Warning.icon()).small().text_color(Tone::Warning.color(cx));
@@ -230,7 +232,7 @@ impl Metadata {
 }
 
 impl Render for Metadata {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rows = self.files.read(cx).delegate();
         let (total, chosen) = (rows.rows().len(), rows.checked_count());
         let body = if let Some(progress) = &self.reading {
@@ -250,8 +252,10 @@ impl Render for Metadata {
             let bar = h_flex()
                 .px(px(24.))
                 .py(px(8.))
-                .gap(px(8.))
-                .child(div().flex_1().child(note(
+                .flex_wrap()
+                .gap_x(px(8.))
+                .gap_y(px(16.))
+                .child(div().flex_1().min_w(px(160.)).child(note(
                     text::counted(&t!("metadata.count", n = text::count(total as u64), chosen = text::count(chosen as u64))),
                     cx,
                 )))
@@ -264,7 +268,11 @@ impl Render for Metadata {
                 .child(button("correct").disabled(chosen == 0).on_click(cx.listener(|this, _, window, cx| this.ask_correction(window, cx))))
                 .child(button("share").disabled(chosen == 0).on_click(cx.listener(|this, _, window, cx| this.ask_share(window, cx))))
                 .child(button("export").on_click(cx.listener(|this, _, window, cx| this.export(window, cx))));
-            v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(table(&self.files))).into_any_element()
+            v_flex()
+                .map(|this| if tight(window) { this.w_full() } else { this.size_full() })
+                .child(bar)
+                .child(rest(window).child(table(&self.files, cx)))
+                .into_any_element()
         };
         let busy = self.reading.is_some();
         Page::filled(t!("nav.metadata"), body)
@@ -376,7 +384,7 @@ impl Render for CorrectionForm {
                 cx.notify();
             });
         });
-        let wide = |state: &Entity<InputState>| div().w(px(230.)).child(text_field(state));
+        let wide = |state: &Entity<InputState>| div().w(px(230.)).max_w_full().child(text_field(state));
         v_flex()
             .gap(px(4.))
             .child(setting(t!("metadata.source"), "", source, cx))

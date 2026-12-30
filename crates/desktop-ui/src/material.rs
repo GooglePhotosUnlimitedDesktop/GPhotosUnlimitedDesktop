@@ -372,10 +372,10 @@ pub fn checkbox(
 }
 
 /// A checkbox in a row of a table, which is lower than the area it answers in.
-/// As high as a line of text, it stays centered instead of cut, and it never
+/// As high as the text beside it, it stays centered instead of cut, and it never
 /// takes the clicks of the rows next to it.
-pub fn row_checkbox(checkbox: MaterialCheckbox) -> Div {
-    div().w(px(48.)).h(px(24.)).flex_shrink_0().overflow_hidden().flex().items_center().child(div().flex_shrink_0().child(checkbox))
+pub fn row_checkbox(checkbox: MaterialCheckbox, height: Pixels) -> Div {
+    div().w(px(48.)).h(height).flex_shrink_0().overflow_hidden().flex().items_center().child(div().flex_shrink_0().child(checkbox))
 }
 
 /// What a row of a table shows, centered on its checkbox.

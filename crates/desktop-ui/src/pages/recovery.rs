@@ -1,4 +1,4 @@
-use crate::grid::{Grid, Order, View, table};
+use crate::grid::{Fit, Grid, Order, View, table};
 use crate::material::{Button, Tabs};
 use crate::pages::accounts::mode_name;
 use crate::pages::proof;
@@ -9,12 +9,12 @@ use crate::shell::GoSettings;
 use crate::text;
 use crate::widgets::{
     Page, Question, Tone, a_folder, ask, choice, figure, figures, filter_choice, note, notice, pick, setting, status, switch_setting,
-    toggle,
+    tight, toggle,
 };
 use application::{RecoveryPlan, RecoveryStatus, plan_totals};
 use domain::{
-    AccountId, Ineligible, MediaItem, MediaKind, QuotaCheck, RecoveryOptions, RecoveryState, StorageMode, TransferPayload, TransferState,
-    Verdict,
+    AccountId, Connection, Ineligible, MediaItem, MediaKind, QuotaCheck, RecoveryOptions, RecoveryState, StorageMode, TransferPayload,
+    TransferState, Verdict,
 };
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::slider::{SliderEvent, SliderState};
@@ -76,6 +76,9 @@ pub struct Recovery {
     kind: Option<MediaKind>,
     options: RecoveryOptions,
     level: Entity<SliderState>,
+    /// What the connection did when it was last measured.
+    connection: Option<Connection>,
+    measuring: bool,
     /// The level deletes forever and the user did not agree to that yet.
     unconfirmed: bool,
     /// How often the slider moved.
@@ -144,6 +147,18 @@ fn checks_text(options: &RecoveryOptions) -> String {
     text::dynamic("recovery", &format!("checks_{}", options.checks.min(2)))
 }
 
+/// How this mode compares with the others in time, and why.
+fn pace_text(options: &RecoveryOptions, settle: std::time::Duration) -> String {
+    let wait = text::duration(settle.as_secs());
+    match (options.checks, options.deep_verify) {
+        (0, _) => t!("recovery.pace_fast"),
+        (1, _) => t!("recovery.pace_middle"),
+        (_, true) => t!("recovery.pace_slow", wait = wait),
+        (_, false) => t!("recovery.pace_wait", wait = wait),
+    }
+    .into_owned()
+}
+
 fn ending_text(options: &RecoveryOptions) -> String {
     let ending = match (options.trash_authorized, options.delete_forever) {
         (true, true) => t!("recovery.end_forever"),
@@ -156,7 +171,8 @@ fn ending_text(options: &RecoveryOptions) -> String {
 fn items_view() -> View<MediaItem> {
     let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width)).sortable();
     View {
-        columns: vec![column("name", 320.), column("charged", 110.), column("size", 110.), column("kind", 90.), column("taken", 150.)],
+        columns: vec![column("name", 180.), column("charged", 110.), column("size", 110.), column("kind", 90.), column("taken", 150.)],
+        fit: Fit { wide: &[0], leave: &[4, 3, 2, 1], stay: &[], named: &[2] },
         key: |item| item.media_key.clone(),
         text: |item, column| match column {
             0 => item.file_name.clone(),
@@ -172,6 +188,7 @@ fn items_view() -> View<MediaItem> {
             3 => Order::Text(item.kind.as_str().into()),
             _ => Order::Number(item.taken_at_ms),
         },
+        mark: None,
         draw: None,
     }
 }
@@ -184,14 +201,15 @@ fn jobs_view() -> View<Job> {
     }
     View {
         columns: vec![
-            column("name", 220.),
-            column("state", 260.),
+            column("name", 180.),
+            column("state", 180.),
             Column::new("proof", text::dynamic("column", "proof")).width(px(110.)),
-            column("first_check", 190.),
-            column("second_check", 190.),
+            column("first_check", 160.),
+            column("second_check", 160.),
             column("charged", 100.),
             column("updated", 140.),
         ],
+        fit: Fit { wide: &[0, 1, 3, 4], leave: &[6, 5, 4, 3, 1], stay: &[2], named: &[3, 4, 5, 6] },
         key: |job| job.stored.id.to_string(),
         text: |job, column| match column {
             0 => job.stored.item.original.file_name.clone(),
@@ -210,6 +228,7 @@ fn jobs_view() -> View<Job> {
             5 => Order::Number(job.stored.item.original.quota.charged_bytes() as i64),
             _ => Order::Number(job.stored.updated_at_ms),
         },
+        mark: Some(|job| (1, job_tone(job.stored.state))),
         draw: Some(|job, column, _, cx| match column {
             1 => Some(drawn(job_tone(job.stored.state), job.state_text(), cx)),
             2 => {
@@ -270,6 +289,8 @@ impl Recovery {
             kind: None,
             options,
             level,
+            connection: None,
+            measuring: false,
             unconfirmed: false,
             moves: 0,
             status: None,
@@ -292,11 +313,12 @@ impl Recovery {
             let stored = hub.db().recovery_items(&account, LIMIT)?;
             let keep_in = hub.db().account_settings(&account)?.keep_originals_in;
             let jobs: Vec<_> = stored.into_iter().map(|stored| Job { transfer: transfers.remove(&stored.id), stored }).collect();
-            Ok((hub.recovery_status(&account)?, hub.db().recovery_counts(&account)?, jobs, keep_in))
+            Ok((hub.recovery_status(&account)?, hub.db().recovery_counts(&account)?, jobs, keep_in, hub.connection(&account)?))
         };
-        services::read(window, cx, read, move |this, (status, counts, jobs, keep_in), _, cx| {
+        services::read(window, cx, read, move |this, (status, counts, jobs, keep_in, connection), _, cx| {
             let _reading = reading;
             this.options.keep_in = keep_in;
+            this.connection = connection;
             this.status = Some(status);
             this.counts = counts;
             this.jobs.update(cx, |grid, cx| {
@@ -584,8 +606,67 @@ impl Recovery {
         });
     }
 
+    fn measure(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.measuring = true;
+        cx.notify();
+        let account = self.account.clone();
+        services::run(
+            window,
+            cx,
+            |hub| async move { hub.measure_connection(&account).await },
+            |this, result, window, cx| {
+                this.measuring = false;
+                match result {
+                    Ok(connection) => this.connection = Some(connection),
+                    Err(error) => services::show_error(&error, window, cx),
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    /// About how long the chosen items take in this mode, and in the others.
+    /// Without a choice, everything that can be recovered.
+    fn time(&self, items: u64, size: u64, cx: &mut Context<Self>) -> Div {
+        let settle = std::time::Duration::from_secs(session(cx).read(cx).settings.settle_seconds.into());
+        let proven = self.status.as_ref().is_some_and(|status| status.validation.is_some());
+        let button = Button::new("measure")
+            .label(if self.measuring { t!("recovery.measuring") } else { t!("recovery.measure") }.into_owned())
+            .loading(self.measuring)
+            .disabled(self.measuring)
+            .on_click(cx.listener(|this, _, window, cx| this.measure(window, cx)));
+        let words = v_flex().gap(px(8.)).child(div().font_medium().child(t!("recovery.time").into_owned()));
+        let words = match &self.connection {
+            None => words.child(note(t!("recovery.time_unknown"), cx)),
+            Some(connection) => {
+                let time =
+                    |options: &RecoveryOptions| text::duration(connection.recovery_time(options, items, size, settle, proven).as_secs());
+                let at = |level: u8| {
+                    let mut options = self.options.clone();
+                    options.set_level(level);
+                    time(&options)
+                };
+                let about = t!("recovery.time_about", time = time(&self.options), n = text::count(items), size = text::bytes(size));
+                let others = t!("recovery.time_modes", fast = at(1), middle = at(3), slow = at(5));
+                let measured = t!(
+                    "recovery.measured",
+                    down = text::speed(connection.download),
+                    up = text::speed(connection.upload),
+                    ms = text::count(connection.round_trip_ms),
+                    at = text::date_time(connection.at_ms)
+                );
+                words
+                    .when(items > 0, |this| this.child(div().child(text::counted(&about))).child(note(others, cx)))
+                    .child(note(measured, cx))
+                    .child(note(t!("recovery.time_rough"), cx))
+            }
+        };
+        words.child(h_flex().child(button)).child(note(t!("recovery.measure_hint"), cx))
+    }
+
     /// How much is checked, and what becomes of the old items.
     fn levels(&self, cx: &App) -> Div {
+        let settle = std::time::Duration::from_secs(session(cx).read(cx).settings.settle_seconds.into());
         let level = self.options.level();
         let title = t!("recovery.level", n = level, total = RecoveryOptions::LEVELS).into_owned();
         let slider = MaterialSlider::new(&self.level, title.clone()).id("level-slider").appearance(SliderAppearance::Classic).stops(true);
@@ -597,6 +678,7 @@ impl Recovery {
             } else {
                 SliderColor::Primary
             })))
+            .child(status(Tone::Plain, pace_text(&self.options, settle), cx))
             .child(note(checks_text(&self.options), cx).text_color(cx.theme().foreground))
             .child(note(ending_text(&self.options), cx).text_color(cx.theme().foreground))
             .when(self.options.delete_forever, |this| this.child(notice(Tone::Warning, t!("recovery.forever_warning"), cx)))
@@ -629,11 +711,14 @@ impl Recovery {
             .child(figure(text::count(eligible), t!("recovery.eligible"), cx))
             .child(figure(text::bytes(chosen_bytes), t!("recovery.chosen_size"), cx))
             .child(figure(text::count(chosen), t!("recovery.chosen"), cx));
+        let sizes = |rows: &mut dyn Iterator<Item = &MediaItem>| rows.fold((0, 0), |(n, sum), item| (n + 1, sum + item.size_bytes));
+        let (items, size) = if chosen > 0 { sizes(&mut rows.checked_rows()) } else { sizes(&mut rows.rows().iter()) };
         let excluded = plan.excluded.iter().map(|(why, items, size)| {
             let line = format!("{}: {} ({})", reason(*why), text::count(*items), text::bytes(*size));
             note(line, cx)
         });
         let excluded: Vec<_> = excluded.collect();
+        let time = self.time(items, size, cx);
         let change = |view: WeakEntity<Self>, set: fn(&mut RecoveryOptions, bool)| {
             move |on: bool, _: &mut Window, cx: &mut App| {
                 let _ = view.update(cx, |this, cx| {
@@ -653,6 +738,7 @@ impl Recovery {
         });
         let options = v_flex()
             .child(self.levels(cx))
+            .child(time.pt(px(16.)))
             .child(setting(t!("accounts.mode"), "", mode, cx))
             .child(switch_setting(
                 t!("recovery.keep"),
@@ -727,14 +813,19 @@ impl Recovery {
         let numbers = div().flex_shrink_0().px(px(24.)).py(px(16.)).child(numbers);
         if narrow {
             // No room side by side: the options go below the table.
-            let items = div().flex_shrink_0().h(px(280.)).child(table(&self.items));
+            let items = div().flex_shrink_0().h(px(280.)).child(table(&self.items, cx));
             return v_flex().child(numbers).child(items).child(side).into_any_element();
         }
         v_flex()
             .size_full()
             .child(numbers)
             .child(
-                h_flex().flex_1().min_h_0().items_stretch().child(div().flex_1().min_w_0().h_full().child(table(&self.items))).child(side),
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(div().flex_1().min_w_0().h_full().child(table(&self.items, cx)))
+                    .child(side),
             )
             .into_any_element()
     }
@@ -823,7 +914,7 @@ impl Recovery {
             v_flex().px(px(24.)).pt(px(16.)).gap(px(8.)).child(numbers).when(total > shown, |this| {
                 this.child(note(t!("recovery.shown", shown = text::count(shown), total = text::count(total)), cx))
             });
-        let items = div().child(table(&self.jobs));
+        let items = div().child(table(&self.jobs, cx));
         if narrow {
             return v_flex().child(numbers).child(bar).child(items.flex_none().h(px(280.))).into_any_element();
         }
@@ -855,13 +946,15 @@ impl Render for Recovery {
         // A small window has no room for a list below all this: everything scrolls.
         // A low window has no room either: the header would leave a strip.
         let room = window.viewport_size();
-        let narrow = room.width < px(900.) || room.height < px(780.);
+        let tight = tight(window);
+        let narrow = tight || room.width < px(900.) || room.height < px(780.);
         let content = if self.progress { self.jobs(narrow, cx) } else { self.find(narrow, cx) };
         let body = v_flex()
             .id("recovery-plan")
             .test_support()
-            .size_full()
-            .when(narrow, |this| this.overflow_y_scroll())
+            // A tight page scrolls by itself.
+            .map(|this| if tight { this.w_full() } else { this.size_full() })
+            .when(narrow && !tight, |this| this.overflow_y_scroll())
             .child(div().flex_none().px(px(24.)).py(px(16.)).child(self.safety(cx)))
             .child(div().flex_none().px(px(24.)).child(tabs))
             .child(if narrow { div().flex_none().child(content) } else { div().flex_1().min_h_0().child(content) });

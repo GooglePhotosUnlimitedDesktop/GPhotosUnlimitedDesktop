@@ -30,6 +30,7 @@ storage = { workspace = true }
 sysinfo = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
 tracing = { workspace = true }
 transfer-engine = { workspace = true }
 trash = { workspace = true }

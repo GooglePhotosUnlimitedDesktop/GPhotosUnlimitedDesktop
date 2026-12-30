@@ -1,9 +1,9 @@
-use crate::grid::{Grid, Order, View, table};
+use crate::grid::{Fit, Grid, Order, View, table};
 use crate::material::{Button, Segments, Tabs, dialog_surface, dialog_title, progress};
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, announce_saved, ask, figure, figures, note, save_as, status};
+use crate::widgets::{Page, Question, Tone, announce_saved, ask, figure, figures, note, rest, save_as, status, tight};
 use application::{Cleared, HubError, Running};
 use domain::{AccountId, TransferPayload, TransferRecord, TransferState};
 use gpui_kit::assets::IconName;
@@ -71,16 +71,17 @@ fn view() -> View<Row> {
     let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("transfers", key)).width(px(width)).sortable();
     View {
         columns: vec![
-            column("name", 260.),
-            column("state", 300.),
+            column("name", 180.),
+            column("state", 170.),
             column("progress", 170.),
             column("size", 90.),
             column("kind", 130.),
-            column("account", 150.),
-            column("time", 90.),
+            column("account", 120.),
+            column("time", 80.),
             column("attempts", 90.),
-            column("updated", 140.),
+            column("updated", 150.),
         ],
+        fit: Fit { wide: &[0, 1, 5], leave: &[8, 7, 6, 4, 5, 3, 2, 1], stay: &[], named: &[7, 8] },
         key: |row| row.record.id.to_string(),
         text: |row, column| match column {
             0 => row.record.name.clone(),
@@ -104,6 +105,7 @@ fn view() -> View<Row> {
             7 => Order::Number(row.record.attempts.into()),
             _ => Order::Number(row.record.updated_at_ms),
         },
+        mark: Some(|row| (1, state_tone(row.record.state))),
         draw: Some(|row, column, _, cx| match column {
             1 => {
                 let tone = state_tone(row.record.state);
@@ -419,7 +421,8 @@ impl Render for Transfers {
             .gap_x(px(8.))
             .gap_y(px(16.))
             .child(note(text::counted(&t!("common.selected", n = text::count(checked.len() as u64))), cx))
-            .children(acts.collect::<Vec<_>>())
+            // With nothing chosen they do nothing, and a small window needs the room.
+            .when(!tight(window) || !checked.is_empty(), |this| this.children(acts.collect::<Vec<_>>()))
             .child(div().flex_1())
             .when(full, |this| {
                 this.child(status(Tone::Plain, t!("transfers.first_rows", n = text::count(LIMIT as u64)), cx).text_size(px(14.)))
@@ -427,11 +430,11 @@ impl Render for Transfers {
         let only = self.only.clone();
         let (pause, resume) = (only.clone(), only);
         let body = v_flex()
-            .size_full()
+            .map(|this| if tight(window) { this.w_full() } else { this.size_full() })
             .child(div().px(px(24.)).py(px(16.)).child(numbers))
             .child(h_flex().flex_wrap().px(px(24.)).gap(px(8.)).justify_between().child(tabs).when(several, |this| this.child(scope)))
             .child(selection)
-            .child(div().flex_1().min_h_0().child(table(&self.grid)));
+            .child(rest(window).child(table(&self.grid, cx)));
         Page::filled(t!("nav.transfers"), body)
             .action(
                 Button::new("pause-all")

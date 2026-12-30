@@ -1,9 +1,9 @@
-use crate::grid::{Grid, Order, View, table};
+use crate::grid::{Fit, Grid, Order, View, table};
 use crate::material::{Button, Tabs, checkbox, row_checkbox};
 use crate::services;
 use crate::session::session;
 use crate::text;
-use crate::widgets::{Page, Question, Tone, a_folder, ask, empty, note, pick, status, toggle};
+use crate::widgets::{Page, Question, Tone, a_folder, ask, empty, note, pick, rest, status, tight, toggle};
 use application::{Discard, Progress, RemoteDuplicate};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
@@ -48,7 +48,8 @@ impl Duplicates {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width)).sortable();
         let view = View {
-            columns: vec![column("name", 340.), column("size", 110.), column("accounts", 400.)],
+            columns: vec![column("name", 200.), column("size", 110.), column("accounts", 200.)],
+            fit: Fit { wide: &[0, 2], leave: &[1, 2], stay: &[], named: &[] },
             key: |row: &Shared| format!("{}-{}", row.duplicate.file_name, row.duplicate.size),
             text: |row, column| match column {
                 0 => row.duplicate.file_name.clone(),
@@ -60,6 +61,7 @@ impl Duplicates {
                 1 => Order::Number(row.duplicate.size as i64),
                 _ => Order::Text(row.accounts.clone()),
             },
+            mark: None,
             draw: None,
         };
         let remote = Grid::new(view, t!("duplicates.none_shared")).build(window, cx);
@@ -228,9 +230,9 @@ impl Duplicates {
                         cx.notify();
                     }),
                 );
-                row.child(row_checkbox(discard.disabled(!marked && !self.can_mark(group))))
+                row.child(row_checkbox(discard.disabled(!marked && !self.can_mark(group)), px(24.)))
                     .child(div().flex_1().min_w_0().truncate().when(marked, |this| this.line_through()).child(path))
-                    .when(file == 0, |this| this.child(note(t!("duplicates.suggested"), cx)))
+                    .when(file == 0, |this| this.child(note(t!("duplicates.suggested"), cx).min_w(px(0.)).truncate()))
                     .child(div().w(px(80.)).text_right().child(text::bytes(image.size)))
                     .child(
                         Button::new(("open", id))
@@ -253,7 +255,8 @@ impl Duplicates {
         }
     }
 
-    fn local(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn local(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let tight = tight(window);
         let view = cx.entity().downgrade();
         let folder = self.folder.as_ref().map_or_else(|| t!("duplicates.choose").into_owned(), |folder| folder.display().to_string());
         let bar = h_flex()
@@ -307,8 +310,10 @@ impl Duplicates {
             let bar = h_flex()
                 .px(px(24.))
                 .pb(px(8.))
-                .gap(px(8.))
-                .child(div().flex_1().min_w_0().child(note(summary, cx)))
+                .flex_wrap()
+                .gap_x(px(8.))
+                .gap_y(px(16.))
+                .child(div().flex_1().min_w(px(160.)).child(note(summary, cx)))
                 .child(Button::new("mark-exact").small().label(t!("duplicates.mark_exact").into_owned()).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.mark_exact();
@@ -328,15 +333,19 @@ impl Duplicates {
                 self.lines.len(),
                 cx.processor(|this: &mut Self, range: Range<usize>, _, cx| range.map(|index| this.line(index, cx)).collect::<Vec<_>>()),
             );
-            v_flex().size_full().child(bar).child(lines.flex_1()).into_any_element()
+            v_flex()
+                .map(|this| if tight { this.w_full() } else { this.size_full() })
+                .child(bar)
+                .child(rest(window).child(lines.size_full()))
+                .into_any_element()
         };
         v_flex()
-            .size_full()
+            .map(|this| if tight { this.w_full() } else { this.size_full() })
             .child(bar)
             .when(self.similar, |this| {
                 this.child(div().px(px(24.)).pb(px(12.)).child(status(Tone::Plain, t!("duplicates.similar_hint"), cx).text_size(px(14.))))
             })
-            .child(div().flex_1().min_h_0().child(content))
+            .child(if tight { div().w_full().child(content) } else { div().flex_1().min_h_0().child(content) })
             .into_any_element()
     }
 }
@@ -353,7 +362,8 @@ pub fn follow<V: 'static>(progress: &Arc<Progress>, window: &Window, cx: &mut Co
 }
 
 impl Render for Duplicates {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tight = tight(window);
         let view = cx.entity().downgrade();
         let tabs = Tabs::new(
             "duplicate-tabs",
@@ -372,14 +382,15 @@ impl Render for Duplicates {
         );
         let content = if self.accounts {
             v_flex()
-                .size_full()
+                .map(|this| if tight { this.w_full() } else { this.size_full() })
                 .child(div().px(px(24.)).py(px(16.)).child(note(t!("duplicates.between_hint"), cx)))
-                .child(div().flex_1().min_h_0().child(table(&self.remote)))
+                .child(rest(window).child(table(&self.remote, cx)))
                 .into_any_element()
         } else {
-            self.local(cx)
+            self.local(window, cx)
         };
-        let body = v_flex().size_full().child(div().px(px(24.)).pt(px(8.)).child(tabs)).child(div().flex_1().min_h_0().child(content));
+        let body = v_flex().child(div().px(px(24.)).pt(px(8.)).child(tabs));
+        let body = if tight { body.w_full().child(content) } else { body.size_full().child(div().flex_1().min_h_0().child(content)) };
         let page = Page::filled(t!("nav.duplicates"), body);
         if self.accounts {
             return page;

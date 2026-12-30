@@ -46,7 +46,7 @@ pub fn number_field(
     cx: &mut App,
     store: impl Fn(u32, &mut Window, &mut App) + 'static,
 ) -> Entity<Field> {
-    Field::new(value.to_string(), "", window, cx, move |typed, window, cx| match typed.trim().parse() {
+    Field::new(value.to_string(), t!("settings.number"), window, cx, move |typed, window, cx| match typed.trim().parse() {
         Ok(number) if range.contains(&number) => {
             store(number, window, cx);
             Some(number.to_string())
@@ -302,7 +302,7 @@ impl Render for Settings {
         let network = card(label("network"), cx).gap_0().child(setting(
             label("proxy"),
             label("proxy_hint"),
-            div().w(px(260.)).child(self.proxy.clone()),
+            div().w(px(260.)).max_w_full().child(self.proxy.clone()),
             cx,
         ));
 

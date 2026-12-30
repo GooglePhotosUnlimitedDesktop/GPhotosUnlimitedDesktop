@@ -5,6 +5,7 @@ use crate::services;
 use crate::session::{Changed, session};
 use crate::text;
 use crate::widgets::{PAGE, Page, Question, Tone, ask, choice, note, notice, section, setting, status, switch_setting, toggle};
+use application::HubError;
 use domain::{AccountId, AccountSettings, Profile, StorageMode};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
@@ -44,6 +45,10 @@ pub struct Accounts {
     token: Entity<InputState>,
     adding: bool,
     signing_in: bool,
+    /// Waits for the user in the browser.
+    in_browser: bool,
+    /// The steps for doing it by hand are shown.
+    by_hand: bool,
     details: Option<Details>,
 }
 
@@ -67,7 +72,7 @@ impl Accounts {
             cx.notify();
         })
         .detach();
-        Self { token, adding: session.read(cx).profiles.is_empty(), signing_in: false, details: None }
+        Self { token, adding: session.read(cx).profiles.is_empty(), signing_in: false, in_browser: false, by_hand: false, details: None }
     }
 
     fn can_sign_in(&self, cx: &App) -> bool {
@@ -84,18 +89,37 @@ impl Accounts {
             window,
             cx,
             |hub| async move { hub.sign_in(&token).await },
-            |this, result, window, cx| {
-                this.signing_in = false;
-                match result {
-                    Ok(profile) => {
-                        this.adding = false;
-                        let text = t!("accounts.added", name = profile.display_name).into_owned();
-                        window.push_notification(Notification::success(text), cx);
-                    }
-                    Err(error) => services::show_error(&error, window, cx),
-                }
-                cx.notify();
-            },
+            |this, result, window, cx| this.signed_in(result.map(Some), window, cx),
+        );
+    }
+
+    fn signed_in(&mut self, result: Result<Option<Profile>, HubError>, window: &mut Window, cx: &mut Context<Self>) {
+        (self.signing_in, self.in_browser) = (false, false);
+        match result {
+            Ok(Some(profile)) => {
+                self.adding = false;
+                let text = t!("accounts.added", name = profile.display_name).into_owned();
+                window.push_notification(Notification::success(text), cx);
+                window.activate_window();
+            }
+            Ok(None) => {}
+            Err(error) => {
+                // There is another way.
+                self.by_hand = true;
+                services::show_error(&error, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn sign_in_with_browser(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.signing_in, self.in_browser) = (true, true);
+        cx.notify();
+        services::run(
+            window,
+            cx,
+            |hub| async move { hub.sign_in_with_browser().await },
+            |this, result, window, cx| this.signed_in(result, window, cx),
         );
     }
 
@@ -117,7 +141,7 @@ impl Accounts {
         }
         let name = session(cx).read(cx).name_of(&account);
         let id = account.clone();
-        let name = Field::new(name, "", window, cx, move |typed, window, cx| {
+        let name = Field::new(name, t!("accounts.name"), window, cx, move |typed, window, cx| {
             let (id, name) = (id.clone(), typed.trim().to_owned());
             let shown = name.clone();
             services::act(cx, window, move |hub| hub.rename_account(&id, &name));
@@ -166,21 +190,22 @@ impl Accounts {
 
     fn sign_in_form(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ready = self.can_sign_in(cx);
-        let cancel = (!session(cx).read(cx).profiles.is_empty()).then(|| {
-            Button::new("cancel-sign-in").ghost().label(t!("common.cancel").into_owned()).disabled(self.signing_in).on_click(cx.listener(
-                |this, _, window, cx| {
-                    this.token.update(cx, |state, cx| state.set_value("", window, cx));
-                    this.adding = false;
-                    cx.notify();
-                },
-            ))
-        });
-        let step = |number: usize, text: String| {
-            h_flex()
-                .items_start()
-                .gap(px(8.))
-                .child(div().w(px(18.)).flex_shrink_0().child(format!("{number}.")))
-                .child(div().flex_1().min_w_0().child(text))
+        let several = !session(cx).read(cx).profiles.is_empty();
+        let view = cx.entity().downgrade();
+        let busy = self.signing_in;
+        let cancel = || {
+            let view = view.clone();
+            several.then(|| {
+                Button::new("cancel-sign-in").ghost().label(t!("common.cancel").into_owned()).disabled(busy).on_click(
+                    move |_, window, cx| {
+                        let _ = view.update(cx, |this, cx| {
+                            this.token.update(cx, |state, cx| state.set_value("", window, cx));
+                            this.adding = false;
+                            cx.notify();
+                        });
+                    },
+                )
+            })
         };
         section(t!("accounts.add"))
             .p(px(16.))
@@ -188,6 +213,53 @@ impl Accounts {
             .border_1()
             .border_color(cx.theme().border)
             .child(notice(Tone::Warning, t!("accounts.risk"), cx))
+            .child(note(t!("accounts.browser_hint"), cx))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap(px(8.))
+                    .child(
+                        Button::new("browser-sign-in")
+                            .primary()
+                            .label(if self.in_browser { t!("accounts.browser_waiting") } else { t!("accounts.browser") }.into_owned())
+                            .loading(self.in_browser)
+                            .disabled(self.signing_in)
+                            .on_click(cx.listener(|this, _, window, cx| this.sign_in_with_browser(window, cx))),
+                    )
+                    .when(self.in_browser, |this| {
+                        this.child(Button::new("stop-browser").ghost().label(t!("common.stop").into_owned()).on_click(|_, window, cx| {
+                            services::act(cx, window, |hub| {
+                                hub.stop_browser_sign_in();
+                                Ok(())
+                            })
+                        }))
+                    })
+                    .child(
+                        Button::new("by-hand")
+                            .ghost()
+                            .label(if self.by_hand { t!("accounts.by_hand_hide") } else { t!("accounts.by_hand") }.into_owned())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.by_hand = !this.by_hand;
+                                cx.notify();
+                            })),
+                    )
+                    .when(!self.by_hand, |this| this.children(cancel())),
+            )
+            .when(self.by_hand, |this| this.child(self.steps(ready, cancel(), cx)))
+            .child(note(t!("accounts.stored_hint"), cx))
+    }
+
+    /// The same without a browser that can hand over the token.
+    fn steps(&self, ready: bool, cancel: Option<Button>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let step = |number: usize, text: String| {
+            h_flex()
+                .items_start()
+                .gap(px(8.))
+                .child(div().w(px(18.)).flex_shrink_0().child(format!("{number}.")))
+                .child(div().flex_1().min_w_0().child(text))
+        };
+        v_flex()
+            .gap(px(12.))
             .child(step(1, t!("accounts.step_open").into_owned()))
             .child(h_flex().pl(px(26.)).child(
                 Button::new("open-sign-in").label(t!("accounts.open_page").into_owned()).on_click(|_, _, cx| cx.open_url(SIGN_IN_PAGE)),
@@ -196,16 +268,21 @@ impl Accounts {
             .child(step(3, t!("accounts.step_cookie").into_owned()))
             .child(step(4, t!("accounts.step_paste").into_owned()))
             .child(
-                h_flex().pl(px(26.)).gap(px(8.)).child(div().flex_1().child(text_field(&self.token))).children(cancel).child(
-                    Button::new("sign-in")
-                        .primary()
-                        .label(t!("accounts.sign_in").into_owned())
-                        .loading(self.signing_in)
-                        .disabled(!ready)
-                        .on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx))),
-                ),
+                h_flex()
+                    .flex_wrap()
+                    .pl(px(26.))
+                    .gap(px(8.))
+                    .child(div().flex_1().min_w(px(140.)).child(text_field(&self.token)))
+                    .children(cancel)
+                    .child(
+                        Button::new("sign-in")
+                            .primary()
+                            .label(t!("accounts.sign_in").into_owned())
+                            .loading(self.signing_in)
+                            .disabled(!ready)
+                            .on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx))),
+                    ),
             )
-            .child(note(t!("accounts.stored_hint"), cx))
     }
 
     fn details(&self, details: &Details, profile: &Profile, cx: &mut Context<Self>) -> impl IntoElement {
@@ -226,7 +303,7 @@ impl Accounts {
         };
         v_flex()
             .pt(px(12.))
-            .child(setting(t!("accounts.name"), "", div().w(px(220.)).child(details.name.clone()), cx))
+            .child(setting(t!("accounts.name"), "", div().w(px(220.)).max_w_full().child(details.name.clone()), cx))
             .child(setting(t!("accounts.mode"), t!("accounts.mode_hint"), mode, cx))
             .child(setting(t!("accounts.cache"), t!("accounts.cache_hint"), div().w(px(140.)).child(details.cache.clone()), cx))
             .child(switch_setting(t!("accounts.own_limits"), t!("accounts.own_limits_hint"), own_limits, cx))
@@ -240,7 +317,9 @@ impl Accounts {
         let (edit, make_default) = (profile.id.clone(), profile.id.clone());
         let open = details.is_some();
         let actions = h_flex()
-            .gap(px(8.))
+            .flex_wrap()
+            .gap_x(px(8.))
+            .gap_y(px(16.))
             .when(!profile.is_default, |this| {
                 this.child(Button::new(id("default")).ghost().small().label(t!("accounts.make_default").into_owned()).on_click(
                     move |_, window, cx| {
@@ -275,6 +354,7 @@ impl Accounts {
         v_flex()
             .child(
                 h_flex()
+                    .flex_wrap()
                     .gap(px(16.))
                     .justify_between()
                     .child(

@@ -100,7 +100,10 @@ impl Upload {
             .child(div().font_medium().child(t!("upload.drop").into_owned()))
             .child(
                 h_flex()
-                    .gap(px(8.))
+                    .flex_wrap()
+                    .justify_center()
+                    .gap_x(px(8.))
+                    .gap_y(px(16.))
                     .child(Button::new("add-files").label(t!("upload.add_files").into_owned()).on_click(cx.listener(|_, _, window, cx| {
                         pick(some_files(), window, cx, |this, paths, _, cx| this.add(paths, cx));
                     })))
@@ -210,7 +213,7 @@ impl Render for Placement {
                     cx.notify();
                 });
             }))
-            .when(named, |this| this.child(div().w(px(260.)).child(text_field(&self.title))));
+            .when(named, |this| this.child(div().w(px(260.)).max_w_full().child(text_field(&self.title))));
         let order = choice("upload-order", &self.order, orders, move |order, _, cx| {
             let _ = b.update(cx, |this, cx| {
                 this.order = order;

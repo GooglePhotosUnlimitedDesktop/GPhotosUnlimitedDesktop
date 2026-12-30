@@ -155,6 +155,11 @@ fn main() {
             let bounds = Bounds::centered(None, size(px(700.), px(800.)), cx);
             options.window_bounds = Some(WindowBounds::Windowed(bounds));
         }
+        // Any other size, as "360x640".
+        let sides = |argument: &String| argument.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+        if let Some((width, height)) = arguments.iter().find_map(sides) {
+            options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(None, size(px(width), px(height)), cx)));
+        }
         gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| {
                 let mut shell = Shell::new(window, cx);

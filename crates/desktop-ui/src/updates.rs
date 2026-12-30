@@ -140,14 +140,14 @@ fn install(package: Package, cx: &mut App) {
 }
 
 /// The button of the top bar, only while there is something to update to.
-pub fn button(cx: &App) -> Option<Button> {
+/// Without its words where the account needs the room.
+pub fn button(narrow: bool, cx: &App) -> Option<Button> {
     let state = session(cx).read(cx);
     let update = state.update.clone()?;
     let button = Button::new("update").primary().icon(IconName::Download);
     Some(match &state.updating {
         Some(updating) => button.label(format!("{}%", updating.percent())).tooltip(t!("settings.updating").into_owned()).disabled(true),
-        None => button
-            .label(t!("settings.update_button").into_owned())
+        None => if narrow { button } else { button.label(t!("settings.update_button").into_owned()) }
             .tooltip(t!("settings.update_title", version = update.version).into_owned())
             .on_click(move |_, window, cx| offer(update.clone(), window, cx)),
     })

@@ -9,7 +9,9 @@ Few things were confirmed on live Google accounts, by one person in December
 
 | Feature | Status |
 | --- | --- |
-| Sign-in | Confirmed with one live account |
+| Sign-in by hand | Confirmed with one live account |
+| Sign-in with a browser window | Tested up to Google's sign-in page, on Windows with Edge |
+| Estimated time of a recovery | Calculation and measurement tested with a made-up account only |
 | Several accounts | Two live accounts used side by side |
 | Library: listing and thumbnails | Confirmed with one live account |
 | Library: search, filters, albums, favorites, archive, trash, restore | Implemented, unvalidated |
@@ -43,7 +45,9 @@ Few things were confirmed on live Google accounts, by one person in December
 - WebP and Matroska files cannot carry a marker. Clean copies and metadata
   corrections are written for JPEG only.
 - Visual similarity only suggests. Nothing is selected or deleted by it.
-- Signing in requires copying a cookie by hand.
+- Signing in without copying a cookie needs Chrome, Edge, Brave, Vivaldi or
+  Chromium. With other browsers it is done by hand.
+- The estimated time does not know the limits Google may apply.
 - The packages are not signed, so Windows warns and macOS blocks them until you
   allow them; see [Install](../README.md#install).
 - Only installed copies update themselves: the Windows installer and portable

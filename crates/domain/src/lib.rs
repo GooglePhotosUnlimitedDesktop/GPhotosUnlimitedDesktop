@@ -4,6 +4,7 @@
 
 mod account;
 mod folders;
+mod forecast;
 mod media;
 mod pace;
 mod recovery;
@@ -12,6 +13,7 @@ mod transfer;
 
 pub use account::{AccountId, Profile, normalize_email};
 pub use folders::{FOLDER_SEPARATOR, Folder, folders, natural_order};
+pub use forecast::Connection;
 pub use media::{Album, AlbumSharing, MediaItem, MediaKind, Origin, QuotaState, dedup_key_from_sha1, sha1_from_dedup_key};
 pub use pace::{Load, Pace, Run};
 pub use recovery::{

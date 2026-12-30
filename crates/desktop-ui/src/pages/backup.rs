@@ -211,6 +211,7 @@ impl Backup {
             [everyday, vec![act("remove", |this, rule, window, cx| this.remove(&rule, window, cx))]]
         });
         h_flex()
+            .flex_wrap()
             .gap(px(16.))
             .child(
                 toggle(("rule-on", id), rule.enabled, move |on, window, cx| {
@@ -222,7 +223,7 @@ impl Backup {
             .child(
                 v_flex()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(130.))
                     .child(div().font_medium().truncate().child(rule.folder.display().to_string()))
                     .child(note(details.join("  ·  "), cx)),
             )
@@ -448,7 +449,7 @@ impl Render for RuleForm {
             .child(setting(
                 t!("backup.extensions"),
                 t!("backup.extensions_hint"),
-                div().w(px(220.)).child(text_field(&self.extensions)),
+                div().w(px(220.)).max_w_full().child(text_field(&self.extensions)),
                 cx,
             ))
             .child(setting(t!("backup.sizes"), t!("backup.sizes_hint"), range(&self.sizes), cx))

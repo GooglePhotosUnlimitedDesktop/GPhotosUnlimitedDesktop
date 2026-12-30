@@ -112,7 +112,10 @@ impl Screen {
         self.wait(cx, &format!("{id:?} in view"), |window, cx| {
             // Half behind the status line is not in view: the click would land there.
             let found = window.find(id.clone());
-            let visible = found.visible() && found.bounds().bottom() < window.viewport_size().height - px(36.);
+            // Nor is what the page scrolled partly behind the top bar.
+            let page = window.try_find("page-body").filter(|page| found.path().starts_with(page.path()));
+            let below_the_bar = page.is_none_or(|page| found.bounds().center().y > page.bounds().top() + px(8.));
+            let visible = found.visible() && below_the_bar && found.bounds().bottom() < window.viewport_size().height - px(36.);
             if !visible {
                 let position = point(found.bounds().center().x, px(600.).min(window.viewport_size().height - px(100.)));
                 let up = found.bounds().top() < window.viewport_size().height / 2.;

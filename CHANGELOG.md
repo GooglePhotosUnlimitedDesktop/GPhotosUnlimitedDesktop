@@ -4,8 +4,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-30
+
 ### Added
 
+- Signing in without copying anything: the program opens Google's page in a
+  separate window of a browser of this computer, waits for the sign-in there,
+  takes the one-time token, closes the window and deletes what it kept. The way
+  by hand stays.
+- An estimate of how long a quota recovery takes in each mode, from the number
+  and the size of the items and a short measurement of the connection. Each mode
+  says how it compares with the others in time.
 - Quota recovery has seven modes on a slider: no, one or two checks, each ending
   in the trash or in deletion forever, and one that waits for the review. They
   replace the switches for the automatic mode and for deleting forever.
@@ -16,6 +25,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Modified copies are uploaded by default, because Google gives the old item
   back for an identical file.
+- Tables show the columns there is room for and put the rest below the name, so
+  nothing is cut on the right.
+- The window can be as small as 256 x 144. Small windows have the navigation in
+  a drawer and scroll as a whole. Every page is tested from there to 7680 x 4320.
 
 ## [1.0.1] - 2026-12-29
 

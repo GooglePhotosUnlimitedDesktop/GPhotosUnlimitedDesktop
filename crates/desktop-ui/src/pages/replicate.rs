@@ -1,16 +1,17 @@
-use crate::grid::{Grid, Order, View, table};
+use crate::grid::{Fit, Grid, Order, View, table};
 use crate::material::Button;
 use crate::pages::accounts::storage_modes;
 use crate::pages::upload::mode_notice;
 use crate::services;
 use crate::session::session;
 use crate::text;
-use crate::widgets::{PAGE, Page, choice, empty, note, setting, switch_setting, toggle};
+use crate::widgets::{PAGE, Page, choice, empty, note, rest, setting, switch_setting, tight, toggle};
 use domain::{AccountId, MediaItem, StorageMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::table::{Column, TableState};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 
@@ -29,7 +30,8 @@ impl Replicate {
         cx.observe(&session(cx), |_, _, cx| cx.notify()).detach();
         let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width)).sortable();
         let view = View {
-            columns: vec![column("name", 360.), column("size", 110.), column("kind", 100.), column("taken", 160.)],
+            columns: vec![column("name", 200.), column("size", 110.), column("kind", 100.), column("taken", 160.)],
+            fit: Fit { wide: &[0], leave: &[2, 3, 1], stay: &[], named: &[] },
             key: |item: &MediaItem| item.media_key.clone(),
             text: |item, column| match column {
                 0 => item.file_name.clone(),
@@ -43,6 +45,7 @@ impl Replicate {
                 2 => Order::Text(item.kind.as_str().into()),
                 _ => Order::Number(item.taken_at_ms),
             },
+            mark: None,
             draw: None,
         };
         let missing = Grid::new(view, t!("replicate.nothing_missing")).checkable().build(window, cx);
@@ -97,7 +100,8 @@ impl Replicate {
 }
 
 impl Render for Replicate {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tight = tight(window);
         let session = session(cx);
         let state = session.read(cx);
         let others: Vec<_> =
@@ -152,14 +156,19 @@ impl Render for Replicate {
                 chosen = text::count(chosen as u64)
             ));
             v_flex()
-                .size_full()
+                .map(|this| if tight { this.w_full() } else { this.size_full() })
                 .child(div().px(px(24.)).pb(px(8.)).child(note(summary, cx)))
-                .child(div().flex_1().min_h_0().child(table(&self.missing)))
+                .child(rest(window).child(table(&self.missing, cx)))
                 .into_any_element()
         } else {
             div().px(px(24.)).child(note(t!("replicate.compare_first"), cx)).into_any_element()
         };
-        Page::filled(title, v_flex().size_full().child(options).child(div().flex_1().min_h_0().child(result)))
+        let body = if tight {
+            v_flex().w_full().child(options).child(result)
+        } else {
+            v_flex().size_full().child(options).child(div().flex_1().min_h_0().child(result))
+        };
+        Page::filled(title, body)
             .hint(hint)
             .action(
                 Button::new("compare")

@@ -10,6 +10,20 @@ use gpui_kit::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
+/// A window with no room for a list below everything else. Its pages scroll as
+/// a whole, and their lists have a height of their own.
+pub fn tight(window: &Window) -> bool {
+    let room = window.viewport_size();
+    room.width < px(840.) || room.height < px(680.)
+}
+
+/// The room that a page leaves to its list.
+pub fn rest(window: &Window) -> impl IntoElement + ParentElement + Styled + use<> {
+    let height = window.viewport_size().height;
+    let area = div().id("list").test_support().w_full().min_w_0();
+    if tight(window) { area.flex_none().h((height * 0.7).clamp(px(120.), px(560.))) } else { area.flex_1().min_h_0() }
+}
+
 /// A page with a fixed header. The body decides how it scrolls.
 #[derive(IntoElement)]
 pub struct Page {
@@ -17,18 +31,18 @@ pub struct Page {
     hint: Option<SharedString>,
     actions: Vec<AnyElement>,
     body: AnyElement,
+    scrolls: bool,
 }
 
 impl Page {
     /// The body scrolls as a whole.
     pub fn scrolling(title: impl Into<SharedString>, body: impl IntoElement) -> Self {
-        let body = div().id("page-body").size_full().overflow_y_scrollbar().child(div().px(px(24.)).pb(px(24.)).pt(px(8.)).child(body));
-        Self::filled(title, body)
+        Self { scrolls: true, ..Self::filled(title, div().w_full().px(px(24.)).pb(px(24.)).pt(px(8.)).child(body)) }
     }
 
     /// The body fills the page and scrolls inside, as a table does.
     pub fn filled(title: impl Into<SharedString>, body: impl IntoElement) -> Self {
-        Self { title: title.into(), hint: None, actions: Vec::new(), body: body.into_any_element() }
+        Self { title: title.into(), hint: None, actions: Vec::new(), body: body.into_any_element(), scrolls: false }
     }
 
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
@@ -43,7 +57,8 @@ impl Page {
 }
 
 impl RenderOnce for Page {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tight = tight(window);
         let heading =
             v_flex().min_w(px(200.)).flex_1().child(div().text_size(px(24.)).child(self.title)).when_some(self.hint, |this, hint| {
                 this.child(div().text_size(px(14.)).text_color(cx.theme().muted_foreground).child(hint))
@@ -59,7 +74,17 @@ impl RenderOnce for Page {
             .justify_between()
             .child(heading)
             .child(h_flex().gap(px(8.)).flex_wrap().children(self.actions));
-        v_flex().size_full().min_w_0().child(header).child(div().flex_1().min_h_0().w_full().child(self.body))
+        let page = v_flex().size_full().min_w_0();
+        // Its own element: the scroll area takes the identity of what it holds.
+        let area =
+            |body: AnyElement| div().id("page-body").test_support().size_full().child(div().size_full().overflow_y_scrollbar().child(body));
+        if tight {
+            // The title goes with the rest: it would take most of a low window.
+            let whole = v_flex().w_full().child(header).child(div().flex_none().w_full().child(self.body));
+            return page.child(area(whole.into_any_element()));
+        }
+        let body = if self.scrolls { area(self.body).into_any_element() } else { self.body };
+        page.child(header).child(div().flex_1().min_h_0().w_full().child(body))
     }
 }
 
@@ -101,7 +126,7 @@ pub fn setting(label: impl Into<SharedString>, hint: impl Into<SharedString>, co
         .justify_between()
         // Without room for its words beside it, the control goes below.
         .child(v_flex().flex_1().min_w(px(140.)).child(label.into()).when(!hint.is_empty(), |this| this.child(note(hint, cx))))
-        .child(div().flex_shrink_0().child(control))
+        .child(div().flex_shrink_0().max_w_full().child(control))
 }
 
 /// A [`setting`] that is on or off.
@@ -143,7 +168,8 @@ pub fn filter_choice<T: Clone + PartialEq + 'static>(
 /// Fills an area that has nothing to show, and says what to do about it.
 pub fn empty(icon: IconName, title: impl Into<SharedString>, hint: impl Into<SharedString>, cx: &App) -> Div {
     v_flex()
-        .size_full()
+        .w_full()
+        .h_full()
         .items_center()
         .justify_center()
         .gap(px(8.))

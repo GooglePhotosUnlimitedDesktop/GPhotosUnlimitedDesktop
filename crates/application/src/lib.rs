@@ -4,6 +4,8 @@
 //! line, only call its methods and listen to its [`Event`]s.
 
 mod backup;
+mod browser;
+mod connection;
 mod doctor;
 mod error;
 mod governed;

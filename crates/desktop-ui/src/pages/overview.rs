@@ -150,8 +150,8 @@ impl Overview {
             h_flex()
                 .gap(px(16.))
                 .py(px(4.))
-                .child(div().w(px(180.)).truncate().child(label.clone()))
-                .child(div().flex_1().child(progress(
+                .child(div().w(px(180.)).min_w(px(60.)).truncate().child(label.clone()))
+                .child(div().flex_1().min_w(px(24.)).child(progress(
                     ElementId::Name(format!("part-{label}").into()),
                     text::percent(group.bytes, most),
                     label.clone(),
@@ -161,7 +161,7 @@ impl Overview {
         });
         let hidden = groups.len().saturating_sub(GROUPS);
         card(t!("overview.where"), cx)
-            .child(h_flex().justify_between().child(note(t!("overview.where_hint"), cx)).child(pick))
+            .child(h_flex().flex_wrap().gap(px(8.)).justify_between().child(note(t!("overview.where_hint"), cx)).child(pick))
             .child(if groups.is_empty() { note(t!("overview.nothing_charged"), cx) } else { v_flex().children(rows) })
             .when(hidden > 0, |this| this.child(note(text::counted(&t!("overview.more_groups", n = text::count(hidden as u64))), cx)))
     }
@@ -218,9 +218,10 @@ impl Overview {
             .children(read);
         let largest = audit.largest.iter().map(|(account, item)| {
             h_flex()
-                .gap(px(16.))
+                .flex_wrap()
+                .gap_x(px(16.))
                 .py(px(4.))
-                .child(div().flex_1().truncate().child(item.file_name.clone()))
+                .child(div().flex_1().min_w(px(120.)).truncate().child(item.file_name.clone()))
                 .when(self.all, |this| {
                     this.child(
                         div().w(px(160.)).truncate().text_color(cx.theme().muted_foreground).child(session.read(cx).name_of(account)),
@@ -240,11 +241,12 @@ impl Overview {
             .iter()
             .map(|entry| {
                 h_flex()
-                    .gap(px(16.))
+                    .flex_wrap()
+                    .gap_x(px(16.))
                     .py(px(4.))
                     .child(div().w(px(150.)).text_color(cx.theme().muted_foreground).child(text::date_time(entry.at_ms)))
                     .child(div().w(px(230.)).truncate().child(text::dynamic("history", &entry.event)))
-                    .child(div().flex_1().truncate().child(entry.subject.clone()))
+                    .child(div().flex_1().min_w(px(120.)).truncate().child(entry.subject.clone()))
                     .child(div().w(px(90.)).text_right().when(entry.bytes > 0, |this| this.child(text::bytes(entry.bytes))))
             })
             .collect();

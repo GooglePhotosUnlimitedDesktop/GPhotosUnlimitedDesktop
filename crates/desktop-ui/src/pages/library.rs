@@ -1,4 +1,5 @@
 use crate::catalog::{Catalog, Thumbnail};
+use crate::grid::{Adapts, Columns, Fit, table};
 use crate::material::{
     Button, Segments, checkbox, dialog_actions, dialog_surface, dialog_title, row_cell, row_checkbox, search_field, text_field,
 };
@@ -6,14 +7,16 @@ use crate::pages::downloads::{DownloadForm, announce_queued};
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, announce_saved, ask, empty, filter_choice, folder_options, inside, note, pointer_area, save_as};
+use crate::widgets::{
+    Page, Question, announce_saved, ask, empty, filter_choice, folder_options, inside, note, pointer_area, rest, save_as, tight,
+};
 use application::{BatchOutcome, HubError};
 use domain::{AccountId, Folder, MediaItem, MediaKind, QuotaState, folders};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableEvent, TableState};
+use gpui_kit::component::table::{Column, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, ElementExt as _, Icon, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -110,11 +113,49 @@ pub fn quota_text(quota: QuotaState) -> String {
     }
 }
 
-struct Rows(Entity<Catalog>);
+struct Rows(Entity<Catalog>, Columns);
+
+impl Rows {
+    fn new(catalog: Entity<Catalog>) -> Self {
+        let named = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width));
+        let all = vec![
+            named("name", 180.),
+            named("taken", 150.),
+            named("size", 90.),
+            named("quota", 120.),
+            named("dimensions", 110.),
+            named("camera", 140.),
+            named("uploaded", 150.),
+        ];
+        Self(catalog, Columns::new(all, Fit { wide: &[0, 5], leave: &[5, 4, 6, 1, 2, 3], stay: &[], named: &[1, 6] }, true))
+    }
+
+    fn text(item: &MediaItem, column: usize) -> String {
+        match column {
+            0 => item.file_name.clone(),
+            1 => text::capture_date(item.taken_at_ms, item.timezone_offset_s),
+            2 => text::bytes(item.size_bytes),
+            3 => quota_text(item.quota),
+            4 => item.width.zip(item.height).map(|(w, h)| format!("{w} × {h}")).unwrap_or_default(),
+            5 => camera(item),
+            _ => text::date_time(item.uploaded_at_ms),
+        }
+    }
+}
+
+impl Adapts for Rows {
+    fn columns(&self) -> &Columns {
+        &self.1
+    }
+
+    fn columns_mut(&mut self) -> &mut Columns {
+        &mut self.1
+    }
+}
 
 impl TableDelegate for Rows {
     fn columns_count(&self, _: &App) -> usize {
-        8
+        self.1.count()
     }
 
     fn rows_count(&self, cx: &App) -> usize {
@@ -122,41 +163,25 @@ impl TableDelegate for Rows {
     }
 
     fn column(&self, column: usize, _: &App) -> Column {
-        let named = |key: &'static str, width: f32| Column::new(key, text::dynamic("column", key)).width(px(width));
-        match column {
-            0 => Column::new("check", "").width(px(40.)).resizable(false),
-            1 => named("name", 300.),
-            2 => named("taken", 150.),
-            3 => named("size", 90.),
-            4 => named("quota", 120.),
-            5 => named("dimensions", 110.),
-            6 => named("camera", 200.),
-            _ => named("uploaded", 150.),
-        }
+        self.1.column(column)
+    }
+
+    fn fill_column(&self, column: usize, _: &App) -> bool {
+        self.1.fills(column)
     }
 
     fn render_td(&mut self, row: usize, column: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
-        if column == 0 {
-            return match self.0.read(cx).item(row) {
-                Some(item) => row_checkbox(check(&self.0, item, cx)).into_any_element(),
-                None => Empty.into_any_element(),
-            };
+        let Some(item) = self.0.read(cx).item(row) else { return Empty.into_any_element() };
+        match self.1.at(column) {
+            None => return row_checkbox(check(&self.0, item, cx), self.1.text_height()).into_any_element(),
+            Some(0) => return self.1.name_cell(item.file_name.clone(), None, |column| Self::text(item, column), cx).into_any_element(),
+            Some(_) => {}
         }
         row_cell(div().truncate().child(self.cell_text(row, column, cx))).into_any_element()
     }
 
     fn cell_text(&self, row: usize, column: usize, cx: &App) -> String {
-        let Some(item) = self.0.read(cx).item(row) else { return String::new() };
-        match column {
-            1 => item.file_name.clone(),
-            2 => text::capture_date(item.taken_at_ms, item.timezone_offset_s),
-            3 => text::bytes(item.size_bytes),
-            4 => quota_text(item.quota),
-            5 => item.width.zip(item.height).map(|(w, h)| format!("{w} × {h}")).unwrap_or_default(),
-            6 => camera(item),
-            7 => text::date_time(item.uploaded_at_ms),
-            _ => String::new(),
-        }
+        self.1.at(column).zip(self.0.read(cx).item(row)).map(|(column, item)| Self::text(item, column)).unwrap_or_default()
     }
 
     fn cell_label(&self, row: usize, column: usize, cx: &App) -> Option<SharedString> {
@@ -260,7 +285,7 @@ impl Library {
         })
         .detach();
         let catalog = Catalog::new(account, window, cx);
-        let table = cx.new(|cx| TableState::new(Rows(catalog.clone()), window, cx).col_selectable(false).col_movable(false));
+        let table = cx.new(|cx| TableState::new(Rows::new(catalog.clone()), window, cx).col_selectable(false).col_movable(false));
         cx.observe(&catalog, |this, _, cx| {
             this.table.update(cx, |_, cx| cx.notify());
             cx.notify();
@@ -643,6 +668,7 @@ impl Library {
         let star = self.catalog.read(cx).item(index).cloned().map(|item| self.star(&item, cx));
         let pointed = self.pointed == Some(index);
         let pointer = pointer_area(pointed, Self::point_at(index, cx));
+        let slim = self.width < px(600.);
         let catalog = self.catalog.read(cx);
         let row = h_flex().h(px(LINE)).px(px(24.)).gap(px(12.)).border_b_1().border_color(cx.theme().border);
         let Some(item) = catalog.item(index).cloned() else { return row.into_any_element() };
@@ -661,15 +687,17 @@ impl Library {
                 px(8.),
                 cx,
             )))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().truncate().child(item.file_name.clone()))
-                    .child(div().text_size(px(14.)).text_color(muted).child(date)),
-            )
-            .child(div().w(px(90.)).text_right().text_color(muted).child(text::bytes(item.size_bytes)))
-            .child(div().w(px(130.)).text_right().child(quota_text(item.quota)))
+            .child(v_flex().flex_1().min_w_0().child(div().truncate().child(item.file_name.clone())).child(
+                div().text_size(px(14.)).text_color(muted).truncate().child(if slim {
+                    format!("{date} · {} · {}", text::bytes(item.size_bytes), quota_text(item.quota))
+                } else {
+                    date
+                }),
+            ))
+            .when(!slim, |this| {
+                this.child(div().w(px(90.)).text_right().text_color(muted).child(text::bytes(item.size_bytes)))
+                    .child(div().w(px(130.)).text_right().child(quota_text(item.quota)))
+            })
             .children(star)
             .on_click(cx.listener(move |this, _, window, cx| this.open(shown.clone(), window, cx)))
             .context_menu(Self::item_menu(cx.entity().downgrade(), item))
@@ -727,7 +755,7 @@ impl Library {
             return nothing(cx).into_any_element();
         }
         match self.layout {
-            Layout::Table => DataTable::new(&self.table).bordered(false).into_any_element(),
+            Layout::Table => table(&self.table, cx).into_any_element(),
             Layout::List => uniform_list(
                 ("library-list", self.catalog.read(cx).turn),
                 total,
@@ -794,7 +822,7 @@ impl Library {
             .pb(px(16.))
             .gap(px(8.))
             .flex_wrap()
-            .child(div().w(px(280.)).child(search_field(&self.search)))
+            .child(div().w(px(280.)).max_w_full().child(search_field(&self.search)))
             .child({
                 let (on, view) = (filter.favorites, view());
                 let button = Button::new("only-favorites")
@@ -952,7 +980,7 @@ impl Render for Library {
             },
         );
         let view = cx.entity().downgrade();
-        let area = div().flex_1().min_h_0().w_full().child(self.items(cx)).on_prepaint(move |bounds, window, cx| {
+        let area = rest(window).child(self.items(cx)).on_prepaint(move |bounds, window, cx| {
             let view = view.clone();
             // Another number of columns fits: draw again with it.
             window.defer(cx, move |_, cx| {
@@ -964,7 +992,12 @@ impl Render for Library {
                 });
             });
         });
-        let body = v_flex().size_full().child(self.filters(cx)).children(self.folder_bar(cx)).child(self.selection_bar(cx)).child(area);
+        let body = v_flex()
+            .map(|this| if tight(window) { this.w_full() } else { this.size_full() })
+            .child(self.filters(cx))
+            .children(self.folder_bar(cx))
+            .child(self.selection_bar(cx))
+            .child(area);
         Page::filled(t!("nav.library"), body).action(layout)
     }
 }

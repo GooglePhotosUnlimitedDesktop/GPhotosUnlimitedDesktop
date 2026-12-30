@@ -78,6 +78,7 @@ calloop-wayland-source 0.4.2: MIT
 cbc 0.1.2: MIT OR Apache-2.0
 cbc 0.2.1: MIT OR Apache-2.0
 cfg-if 1.0.5: MIT OR Apache-2.0
+chacha20 0.10.2: MIT OR Apache-2.0
 chrono 0.4.46: MIT OR Apache-2.0
 cipher 0.4.4: MIT OR Apache-2.0
 cipher 0.5.3: MIT OR Apache-2.0
@@ -116,6 +117,7 @@ csv 1.4.0: Unlicense/MIT
 csv-core 0.1.13: Unlicense/MIT
 ctor 1.0.15: Apache-2.0 OR MIT
 ctutils 0.4.9: Apache-2.0 OR MIT
+data-encoding 2.12.0: MIT
 data-url 0.3.2: MIT OR Apache-2.0
 dbus 0.9.12: Apache-2.0/MIT
 dbus-secret-service 4.2.1: MIT OR Apache-2.0
@@ -455,8 +457,10 @@ quick-xml 0.42.0: MIT
 quote 1.0.47: MIT OR Apache-2.0
 r-efi 5.3.0: MIT OR Apache-2.0 OR LGPL-2.1-or-later
 r-efi 7.2.0: MIT OR Apache-2.0 OR LGPL-2.1-or-later
+rand 0.10.5: MIT OR Apache-2.0
 rand 0.9.5: MIT OR Apache-2.0
 rand_chacha 0.9.0: MIT OR Apache-2.0
+rand_core 0.10.1: MIT OR Apache-2.0
 rand_core 0.9.5: MIT OR Apache-2.0
 range-alloc 0.1.5: MIT OR Apache-2.0
 rangemap 1.10.0: MIT/Apache-2.0
@@ -521,6 +525,7 @@ serde_repr 0.1.21: MIT OR Apache-2.0
 serde_spanned 0.6.9: MIT OR Apache-2.0
 serde_urlencoded 0.7.1: MIT/Apache-2.0
 sha1 0.10.7: MIT OR Apache-2.0
+sha1 0.11.0: MIT OR Apache-2.0
 sha1_smol 1.0.1: BSD-3-Clause
 sha2 0.10.9: MIT OR Apache-2.0
 sha2 0.11.3: MIT OR Apache-2.0
@@ -587,6 +592,7 @@ tinyvec 1.13.3: Zlib OR Apache-2.0 OR MIT
 tokio 1.55.1: MIT
 tokio-macros 2.7.2: MIT
 tokio-rustls 0.26.6: MIT OR Apache-2.0
+tokio-tungstenite 0.30.0: MIT
 tokio-util 0.7.20: MIT
 toml 0.8.23: MIT OR Apache-2.0
 toml_datetime 0.6.11: MIT OR Apache-2.0
@@ -610,6 +616,7 @@ tray-icon 0.27.0: MIT OR Apache-2.0
 triomphe 0.1.17: MIT OR Apache-2.0
 try-lock 0.2.5: MIT
 ttf-parser 0.25.1: MIT OR Apache-2.0
+tungstenite 0.30.0: MIT OR Apache-2.0
 typenum 1.20.1: MIT OR Apache-2.0
 uds_windows 1.2.1: MIT
 unicase 2.10.0: MIT OR Apache-2.0
@@ -991,6 +998,7 @@ tendril 0.4.3
 thread_local 1.1.10
 tray-icon 0.27.0
 ttf-parser 0.25.1
+tungstenite 0.30.0
 unicase 2.10.0
 unicode-bidi 0.3.18
 unicode-id 0.3.7
@@ -1594,6 +1602,7 @@ block-padding 0.3.3
 block-padding 0.4.2
 cbc 0.1.2
 cbc 0.2.1
+chacha20 0.10.2
 cipher 0.4.4
 cipher 0.5.3
 const-oid 0.10.3
@@ -1614,6 +1623,7 @@ inout 0.2.6
 md-5 0.11.0
 pbkdf2 0.13.0
 sha1 0.10.7
+sha1 0.11.0
 sha2 0.10.9
 sha2 0.11.3
 ==============================================================================
@@ -4405,6 +4415,37 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
+chacha20 0.10.2
+zeroize_derive 1.5.0
+==============================================================================
+
+Copyright (c) 2019-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+==============================================================================
 chrono 0.4.46
 ==============================================================================
 
@@ -6277,6 +6318,33 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+data-encoding 2.12.0
+==============================================================================
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Julien Cretin
+Copyright (c) 2017 Google Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ==============================================================================
 data-url 0.3.2
@@ -13827,6 +13895,7 @@ SOFTWARE.
 
 ==============================================================================
 md-5 0.11.0
+sha1 0.11.0
 sha2 0.11.3
 ==============================================================================
 
@@ -16868,9 +16937,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-rand 0.9.5
-rand_chacha 0.9.0
-rand_core 0.9.5
+rand 0.10.5
 ==============================================================================
 
 Copyrights in the Rand project are retained by their contributors. No
@@ -16880,13 +16947,14 @@ For full authorship information, see the version control history.
 
 Except as otherwise noted (below and/or in individual files), Rand is
 licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
-<http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-<LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
+<https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+<LICENSE-MIT> or <https://opensource.org/license/mit>, at your option.
 
 The Rand project includes code from the Rust project
 published under these same licenses.
 
 ==============================================================================
+rand 0.10.5
 rand 0.9.5
 rand_chacha 0.9.0
 ==============================================================================
@@ -17069,6 +17137,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 
 ==============================================================================
+rand 0.10.5
 rand 0.9.5
 rand_chacha 0.9.0
 rand_core 0.9.5
@@ -17102,6 +17171,40 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
+rand 0.9.5
+rand_chacha 0.9.0
+rand_core 0.9.5
+==============================================================================
+
+Copyrights in the Rand project are retained by their contributors. No
+copyright assignment is required to contribute to the Rand project.
+
+For full authorship information, see the version control history.
+
+Except as otherwise noted (below and/or in individual files), Rand is
+licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
+<http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+<LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
+
+The Rand project includes code from the Rust project
+published under these same licenses.
+
+==============================================================================
+rand_core 0.10.1
+==============================================================================
+
+Copyrights in the Rand project are retained by their contributors. No
+copyright assignment is required to contribute to the Rand project.
+
+For full authorship information, see the version control history.
+
+Except as otherwise noted (below and/or in individual files), Rand is
+licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
+<http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+<LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
+
+==============================================================================
+rand_core 0.10.1
 rand_core 0.9.5
 ==============================================================================
 
@@ -17292,6 +17395,36 @@ APPENDIX: How to apply the Apache License to your work.
    file or class name and description of purpose be included on the
    same "printed page" as the copyright notice for easier
    identification within third-party archives.
+
+==============================================================================
+rand_core 0.10.1
+==============================================================================
+
+Copyright (c) 2018-2026 The Rand Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 range-alloc 0.1.5
@@ -20648,6 +20781,31 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
+tokio-tungstenite 0.30.0
+==============================================================================
+
+Copyright (c) 2017 Daniel Abramov
+Copyright (c) 2017 Alexey Galakhov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+==============================================================================
 tower 0.5.3
 tower-layer 0.3.3
 tower-service 0.3.3
@@ -21034,6 +21192,31 @@ try-lock 0.2.5
 
 Copyright (c) 2018-2023 Sean McArthur
 Copyright (c) 2016 Alex Crichton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+==============================================================================
+tungstenite 0.30.0
+==============================================================================
+
+Copyright (c) 2017 Alexey Galakhov
+Copyright (c) 2016 Jason Housley
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -23553,36 +23736,6 @@ zeroize 1.9.2
 ==============================================================================
 
 Copyright (c) 2018-2026 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-==============================================================================
-zeroize_derive 1.5.0
-==============================================================================
-
-Copyright (c) 2019-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
