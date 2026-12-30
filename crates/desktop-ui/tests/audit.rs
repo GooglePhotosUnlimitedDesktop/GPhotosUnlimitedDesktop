@@ -117,6 +117,13 @@ fn fits(width: f32, height: f32, cx: &mut TestAppContext) {
         // The first level has the most to say.
         screen.click(cx, "level");
         cx.simulate_keystrokes(screen.window, "home");
+        screen.wait(cx, "the warning", |window, _| window.try_find("ok").is_some());
+        let here = screen.update(cx, |window, _| faults(window));
+        // It lies over the page on purpose.
+        let here = here.into_iter().filter(|fault| !fault.starts_with("overlap"));
+        found.extend(here.map(|fault| format!("{language:?} the warning: {fault}")));
+        screen.click(cx, "ok");
+        screen.settle(cx);
         let here = screen.update(cx, |window, _| faults(window));
         found.extend(here.into_iter().map(|fault| format!("{language:?} the found items: {fault}")));
         // Its list is usable, not squeezed out by what is above it.

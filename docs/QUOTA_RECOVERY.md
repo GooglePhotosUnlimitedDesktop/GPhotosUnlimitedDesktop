@@ -85,6 +85,7 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
   through both checks.
 - With no or one check a charge that comes late is noticed late. An original
   that was deleted forever does not come back; the copy stays.
+- Choosing mode 1, 3 or 5 shows a warning. Without a yes, 2, 4 or 6 is taken.
 - The mode covers one selection and returns to 7 after it starts. The temporary
   files on the computer are removed in all of them.
 

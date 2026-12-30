@@ -31,6 +31,8 @@ const LIMIT: usize = 5000;
 const FEW: usize = 10;
 /// More than this deserves a warning while nothing was recovered yet.
 const MANY: u64 = 50;
+/// After this long without a key the slider stays where it is.
+const KEYS_REST: std::time::Duration = std::time::Duration::from_millis(700);
 
 /// A recovery and the transfer that carries it out.
 struct Job {
@@ -74,6 +76,10 @@ pub struct Recovery {
     kind: Option<MediaKind>,
     options: RecoveryOptions,
     level: Entity<SliderState>,
+    /// The level deletes forever and the user did not agree to that yet.
+    unconfirmed: bool,
+    /// How often the slider moved.
+    moves: usize,
     status: Option<RecoveryStatus>,
     counts: Vec<(RecoveryState, u64)>,
     items: Entity<TableState<Grid<MediaItem>>>,
@@ -230,11 +236,29 @@ impl Recovery {
         let options = RecoveryOptions::default();
         let last = f32::from(RecoveryOptions::LEVELS);
         let level = cx.new(|_| SliderState::new().min(1.).max(last).step(1.).default_value(last));
-        cx.subscribe(&level, |this, _, event, cx| {
-            if let SliderEvent::Change(value) = event {
+        cx.subscribe_in(&level, window, |this, _, event, window, cx| match event {
+            SliderEvent::Change(value) => {
                 this.options.set_level(value.end().round() as u8);
+                this.unconfirmed = this.options.delete_forever;
+                // Every key reports a release: wait until they rest, so that
+                // passing over a level asks nothing.
+                this.moves += 1;
+                if this.unconfirmed && window.last_input_was_keyboard() {
+                    let moves = this.moves;
+                    cx.spawn_in(window, async move |this, cx| {
+                        cx.background_executor().timer(KEYS_REST).await;
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            if this.moves == moves {
+                                this.warn_forever(window, cx);
+                            }
+                        });
+                    })
+                    .detach();
+                }
                 cx.notify();
             }
+            SliderEvent::Release(_) if window.last_input_was_keyboard() => {}
+            SliderEvent::Release(_) => this.warn_forever(window, cx),
         })
         .detach();
         Self {
@@ -246,6 +270,8 @@ impl Recovery {
             kind: None,
             options,
             level,
+            unconfirmed: false,
+            moves: 0,
             status: None,
             counts: Vec::new(),
             items,
@@ -407,8 +433,7 @@ impl Recovery {
             move |hub| hub.start_recovery(&account, &chosen, &options),
             |this, count, window, cx| {
                 // An authorization covers one reviewed selection only.
-                this.options.withdraw();
-                this.level.update(cx, |level, cx| level.set_value(f32::from(RecoveryOptions::LEVELS), window, cx));
+                this.set_level(RecoveryOptions::LEVELS, window, cx);
                 this.progress = true;
                 this.plan_again(window, cx);
                 this.items.update(cx, |grid, cx| {
@@ -530,6 +555,33 @@ impl Recovery {
             (None, None) => status(Tone::Plain, t!("recovery.trial_needed"), cx),
         };
         v_flex().gap(px(4.)).child(line).child(note(t!("recovery.watch"), cx).pl(px(24.))).into_any_element()
+    }
+
+    fn set_level(&mut self, level: u8, window: &mut Window, cx: &mut Context<Self>) {
+        self.options.set_level(level);
+        self.unconfirmed = false;
+        self.level.update(cx, |slider, cx| slider.set_value(f32::from(level), window, cx));
+        cx.notify();
+    }
+
+    /// Asks before a level that deletes forever counts. Until the answer, and
+    /// without one, it is the level with the same checks that uses the trash.
+    fn warn_forever(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.unconfirmed {
+            return;
+        }
+        let level = self.options.level();
+        let question = Question {
+            title: t!("recovery.warn_title", n = level).into_owned(),
+            text: format!("{}\n\n{}", t!("recovery.warn_text"), t!("recovery.warn_instead", n = level + 1)),
+            accept: t!("recovery.warn_accept", n = level).into_owned(),
+            danger: true,
+        };
+        self.set_level(level + 1, window, cx);
+        let view = cx.entity().downgrade();
+        ask(question, window, cx, move |window, cx| {
+            let _ = view.update(cx, |this, cx| this.set_level(level, window, cx));
+        });
     }
 
     /// How much is checked, and what becomes of the old items.
@@ -827,7 +879,7 @@ impl Render for Recovery {
                 Button::new("start-recovery")
                     .primary()
                     .label(t!("recovery.start").into_owned())
-                    .disabled(blocked || chosen == 0 || self.scanning)
+                    .disabled(blocked || chosen == 0 || self.scanning || self.unconfirmed)
                     .on_click(cx.listener(|this, _, window, cx| this.confirm_start(window, cx))),
             )
     }

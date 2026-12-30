@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Quota recovery has seven modes on a slider: no, one or two checks, each ending
   in the trash or in deletion forever, and one that waits for the review. They
   replace the switches for the automatic mode and for deleting forever.
+- A warning when a mode that deletes forever is chosen. Without a yes, the mode
+  with the same checks that uses the trash is taken.
 
 ### Changed
 

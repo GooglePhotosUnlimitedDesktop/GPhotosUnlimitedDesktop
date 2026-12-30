@@ -975,6 +975,18 @@ recovery.end_forever:
 recovery.end_trash:
   en: "Then the old item goes to the trash of Google Photos."
   pt-BR: "Depois, o item antigo vai para a lixeira do Google Fotos."
+recovery.warn_title:
+  en: "Mode %{n} deletes from Google Photos forever"
+  pt-BR: "O Modo %{n} exclui do Google Fotos de vez"
+recovery.warn_text:
+  en: "Once the copy has arrived, the old item is deleted from your account and is not in the trash either. There is no way to get it back. Only the uploaded copy remains."
+  pt-BR: "Depois que a cópia chega, o item antigo é excluído da sua conta e não fica nem na lixeira. Não há como trazê-lo de volta. Só a cópia enviada permanece."
+recovery.warn_instead:
+  en: "Mode %{n} makes the same checks, but sends the old item to the trash, where you can still restore it for a while."
+  pt-BR: "O Modo %{n} faz as mesmas conferências, mas manda o item antigo para a lixeira, de onde você ainda pode restaurá-lo por um tempo."
+recovery.warn_accept:
+  en: "Use mode %{n}"
+  pt-BR: "Usar o Modo %{n}"
 recovery.forever_warning:
   en: "There is no way to get them back. Only the uploaded copies remain."
   pt-BR: "Não há como trazê-los de volta. Só as cópias enviadas permanecem."

@@ -11,7 +11,7 @@ use desktop_ui::updates;
 use domain::{Language, TransferState};
 use fake::jpeg;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{ElementId, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext, Window, point, px};
+use gpui_kit::{ElementId, ExternalPaths, FileDropEvent, MouseDownEvent, MouseUpEvent, PlatformInput, TestAppContext, Window, point, px};
 use screen::{LANGUAGE, Screen, some_photos};
 
 #[gpui_kit::test]
@@ -129,7 +129,58 @@ fn a_dialog_is_accepted_with_its_button(cx: &mut TestAppContext) {
 fn level(screen: &Screen, cx: &mut TestAppContext, key: &str) {
     screen.click(cx, "level");
     cx.simulate_keystrokes(screen.window, key);
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
     screen.settle(cx);
+}
+
+/// A level that deletes forever counts only after a yes.
+#[gpui_kit::test]
+fn deleting_forever_is_warned_about_when_it_is_chosen(cx: &mut TestAppContext) {
+    let _language = LANGUAGE.write().unwrap_or_else(|e| e.into_inner());
+    let screen = Screen::open(cx, some_photos);
+    let asked = |cx: &mut TestAppContext| screen.update(cx, |window, _| window.try_find("ok").is_some());
+    let can_start = |cx: &mut TestAppContext| screen.update(cx, |window, _| window.find("start-recovery").disabled() != Some(true));
+    screen.go(cx, Destination::Recovery);
+    screen.click(cx, "scan");
+    screen.click(cx, "check-all");
+    screen.wait(cx, "the scan", |window, _| window.find("start-recovery").disabled() != Some(true));
+    // A click stands on 4, which uses the trash. Passing over 3 asks nothing.
+    screen.click(cx, "level");
+    screen.settle(cx);
+    assert!(!asked(cx) && can_start(cx));
+    level(&screen, cx, "left left");
+    assert!(!asked(cx) && can_start(cx));
+    // Nothing starts before the question is even there.
+    cx.simulate_keystrokes(screen.window, "home");
+    assert!(!can_start(cx));
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    screen.settle(cx);
+    assert!(asked(cx));
+    screen.click(cx, "cancel");
+    screen.settle(cx);
+    // With the mouse it is asked at the release.
+    screen.update(cx, |window, cx| {
+        let track = window.find("level").bounds();
+        let position = point(track.left() + px(12.), track.center().y);
+        window.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { position, click_count: 1, ..Default::default() }), cx);
+        window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { position, click_count: 1, ..Default::default() }), cx);
+    });
+    screen.settle(cx);
+    assert!(asked(cx));
+    screen.click(cx, "cancel");
+    screen.settle(cx);
+    // Without the yes it is the level beside it: the trash, and no further.
+    screen.click(cx, "start-recovery");
+    screen.click(cx, "ok");
+    let world = &screen.world;
+    screen.wait(cx, "the recoveries", |_, _| {
+        let transfers = world.transfers(&world.a);
+        transfers.len() == 5 && transfers.iter().all(|t| t.state == TransferState::Completed)
+    });
+    let state = world.server_a.state();
+    assert_eq!((state.trash_requests.len(), state.delete_requests.len()), (5, 0));
+    drop(state);
+    screen.close(cx);
 }
 
 #[gpui_kit::test]
@@ -141,6 +192,7 @@ fn recovery_deletes_old_items_forever_only_when_turned_on(cx: &mut TestAppContex
     screen.click(cx, "scan");
     // Back at the last level the review is back, and nothing is removed.
     level(&screen, cx, "home");
+    screen.click(cx, "cancel");
     level(&screen, cx, "end");
     screen.click(cx, "check-all");
     screen.click(cx, "start-recovery");
@@ -158,6 +210,8 @@ fn recovery_deletes_old_items_forever_only_when_turned_on(cx: &mut TestAppContex
     screen.go(cx, Destination::Recovery);
     screen.click(cx, "scan");
     level(&screen, cx, "home");
+    screen.click(cx, "ok");
+    screen.settle(cx);
     screen.click(cx, "check-all");
     screen.click(cx, "start-recovery");
     assert!(screen.world.transfers(&screen.world.a).is_empty(), "nothing starts before the answer");
