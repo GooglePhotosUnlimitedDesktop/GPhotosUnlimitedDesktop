@@ -326,15 +326,16 @@ fn the_list_of_recoveries_is_tidied(cx: &mut TestAppContext) {
     screen.click(cx, "start-recovery");
     screen.click(cx, "ok");
     let world = &screen.world;
-    screen.wait(cx, "the refusal", |_, _| world.transfers(&world.a).iter().any(|t| t.state == TransferState::NeedsAttention));
+    let refused = || world.transfers(&world.a).iter().filter(|t| t.state == TransferState::NeedsAttention).count();
+    screen.wait(cx, "three refusals", |_, _| refused() == 3);
     screen.settle(cx);
-    let stopped = world.transfers(&world.a).iter().filter(|t| t.state == TransferState::NeedsAttention).count();
+    let stopped = refused();
     // From the transfers, only the chosen one leaves.
     screen.go(cx, Destination::Transfers);
     screen.settle(cx);
     let before = world.transfers(&world.a).len();
     screen.update(cx, |window, _| assert_eq!(window.find("remove").disabled(), Some(true), "nothing is chosen"));
-    assert!(stopped == 1 && before == 5);
+    assert!(stopped == 3 && before == 5);
     let failed = world.transfers(&world.a).into_iter().find(|t| t.state == TransferState::NeedsAttention).unwrap();
     screen.click(cx, ElementId::NamedChild(std::sync::Arc::new("groups".into()), "1".into()));
     screen.click(cx, named(format!("check-{}", failed.id)));

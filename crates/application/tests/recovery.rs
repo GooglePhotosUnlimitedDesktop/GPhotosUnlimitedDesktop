@@ -45,7 +45,7 @@ async fn charged_items_are_replaced_and_keep_their_metadata() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_charged_trial_stops_the_batch_and_only_that_account() {
+async fn three_charges_in_a_row_stop_the_batch_and_only_that_account() {
     let world = World::new().await;
     for seed in 0..5 {
         world.server_a.add("photo.jpg", jpeg(seed));
@@ -56,16 +56,16 @@ async fn a_charged_trial_stops_the_batch_and_only_that_account() {
     world.recover(&world.b, &authorized()).await;
 
     let transfers = world.settled(&world.a).await;
-    assert_eq!(transfers.iter().filter(|t| t.error.as_deref() == Some("quota_charged")).count(), 1);
-    assert_eq!(transfers.iter().filter(|t| t.state == T::Paused).count(), 4);
-    assert_eq!(world.server_a.state().commits, 1, "only the trial was uploaded");
+    assert_eq!(transfers.iter().filter(|t| t.error.as_deref() == Some("quota_charged")).count(), 3);
+    assert_eq!(transfers.iter().filter(|t| t.state == T::Paused).count(), 2);
+    assert_eq!(world.server_a.state().commits, 3, "one after the other, never side by side");
     assert!(world.server_a.state().trash_requests.is_empty());
     let status = world.hub.recovery_status(&world.a).unwrap();
     assert_eq!((status.suspended.as_deref(), status.validation), (Some("quota_charged"), None));
-    assert_eq!(temporary_files(&world), 1, "the trial keeps its files");
+    assert_eq!(temporary_files(&world), 0);
     let plan = world.hub.scan_recovery(&world.a).await.unwrap();
-    // The trial and its charged copy; the four paused ones are under way.
-    assert_eq!(plan.eligible.len(), 2);
+    // Three old items and their charged copies; the two paused ones are under way.
+    assert_eq!(plan.eligible.len(), 6);
     // Without asking the server again, the same is known at once.
     let known = world.hub.plan_recovery(&world.a).unwrap();
     assert_eq!((&known.eligible, &known.excluded), (&plan.eligible, &plan.excluded));
@@ -79,7 +79,49 @@ async fn a_charged_trial_stops_the_batch_and_only_that_account() {
     world.hub.lift_suspensions(&world.a).unwrap();
     world.hub.resume_all(Some(&world.a)).unwrap();
     let transfers = world.settled(&world.a).await;
+    assert_eq!(transfers.iter().filter(|t| t.state == T::Completed).count(), 2);
+}
+
+/// The recoveries around it end normally, in whatever order they come.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_charged_item_is_skipped_and_the_others_go_on() {
+    let world = World::new().await;
+    for seed in 0..6 {
+        world.server_a.add(&format!("{seed}.jpg"), jpeg(seed));
+    }
+    world.hub.refresh(&world.a).await.unwrap();
+    let items = world.hub.plan_recovery(&world.a).unwrap().eligible;
+    world.server_a.state().charge_names = vec!["1.jpg".into(), "4.jpg".into()];
+    world.hub.start_recovery(&world.a, &items, &authorized()).unwrap();
+    let transfers = world.settled(&world.a).await;
     assert_eq!(transfers.iter().filter(|t| t.state == T::Completed).count(), 4);
+    assert_eq!(transfers.iter().filter(|t| t.error.as_deref() == Some("quota_charged")).count(), 2);
+    for item in &items {
+        let charged = ["1.jpg", "4.jpg"].contains(&item.file_name.as_str());
+        assert_eq!(world.server_a.item(&item.media_key).is_trashed(), !charged, "{}", item.file_name);
+    }
+    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_none());
+    assert!(world.hub.account_settings(&world.a).unwrap().unmetered_suspended.is_none());
+    assert_eq!(temporary_files(&world), 0, "nothing piles up on the disk");
+}
+
+/// Going well in between does not hide that Google charges afterwards.
+#[tokio::test(flavor = "multi_thread")]
+async fn copies_charged_later_add_up() {
+    let world = World::new().await;
+    for round in 1..=3 {
+        let old = world.server_a.add(&format!("{round}.jpg"), jpeg(round));
+        world.hub.refresh(&world.a).await.unwrap();
+        let items = [world.hub.db().media_by_key(&world.a, &old.media_key).unwrap().unwrap()];
+        world.hub.start_recovery(&world.a, &items, &authorized()).unwrap();
+        assert!(world.settled(&world.a).await.iter().all(|t| t.state == T::Completed));
+        let name = format!("{round}.jpg");
+        let copy = world.server_a.active().into_iter().find(|item| item.file_name == name).unwrap();
+        world.server_a.edit(&copy.media_key, |item| item.quota = QuotaState::Charged(900));
+        world.hub.refresh(&world.a).await.unwrap();
+        assert!(!world.server_a.item(&old.media_key).is_trashed(), "the old one is back");
+        assert_eq!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some(), round == 3);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -89,7 +131,8 @@ async fn missing_accounting_is_not_zero() {
     world.server_a.state().new_quota = None;
     world.recover(&world.a, &authorized()).await;
     assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("quota_unknown"))]);
-    assert_eq!(world.hub.recovery_status(&world.a).unwrap().suspended.as_deref(), Some("quota_unknown"));
+    let status = world.hub.recovery_status(&world.a).unwrap();
+    assert!(status.validation.is_none() && status.suspended.is_none(), "the next one is a trial again");
     assert!(world.server_a.state().trash_requests.is_empty());
 }
 
@@ -105,27 +148,27 @@ async fn a_charge_between_the_checks_keeps_the_original() {
     assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("quota_changed"))]);
     assert!(world.server_a.state().trash_requests.is_empty());
     assert!(!world.server_a.item(&original.media_key).is_trashed());
-    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some());
+    assert!(world.hub.recovery_status(&world.a).unwrap().validation.is_none(), "the next one is a trial again");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_replacement_charged_later_suspends_the_account() {
+async fn a_replacement_charged_later_brings_the_original_back() {
     let world = World::new().await;
     world.server_a.add("photo.jpg", jpeg(1));
     world.recover(&world.a, &authorized()).await;
     assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
     world.server_a.state().charge_after_reads = Some((0, 900));
     world.hub.refresh(&world.a).await.unwrap();
-    assert_eq!(world.hub.recovery_status(&world.a).unwrap().suspended.as_deref(), Some("quota_charged"));
+    let late_charges = || world.hub.account_settings(&world.a).unwrap().late_charges;
+    assert_eq!(late_charges(), 1);
     let old = world.server_a.active().into_iter().find(|item| item.quota != QuotaState::Charged(900)).expect("the original is back");
     world.hub.refresh(&world.a).await.unwrap();
     // Brought back once: what the user does with it later is respected.
     world.server_a.edit(&old.media_key, |item| item.trashed_at_ms = 7);
     world.hub.refresh(&world.a).await.unwrap();
     assert!(world.server_a.item(&old.media_key).is_trashed());
-    // Reported once: lifting it is respected.
-    world.hub.lift_suspensions(&world.a).unwrap();
-    world.hub.refresh(&world.a).await.unwrap();
+    // Counted once.
+    assert_eq!(late_charges(), 1);
     assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_none());
 }
 
@@ -360,7 +403,7 @@ async fn an_ignored_delete_request_is_never_repeated() {
     world.recover(&world.a, &forever()).await;
     let transfers = world.settled(&world.a).await;
     assert_eq!(states(&transfers), [(T::NeedsAttention, Some("delete_unconfirmed"))]);
-    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some());
+    assert!(world.hub.recovery_status(&world.a).unwrap().validation.is_none());
     world.restart().await;
     world.hub.lift_suspensions(&world.a).unwrap();
     world.hub.retry(transfers[0].id).unwrap();
@@ -427,7 +470,7 @@ async fn a_copy_that_vanishes_at_the_last_moment_saves_the_original() {
         assert!(!world.server_a.item(&original.media_key).is_trashed(), "it is in the library");
         assert_eq!(world.server_a.state().trash_requests.len(), trashed);
         assert!(world.server_a.state().delete_requests.is_empty());
-        assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some(), "nothing else goes on");
+        assert!(world.hub.recovery_status(&world.a).unwrap().validation.is_none(), "the next one goes alone");
     }
 }
 
@@ -477,7 +520,7 @@ async fn clearing_the_list_forgets_nothing_that_matters() {
     assert_eq!(world.server_a.active().len(), 1, "nothing changes in the library");
     world.server_a.edit(&copy, |item| item.quota = QuotaState::Charged(5));
     world.hub.refresh(&world.a).await.unwrap();
-    assert!(world.hub.recovery_status(&world.a).unwrap().suspended.is_some(), "the copy is still watched");
+    assert_eq!(world.hub.account_settings(&world.a).unwrap().late_charges, 1, "the copy is still watched");
     let old = world.server_a.active().into_iter().find(|item| item.media_key != copy).expect("the original is back");
     world.hub.refresh(&world.a).await.unwrap();
     world.server_a.edit(&old.media_key, |item| item.trashed_at_ms = 7);

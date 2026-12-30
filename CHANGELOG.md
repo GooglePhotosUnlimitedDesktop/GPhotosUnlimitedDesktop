@@ -4,6 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-29
+
+### Changed
+
+- Quota recovery skips an item that goes wrong, such as one whose copy is
+  charged, and tries the next one. The old item stays in the library. It stops
+  for the account only after three failures in a row, or three copies charged
+  later, because a charged copy takes storage beside its original.
+- Temporary files of a skipped item are removed at once.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

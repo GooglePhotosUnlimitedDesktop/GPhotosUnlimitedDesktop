@@ -1,4 +1,6 @@
-The first version of GPhotosUnlimitedDesktop: a native program, in Rust, to back up, download, organize and compare Google Photos libraries on Windows, macOS and Linux, in ten languages.
+**New in 1.0.1:** quota recovery no longer stops at the first copy that is charged. It keeps that old item in the library and goes on with the next one. It stops only after three failures in a row, or three copies charged later, so that charged copies do not fill your storage.
+
+GPhotosUnlimitedDesktop is a native program, in Rust, to back up, download, organize and compare Google Photos libraries on Windows, macOS and Linux, in ten languages.
 
 **Unofficial.** It is not made or supported by Google, uses an undocumented protocol and may be against Google's terms. Quota recovery is experimental. Only part of it was confirmed on live accounts, and the Linux and macOS versions were tested automatically but not yet used by hand. Start with files you can lose, and read [what works and what does not](https://github.com/GooglePhotosUnlimitedDesktop/GPhotosUnlimitedDesktop/blob/main/docs/LIMITATIONS.md).
 
@@ -15,6 +17,6 @@ The packages are **not signed**, because certificates are paid:
 - **macOS**: open it once, then allow it in *System Settings > Privacy & Security > Open Anyway*.
 - **Linux**: unpack and run `./install.sh`.
 
-From this version on, the program finds new versions by itself and installs them after you agree.
+If you have 1.0.0, the program finds this version by itself and installs it after you agree.
 
 Each file has a `.sha256` to check the download with. See the [list of changes](https://github.com/GooglePhotosUnlimitedDesktop/GPhotosUnlimitedDesktop/blob/main/CHANGELOG.md).

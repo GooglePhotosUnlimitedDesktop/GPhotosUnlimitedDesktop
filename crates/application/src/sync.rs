@@ -4,6 +4,7 @@ use domain::{AccountId, QuotaState, RecoveryState};
 use photos_client::{ApiError, AuthError};
 use photos_protocol::ProtocolError;
 use photos_protocol::library::LibraryPage;
+use std::sync::{Mutex, PoisonError};
 use storage::{SyncState, now_ms};
 use tokio::time::Instant;
 
@@ -13,6 +14,8 @@ pub(crate) struct SyncSlot(tokio::sync::Mutex<Option<Instant>>);
 /// Same bound the reference client uses against a server that keeps asking
 /// for one more round.
 const MAX_ROUNDS: usize = 10;
+/// How many recoveries may go wrong before the account stops.
+const RECOVERY_DOUBTS: u32 = 3;
 
 impl Hub {
     /// Brings the local index up to date. Returns once a read that *started
@@ -110,9 +113,9 @@ impl Hub {
     }
 
     /// Quota watchdog: reads back what unmetered uploads and replacements
-    /// really cost and suspends both at the first one that was charged. Runs
-    /// after every read of the library, so an item that is charged later is
-    /// noticed too.
+    /// really cost. The first upload that was charged suspends both; a copy
+    /// that is charged later counts towards the limit of recovery. Runs after
+    /// every read of the library, so that is noticed too.
     async fn watch_quota(&self, account: &AccountId) -> Result<(), HubError> {
         for upload in self.db.unchecked_unmetered(account, 1000)? {
             let Some(item) = self.db.media_by_key(account, &upload.media_key)? else { continue };
@@ -141,13 +144,51 @@ impl Hub {
             stored.item.new_quota = quota;
             let state = stored.state;
             self.db.advance_recovery(&mut stored, state, Some("quota_changed"))?;
-            self.suspend_unmetered(account, &stored.item.original.file_name, quota.charged_bytes())?;
+            let name = &stored.item.original.file_name;
+            self.db.add_history(account, "quota_charged", name, quota.charged_bytes())?;
+            self.doubt_recovery(account, "quota_charged", name, true)?;
         }
         Ok(())
     }
 
     pub(crate) fn suspend_unmetered(&self, account: &AccountId, subject: &str, bytes: u64) -> Result<(), HubError> {
         self.db.add_history(account, "quota_charged", subject, bytes)?;
+        self.stop_unmetered(account, subject)
+    }
+
+    /// One recovery went wrong. Its original stays and the next one is tried,
+    /// alone, as a new trial. Too many stop the account: each charged copy
+    /// takes storage beside its original. Charges that come `late`, after the
+    /// item had gone well, are never forgotten because others go well.
+    pub(crate) fn doubt_recovery(&self, account: &AccountId, code: &'static str, subject: &str, late: bool) -> Result<(), HubError> {
+        static COUNTING: Mutex<()> = Mutex::new(());
+        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
+        self.db.set_validation(account, None)?;
+        let mut count = 0;
+        self.update_account_settings(account, |settings| {
+            let counter = if late { &mut settings.late_charges } else { &mut settings.recovery_doubts };
+            *counter = counter.saturating_add(1);
+            count = *counter;
+        })?;
+        tracing::warn!(%account, code, count, late, "a recovery went wrong");
+        if count < RECOVERY_DOUBTS {
+            return Ok(());
+        }
+        if matches!(code, "quota_charged" | "quota_changed") {
+            return self.stop_unmetered(account, subject);
+        }
+        self.suspend_recovery(account, code, subject)
+    }
+
+    /// A recovery went well, so the ones that went wrong are no longer in a row.
+    pub(crate) fn trust_recovery(&self, account: &AccountId) -> Result<(), HubError> {
+        if self.db.account_settings(account)?.recovery_doubts > 0 {
+            self.update_account_settings(account, |settings| settings.recovery_doubts = 0)?;
+        }
+        Ok(())
+    }
+
+    fn stop_unmetered(&self, account: &AccountId, subject: &str) -> Result<(), HubError> {
         self.suspend_recovery(account, "quota_charged", subject)?;
         if self.db.account_settings(account)?.unmetered_suspended.is_none() {
             self.update_account_settings(account, |settings| settings.unmetered_suspended = Some("quota_charged".into()))?;
@@ -180,6 +221,8 @@ impl Hub {
         self.update_account_settings(account, |settings| {
             settings.unmetered_suspended = None;
             settings.recovery_suspended = None;
+            settings.recovery_doubts = 0;
+            settings.late_charges = 0;
         })
     }
 }

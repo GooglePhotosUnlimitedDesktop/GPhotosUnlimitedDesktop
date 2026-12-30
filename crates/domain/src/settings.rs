@@ -174,6 +174,10 @@ pub struct AccountSettings {
     pub unmetered_suspended: Option<String>,
     /// Set, with the reason, when recovery cannot be trusted on this account.
     pub recovery_suspended: Option<String>,
+    /// Recoveries in a row that went wrong. One that goes well ends the row.
+    pub recovery_doubts: u32,
+    /// Copies that were charged after everything had been confirmed.
+    pub late_charges: u32,
     /// Temporary storage of this account, within the global limit.
     pub cache_limit_bytes: Option<u64>,
     /// Where recovery keeps every original, if the user wants that.

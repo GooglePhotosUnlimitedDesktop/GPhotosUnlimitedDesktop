@@ -318,17 +318,18 @@ pub(crate) fn overlap(a: &Path, b: &Path) -> bool {
     a.starts_with(&b) || b.starts_with(&a)
 }
 
-/// Outcomes that question every further recovery on the account.
+/// Outcomes that stop every recovery on the account at once: the answers make
+/// no sense, or an original may still be in the trash without a proven copy.
+const STOPPING: &[&str] = &["incompatible_answer", "restore_unconfirmed"];
+/// Outcomes that end one item and, several in a row, the recovery.
 const ALARMING: &[&str] = &[
     "quota_charged",
     "quota_changed",
     "blocked_identity_ambiguous",
-    "incompatible_answer",
     "trash_unconfirmed",
     "delete_unconfirmed",
     "replacement_lost",
     "copy_vanished",
-    "restore_unconfirmed",
 ];
 /// Outcomes that only say something about the item, unless it is the trial.
 const ALARMING_IN_TRIAL: &[&str] =
@@ -348,19 +349,29 @@ impl Job {
             return Err(JobError::Attention("account_mismatch"));
         }
         let mut trial = false;
-        let result = self.recover_steps(&mut stored, &mut trial).await;
+        // Kept until a failure was counted, so the next trial sees the result.
+        let mut trial_guard = None;
+        let result = self.recover_steps(&mut stored, &mut trial, &mut trial_guard).await;
         if trial {
             self.hub.with_slot(&stored.account, |slot| slot.trial_item = None);
             self.hub.queue_changed();
         }
         match result {
-            Ok(finish) => Ok(finish),
+            Ok(finish) => {
+                self.hub.trust_recovery(&stored.account).map_err(|_| JobError::Attention("local_storage"))?;
+                Ok(finish)
+            }
             Err(error) => {
-                if let JobError::Attention(code) | JobError::Failed(code) = &error
-                    && (ALARMING.contains(code) || (trial && ALARMING_IN_TRIAL.contains(code)))
-                {
+                if let JobError::Attention(code) | JobError::Failed(code) = &error {
                     let subject = &stored.item.original.file_name;
-                    self.hub.suspend_recovery(&stored.account, code, subject).map_err(|_| JobError::Attention("local_storage"))?;
+                    let counted = if STOPPING.contains(code) {
+                        self.hub.suspend_recovery(&stored.account, code, subject)
+                    } else if ALARMING.contains(code) || (trial && ALARMING_IN_TRIAL.contains(code)) {
+                        self.hub.doubt_recovery(&stored.account, code, subject, false)
+                    } else {
+                        Ok(())
+                    };
+                    counted.map_err(|_| JobError::Attention("local_storage"))?;
                 }
                 let (state, code) = match &error {
                     JobError::Attention(code) => (RecoveryState::NeedsAttention, *code),
@@ -375,7 +386,10 @@ impl Job {
                 if !stored.state.is_terminal() {
                     self.hub.db.advance_recovery(&mut stored, state, Some(code))?;
                 }
-                if state == RecoveryState::Cancelled {
+                // The original was not touched, and a copy that is already in the
+                // library is only read again: skipped items must not fill the disk.
+                let settled = stored.item.new_media_key.is_some() && !stored.item.trash_requested;
+                if state == RecoveryState::Cancelled || settled {
                     let _ = self.hub.remove_recovery_files(&stored);
                 }
                 Err(error)
@@ -383,7 +397,12 @@ impl Job {
         }
     }
 
-    async fn recover_steps(&self, stored: &mut StoredRecovery, trial: &mut bool) -> Result<Finish, JobError> {
+    async fn recover_steps(
+        &self,
+        stored: &mut StoredRecovery,
+        trial: &mut bool,
+        trial_guard: &mut Option<tokio::sync::OwnedMutexGuard<()>>,
+    ) -> Result<Finish, JobError> {
         use RecoveryState as S;
         if stored.state == S::Completed {
             return Ok(Finish::Done);
@@ -405,7 +424,6 @@ impl Job {
         }
         // Held while the options are unproven, so one item tests them before
         // the rest of the batch spends bandwidth or storage.
-        let mut trial_guard = None;
         let mut space = None;
         if stored.state == S::Pending {
             let slot = self.hub.with_slot(&self.record.account, |slot| slot.trial.clone());
@@ -420,7 +438,7 @@ impl Job {
                 drop(guard);
             } else {
                 *trial = true;
-                trial_guard = Some(guard);
+                *trial_guard = Some(guard);
                 let name = stored.item.original.file_name.clone();
                 self.hub.with_slot(&self.record.account, |slot| slot.trial_item = Some(name));
                 self.hub.emit(crate::Event::Transfers);
@@ -669,7 +687,7 @@ impl Job {
             Verdict::ConfirmedFree => return Ok(()),
             Verdict::ConfirmedCharged(bytes) => {
                 let name = &stored.item.original.file_name;
-                self.hub.suspend_unmetered(&stored.account, name, bytes).map_err(|_| JobError::Attention("local_storage"))?;
+                self.hub.db.add_history(&stored.account, "quota_charged", name, bytes)?;
                 "quota_charged"
             }
             Verdict::Unknown => "quota_unknown",

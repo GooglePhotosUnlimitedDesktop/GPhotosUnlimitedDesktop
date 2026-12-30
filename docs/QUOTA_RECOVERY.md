@@ -36,7 +36,8 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
    reason: edited, motion photo, shared album, not owned, unknown quota, etc.
 2. **Trial**: the first item of an account goes through everything alone. The
    result is valid for that account, those options and that protocol revision,
-   for a limited time (6 h by default). A new session needs a new trial.
+   for a limited time (6 h by default). A new session needs a new trial, and so
+   does the next item after one that went wrong.
 3. **First check**: exists, right key, right content, right size, not trashed,
    accounting present and free. By default the server's copy is downloaded and
    compared.
@@ -45,21 +46,41 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
    both from the file some time after it arrived; that is waited for, up to
    about nine minutes, while other items go on.
 5. **Second check** after a stabilization time (120 s by default). A
-   contradiction suspends recovery on the account.
+   contradiction ends the item, and its original stays.
 6. **Review**, unless trashing was authorized for exactly this selection.
    *See proof* asks the server about one copy at that moment and changes
    nothing.
 7. **Trash**: `may_trash_original` is the only gate. It always asks for the byte
    by byte comparison, whatever the options say. Anything missing, unknown
    or different blocks it. The last step before the request is a lookup of the
-   copy by its content; if the server no longer has it, the account is
-   suspended and the original stays. The same is asked before deleting forever,
+   copy by its content; if the server no longer has it, the item
+   ends and the original stays. The same is asked before deleting forever,
    and then the original is also restored from the trash.
 8. **Confirmation**: the request is sent once and the library is read to learn
    the result. An unclear result is never repeated automatically.
    The copy is then checked again; unless it is still there and free, the
    original is restored. The watchdog does the same, once, if a copy starts to
    cost storage later.
+
+## When an item goes wrong
+
+Only that item stops. Its original stays in the library, or comes back from the
+trash, and the next item is tried alone, as a new trial. A charged copy also
+stays in the library, beside its original, until the user removes it. That is
+why there is a limit; recovery stops on the account, until the user allows it
+again, after:
+
+- three items in a row that were charged, changed their cost, could not be told
+  apart, lost their copy or gave an unclear answer to a trash or delete request;
+- three copies that were charged after their recovery had ended well, whatever
+  went well in between;
+- one answer that makes no sense, or one original that could not be confirmed
+  to be out of the trash after its copy failed.
+
+Free uploads stop too when the limit is reached by charges. A charged *upload*
+of the experimental mode, outside recovery, still stops both at the first one.
+
+## Trash and files
 
 The trash is never emptied. Google keeps items there for a limited time, during
 which they still can be restored and may still count against storage.
@@ -87,8 +108,8 @@ turns on trashing without review and the byte by byte comparison. After step 8:
    original is in the trash and is the reviewed one, and the copy is there, is
    identical, is free and has the metadata and albums.
 2. One request names only that original. The rest of the trash is not touched.
-3. The library is read until the original is gone. An unclear result suspends
-   recovery on the account and is never repeated: a retry ends the recovery and
+3. The library is read until the original is gone. An unclear result ends
+   the item and is never repeated: a retry ends the recovery and
    leaves the original in the trash.
 
 A retry or a later approval in the review never deletes forever. The request

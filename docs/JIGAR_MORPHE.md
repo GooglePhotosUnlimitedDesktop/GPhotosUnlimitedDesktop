@@ -12,7 +12,7 @@ of its code, text or names is used here.
 | Batch size | No fixed size; limited by the user's cache and concurrency settings | Fixed batches of 50 | Predictable | Slow for large libraries | Continuous flow: the next item starts when space is free |
 | Trial before the batch | One item per account goes through both checks before the rest starts | First item alone, until any job was once free | Simple | One success is shared by all accounts and never expires | Bound to account, options and protocol revision; expires; dropped on a new session or a contrary result |
 | Quota check | Two checks separated by a stabilization time | Reads the local database after 60 s | Fast | A missing value is read as zero | Missing means unknown, and unknown stops the item |
-| Contradicting checks | Account suspended, original kept | Not treated | - | - | Suspension with a reason; only the user lifts it |
+| Contradicting checks | Item ended, original kept; account suspended after three in a row | Not treated | - | - | Suspension with a reason; only the user lifts it |
 | Watchdog | Per account, for uploads and recovery | One global stop | Safe | One account stops all others | Isolated |
 | Free space | Reserve automatic (5 % of the disk, 1 to 20 GiB) or custom; unknown space starts nothing | Fixed 1.5 GB; unknown space means unlimited | Simple | Can fill the disk | Reservations before writing, per account and global limits |
 | Upload integrity | Copy proven before sending; server copy downloaded again and compared (default) | None | Less traffic | Corruption would go unnoticed | Byte-level proof before any trash request |

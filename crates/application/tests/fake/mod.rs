@@ -31,6 +31,8 @@ pub struct State {
 
     /// Quota given to new items: `None` means no accounting at all.
     pub new_quota: Option<u64>,
+    /// New items with these names are charged, whatever `new_quota` says.
+    pub charge_names: Vec<String>,
     /// Becomes the quota of every free item after this many library reads.
     pub charge_after_reads: Option<(usize, u64)>,
     /// The commit creates the item, but its answer is lost.
@@ -250,13 +252,14 @@ impl PhotosApi for Api {
             return Ok(existing.media_key.clone());
         }
         state.next += 1;
+        let new_quota = if state.charge_names.contains(&commit.file_name) { Some(9) } else { state.new_quota };
         let item = MediaItem {
             media_key: format!("item-{}", state.next),
             dedup_key,
             is_canonical: true,
             file_name: commit.file_name.clone(),
             size_bytes: content.len() as u64,
-            quota: state.new_quota.map_or(QuotaState::Unknown, |bytes| QuotaState::from_stored(Some(bytes as i64))),
+            quota: new_quota.map_or(QuotaState::Unknown, |bytes| QuotaState::from_stored(Some(bytes as i64))),
             origin: Origin::Own,
             taken_at_ms: commit.modified_at_s * 1000,
             is_original_quality: commit.mode != StorageMode::StorageSaver,

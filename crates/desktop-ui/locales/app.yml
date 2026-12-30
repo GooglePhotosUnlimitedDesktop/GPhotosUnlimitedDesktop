@@ -886,8 +886,8 @@ recovery.trial_needed:
   en: "The next recovery starts with one trial item. The others wait until its copy proves to be free."
   pt-BR: "A próxima recuperação começa com um item de teste. Os outros esperam até a cópia dele se mostrar gratuita."
 recovery.watch:
-  en: "Every copy is checked twice. A single charge stops the account, and what it had sent to the trash for that copy comes back."
-  pt-BR: "Cada cópia é conferida duas vezes. Uma única cobrança interrompe a conta, e o item antigo dessa cópia volta da lixeira."
+  en: "Every copy is checked twice. If one is charged, only that item stops: its old item stays, or comes back from the trash. After 3 failures in a row, or 3 copies charged later, recovery stops for the account."
+  pt-BR: "Cada cópia é conferida duas vezes. Se uma for cobrada, só esse item é interrompido: o antigo continua na biblioteca ou volta da lixeira. Depois de 3 falhas seguidas, ou de 3 cópias cobradas mais tarde, a recuperação é interrompida nesta conta."
 recovery.tab_find:
   en: "Find"
   pt-BR: "Encontrar"
@@ -991,8 +991,8 @@ recovery.start_review:
   en: "Old items stay until you review and approve each result."
   pt-BR: "Os itens antigos ficam até você revisar e aprovar cada resultado."
 recovery.start_trash:
-  en: "It runs by itself to the end. An old item goes to the trash only when its copy is in Google Photos, compared byte by byte, with every detail, and confirmed as free twice. It is checked once more after that. On any error or doubt the old item stays in the library, and a single charge stops everything."
-  pt-BR: "Roda sozinho até o fim. Um item antigo só vai para a lixeira quando a cópia dele está no Google Fotos, conferida byte a byte, com todos os detalhes e confirmada como gratuita duas vezes. Depois disso ela é conferida mais uma vez. Com qualquer erro ou dúvida, o antigo fica na biblioteca, e uma única cobrança interrompe tudo."
+  en: "It runs by itself to the end. An old item goes to the trash only when its copy is in Google Photos, compared byte by byte, with every detail, and confirmed as free twice. It is checked once more after that. On any error or doubt the old item stays in the library and the next item is tried. Only after 3 failures in a row does everything stop, so that charged copies do not fill your storage."
+  pt-BR: "Roda sozinho até o fim. Um item antigo só vai para a lixeira quando a cópia dele está no Google Fotos, conferida byte a byte, com todos os detalhes e confirmada como gratuita duas vezes. Depois disso ela é conferida mais uma vez. Com qualquer erro ou dúvida, o antigo fica na biblioteca e o próximo item é tentado. A recuperação só é interrompida depois de 3 falhas seguidas, para que cópias cobradas não ocupem seu espaço."
 recovery.start_forever:
   en: "Once every check passes, the old items go to the trash and are then DELETED FOREVER, without review. This cannot be undone. The temporary files on this computer are removed too."
   pt-BR: "Quando todas as conferências passarem, os itens antigos vão para a lixeira e depois são EXCLUÍDOS DE VEZ, sem revisão. Isso não pode ser desfeito. Os arquivos temporários neste computador também são apagados."
