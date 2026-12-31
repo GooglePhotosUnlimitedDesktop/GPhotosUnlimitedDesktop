@@ -433,10 +433,10 @@ pub struct World {
     vault: Arc<dyn SecretVault>,
 }
 
-fn open(dir: &TempDir, servers: &[(&str, &Arc<Server>)], vault: Arc<dyn SecretVault>) -> Arc<Hub> {
+fn open(dir: &TempDir, servers: &[(&str, &Arc<Server>)], vault: Arc<dyn SecretVault>, late: Duration) -> Arc<Hub> {
     let network = Network(servers.iter().map(|(email, server)| ((*email).to_owned(), (*server).clone())).collect());
     let ms = Duration::from_millis;
-    let tuning = Tuning { poll: ms(1), polls: 4, late: ms(400), requeue: ms(5), quiet_for: Duration::ZERO };
+    let tuning = Tuning { poll: ms(1), polls: 4, late, requeue: ms(5), quiet_for: Duration::ZERO };
     Hub::open(Paths { data: dir.path().join("data") }, vault, Arc::new(network), tuning).unwrap()
 }
 
@@ -444,13 +444,19 @@ impl World {
     /// Two signed-in accounts whose new items are free, with the queue
     /// running and no waiting time between the quota checks.
     pub async fn new() -> Self {
+        // Enough for a few looks; tests that count on it take a patient one.
+        Self::waiting(Duration::from_millis(50)).await
+    }
+
+    /// One that waits up to `late` for details that are listed late.
+    pub async fn waiting(late: Duration) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (server_a, server_b) = (Arc::new(Server::default()), Arc::new(Server::default()));
         for server in [&server_a, &server_b] {
             server.state().new_quota = Some(0);
         }
         let vault: Arc<dyn SecretVault> = Arc::new(MemoryVault::default());
-        let hub = open(&dir, &[("a@example.com", &server_a), ("b@example.com", &server_b)], vault.clone());
+        let hub = open(&dir, &[("a@example.com", &server_a), ("b@example.com", &server_b)], vault.clone(), late);
         hub.update_settings(|settings| {
             settings.experimental_enabled = true;
             settings.settle_seconds = 0;
@@ -466,7 +472,12 @@ impl World {
     /// Ends the application and starts it again on the same data.
     pub async fn restart(&mut self) {
         self.hub.shutdown().await;
-        self.hub = open(&self.dir, &[("a@example.com", &self.server_a), ("b@example.com", &self.server_b)], self.vault.clone());
+        self.hub = open(
+            &self.dir,
+            &[("a@example.com", &self.server_a), ("b@example.com", &self.server_b)],
+            self.vault.clone(),
+            Duration::from_millis(50),
+        );
         self.hub.start();
     }
 

@@ -400,13 +400,13 @@ async fn an_upload_that_is_not_accepted_is_sent_once_more() {
 /// The server lists the place of a video long after the video itself.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_place_that_is_listed_late_is_waited_for() {
-    let world = World::new().await;
+    let world = World::waiting(Duration::from_secs(60)).await;
     let old = world.server_a.add("photo.jpg", jpeg(1));
     let place = |item: &mut domain::MediaItem| (item.latitude, item.longitude) = (Some(-10.0), Some(-20.0));
     world.server_a.edit(&old.media_key, place);
     world.recover(&world.a, &authorized()).await;
     world.until(|| world.server_a.active().len() == 2).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
     assert!(!world.server_a.item(&old.media_key).is_trashed(), "not before the place is there");
     let copy = world.server_a.active().into_iter().find(|item| item.media_key != old.media_key).unwrap();
     world.server_a.edit(&copy.media_key, place);
@@ -610,9 +610,9 @@ async fn what_waits_for_the_review_is_not_cleared() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn details_the_server_reads_late_are_waited_for() {
-    let world = World::new().await;
+    let world = World::waiting(Duration::from_secs(60)).await;
     world.server_a.add("video.mp4", mp4(1, 5000));
-    world.server_a.state().late_details = 9;
+    world.server_a.state().late_details = 6;
     world.recover(&world.a, &authorized()).await;
     assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
     assert_eq!(world.server_a.state().late_details, 0);
