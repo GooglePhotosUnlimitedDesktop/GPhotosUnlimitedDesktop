@@ -1,12 +1,13 @@
-use crate::grid::{Fit, Grid, Order, View, table};
-use crate::material::{Button, Segments, Tabs, dialog_surface, dialog_title, progress};
+use crate::grid::{Fit, Grid, View, table};
+use crate::material::{Button, Segments, Tabs, dialog_surface, dialog_title, progress, search_field};
 use crate::services::{self, Reading, Reload};
 use crate::session::{Changed, session};
 use crate::text;
-use crate::widgets::{Page, Question, Tone, announce_saved, ask, figure, figures, note, rest, save_as, status, tight};
+use crate::widgets::{Page, Question, Tone, announce_saved, ask, clean_cache, figure, figures, note, pager, rest, save_as, tight};
 use application::{Cleared, HubError, Running};
 use domain::{AccountId, TransferPayload, TransferRecord, TransferState};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::table::{Column, TableState};
@@ -17,9 +18,23 @@ use gpui_kit_material::components::MaterialMenuItem;
 use rust_i18n::t;
 use std::collections::HashMap;
 use std::time::Duration;
+use storage::{QueueTotals, TransferOrder, TransferPage};
 
-/// More rows than anyone reads; the export has all of them.
-const LIMIT: usize = 5000;
+/// Rows on a page, at first.
+const ROWS: usize = 100;
+
+/// What each column sorts by. Progress changes all the time, so it does not.
+const ORDERS: [Option<TransferOrder>; 9] = [
+    Some(TransferOrder::Name),
+    Some(TransferOrder::State),
+    None,
+    Some(TransferOrder::Size),
+    Some(TransferOrder::Kind),
+    Some(TransferOrder::Account),
+    Some(TransferOrder::Time),
+    Some(TransferOrder::Attempts),
+    Some(TransferOrder::Updated),
+];
 
 struct Row {
     record: TransferRecord,
@@ -37,6 +52,19 @@ pub struct Transfers {
     /// `None` shows every account.
     only: Option<AccountId>,
     group: usize,
+    /// Part of a name.
+    words: String,
+    search: Entity<InputState>,
+    /// Replaced on every key, so only the last text is searched.
+    searching: Option<Task<()>>,
+    /// The column and whether the last comes first.
+    sort: Option<(usize, bool)>,
+    page: usize,
+    rows: usize,
+    /// On all pages.
+    all: u64,
+    /// Of the accounts shown.
+    totals: QueueTotals,
     grid: Entity<TableState<Grid<Row>>>,
     reload: Reload,
 }
@@ -68,12 +96,13 @@ fn took(row: &Row) -> Duration {
 }
 
 fn view() -> View<Row> {
-    let column = |key: &'static str, width: f32| Column::new(key, text::dynamic("transfers", key)).width(px(width)).sortable();
+    let plain = |key: &'static str, width: f32| Column::new(key, text::dynamic("transfers", key)).width(px(width));
+    let column = |key: &'static str, width: f32| plain(key, width).sortable();
     View {
         columns: vec![
             column("name", 180.),
             column("state", 170.),
-            column("progress", 170.),
+            plain("progress", 170.),
             column("size", 90.),
             column("kind", 130.),
             column("account", 120.),
@@ -94,17 +123,8 @@ fn view() -> View<Row> {
             7 => text::count(row.record.attempts.into()),
             _ => text::date_time(row.record.updated_at_ms),
         },
-        order: |row, column| match column {
-            0 => Order::Text(row.record.name.to_lowercase()),
-            1 => Order::Text(state_text(row)),
-            2 => Order::Number(row.live.map_or(0, |l| text::percent(l.done, l.expected) as i64)),
-            3 => Order::Number(row.record.size as i64),
-            4 => Order::Text(row.record.payload.kind().as_str().into()),
-            5 => Order::Text(row.owner.to_lowercase()),
-            6 => Order::Number(took(row).as_millis() as i64),
-            7 => Order::Number(row.record.attempts.into()),
-            _ => Order::Number(row.record.updated_at_ms),
-        },
+        // Of the whole list, not only of this page: see `ORDERS`.
+        order: None,
         mark: Some(|row| (1, state_tone(row.record.state))),
         draw: Some(|row, column, _, cx| match column {
             1 => {
@@ -261,17 +281,61 @@ impl Transfers {
         })
         .detach();
         let grid = Grid::new(view(), t!("transfers.empty")).checkable().menu(row_menu).build(window, cx);
-        Self { only: None, group: 0, grid, reload: Reload::wanted() }
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("transfers.search").into_owned()));
+        cx.subscribe_in(&search, window, |this, state, event, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                let words = state.read(cx).value().trim().to_owned();
+                this.searching = Some(cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(Duration::from_millis(250)).await;
+                    let _ = this.update_in(cx, |this, _, cx| this.show(cx, |this| this.words = words));
+                }));
+            }
+        })
+        .detach();
+        Self {
+            only: None,
+            group: 0,
+            words: String::new(),
+            search,
+            searching: None,
+            sort: None,
+            page: 0,
+            rows: ROWS,
+            all: 0,
+            totals: session(cx).read(cx).totals,
+            grid,
+            reload: Reload::wanted(),
+        }
+    }
+
+    /// Shows another part of the list, from its first page.
+    fn show(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Self)) {
+        self.page = 0;
+        change(self);
+        self.reload.want(cx);
     }
 
     fn load(&mut self, reading: Reading, window: &mut Window, cx: &mut Context<Self>) {
-        let (only, group) = (self.only.clone(), self.group);
-        let read = move |hub: &application::Hub| Ok(hub.db().transfers_in(only.as_ref(), GROUPS[group].1, LIMIT)?);
-        let asked = self.only.clone();
-        services::read(window, cx, read, move |this, records, _, cx| {
+        let asked = (self.only.clone(), self.group, self.words.clone(), self.sort, self.page, self.rows);
+        let (only, group, words, sort, page, rows) = asked.clone();
+        let read = move |hub: &application::Hub| {
+            let order = sort.and_then(|(column, last_first)| Some((ORDERS[column]?, last_first)));
+            let page =
+                TransferPage { account: only.as_ref(), states: GROUPS[group].1, words: &words, order, offset: page * rows, limit: rows };
+            Ok((hub.db().transfers_page(&page)?, hub.db().queue_totals(only.as_ref())?))
+        };
+        services::read(window, cx, read, move |this, ((records, all), totals), _, cx| {
             let _reading = reading;
             cx.notify();
-            if (this.group, &this.only) != (group, &asked) {
+            if (this.only.clone(), this.group, this.words.clone(), this.sort, this.page, this.rows) != asked {
+                return;
+            }
+            (this.all, this.totals) = (all, totals);
+            let last = (all as usize).div_ceil(this.rows).saturating_sub(1);
+            if this.page > last {
+                // The list got shorter than that.
+                this.page = last;
+                this.reload.want(cx);
                 return;
             }
             let session = session(cx);
@@ -335,13 +399,18 @@ impl Transfers {
                     services::act(cx, window, move |hub| hub.cancel_all(only.as_ref(), None));
                 });
             });
-            [vec![retry_all, export], vec![completed, cancelled, failed], vec![cancel_all]]
+            let cache = MaterialMenuItem::new(t!("settings.clean_cache").into_owned()).on_click(|_, window, cx| clean_cache(window, cx));
+            [vec![retry_all, export], vec![completed, cancelled, failed, cache], vec![cancel_all]]
         })
     }
 }
 
 impl Render for Transfers {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let sort = self.grid.read(cx).delegate().sort();
+        if sort != self.sort {
+            self.show(cx, |this| this.sort = sort);
+        }
         if let Some(reading) = self.reload.begin() {
             self.load(reading, window, cx);
         }
@@ -362,27 +431,21 @@ impl Render for Transfers {
                     cx,
                 ))
             })
-            .when_some(state.pace.last(), |this, last| {
+            .when_some(state.pace.last().filter(|last| last.items > 0), |this, last| {
                 let what = text::counted(&t!("transfers.took", n = text::count(last.items)));
                 this.child(figure(text::clock(last.took), what, cx))
             });
+        let shown = self.totals;
         let counts = [
-            totals.running + totals.queued + totals.paused,
-            totals.awaiting_review + totals.needs_attention + totals.failed,
-            totals.completed,
+            shown.running + shown.queued + shown.paused,
+            shown.awaiting_review + shown.needs_attention + shown.failed,
+            shown.completed + shown.cancelled,
         ];
-        let tabs = GROUPS.iter().zip(counts).enumerate().map(|(index, ((name, _), count))| {
-            let name = text::dynamic("transfers", name);
-            // The totals are of every account, so they only fit that view.
-            if self.only.is_none() && index < 2 { format!("{name} ({})", text::count(count)) } else { name }
-        });
+        let tabs =
+            GROUPS.iter().zip(counts).map(|((name, _), count)| format!("{} ({})", text::dynamic("transfers", name), text::count(count)));
         let view = cx.entity().downgrade();
         let tabs = Tabs::new("groups", tabs.collect(), self.group, move |index: usize, _, cx| {
-            let _ = view.update(cx, |this, cx| {
-                this.group = index;
-                this.reload.want(cx);
-                cx.notify();
-            });
+            let _ = view.update(cx, |this, cx| this.show(cx, |this| this.group = index));
         });
         let view = cx.entity().downgrade();
         let scope = Segments::new(
@@ -391,16 +454,11 @@ impl Render for Transfers {
             usize::from(self.only.is_none()),
             move |index: usize, _, cx| {
                 let only = current.clone().filter(|_| index == 0);
-                let _ = view.update(cx, |this, cx| {
-                    this.only = only;
-                    this.reload.want(cx);
-                    cx.notify();
-                });
+                let _ = view.update(cx, |this, cx| this.show(cx, |this| this.only = only));
             },
         );
         let rows = self.grid.read(cx).delegate();
         let checked: Vec<_> = rows.checked_rows().map(|row| (row.record.id, row.record.state)).collect();
-        let full = rows.rows().len() == LIMIT;
         let acts = Act::ALL.iter().map(|(act, name)| {
             let ids: Vec<_> = checked.iter().filter(|(_, state)| act.applies(*state)).map(|(id, _)| *id).collect();
             let act = *act;
@@ -411,6 +469,7 @@ impl Render for Transfers {
                 .disabled(ids.is_empty())
                 .on_click(move |_, window, cx| act.run(ids.clone(), window, cx))
         });
+        let search = || div().w(px(260.)).max_w_full().child(search_field(&self.search));
         let selection = h_flex()
             .flex_none()
             .flex_wrap()
@@ -423,18 +482,36 @@ impl Render for Transfers {
             .child(note(text::counted(&t!("common.selected", n = text::count(checked.len() as u64))), cx))
             // With nothing chosen they do nothing, and a small window needs the room.
             .when(!tight(window) || !checked.is_empty(), |this| this.children(acts.collect::<Vec<_>>()))
-            .child(div().flex_1())
-            .when(full, |this| {
-                this.child(status(Tone::Plain, t!("transfers.first_rows", n = text::count(LIMIT as u64)), cx).text_size(px(14.)))
-            });
+            .when(!several, |this| this.child(div().flex_1()).child(search()));
+        let (turn, resize) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let pages = pager(
+            (self.page, self.rows, self.all),
+            move |page, _, cx| {
+                let _ = turn.update(cx, |this, cx| this.show(cx, |this| this.page = page));
+            },
+            move |rows, _, cx| {
+                let _ = resize.update(cx, |this, cx| this.show(cx, |this| this.rows = rows));
+            },
+            window,
+            cx,
+        );
         let only = self.only.clone();
         let (pause, resume) = (only.clone(), only);
         let body = v_flex()
             .map(|this| if tight(window) { this.w_full() } else { this.size_full() })
             .child(div().px(px(24.)).py(px(16.)).child(numbers))
-            .child(h_flex().flex_wrap().px(px(24.)).gap(px(8.)).justify_between().child(tabs).when(several, |this| this.child(scope)))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .px(px(24.))
+                    .gap(px(8.))
+                    .justify_between()
+                    .child(tabs)
+                    .when(several, |this| this.child(scope).child(search())),
+            )
             .child(selection)
-            .child(rest(window).child(table(&self.grid, cx)));
+            .child(rest(window).child(table(&self.grid, cx)))
+            .children(pages);
         Page::filled(t!("nav.transfers"), body)
             .action(
                 Button::new("pause-all")

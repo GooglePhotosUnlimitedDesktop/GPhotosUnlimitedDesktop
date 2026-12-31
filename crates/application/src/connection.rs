@@ -124,7 +124,13 @@ impl Hub {
         // The meter stops every one of them long before the end of the file.
         let sends = join_all(hashes.iter().map(|hash| api.upload(&file, TEST_FILE, hash, up.clone())));
         let failed = tokio::time::timeout(TIME * 2, sends).await.unwrap_or_default().into_iter().find_map(Result::err);
-        let _ = std::fs::remove_file(&file);
+        // Windows refuses while a read that was cut short still ends.
+        for _ in 0..50 {
+            if std::fs::remove_file(&file).is_ok() || !file.exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
         let failed = failed.filter(|error| !matches!(error, ApiError::Stopped));
         let upload = up.per_second().ok_or_else(|| failed.map_or(HubError::Refused("measure_failed"), HubError::Api))?;
 

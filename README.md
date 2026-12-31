@@ -25,7 +25,7 @@ understand what uses storage.
   the server has them.
 - **Download**: selections, albums, filters or everything, in seven folder
   layouts, with resume and integrity checks.
-- **Transfer center**: priorities, pause, history, live speed; automatic, custom
+- **Transfer center**: pages, search, priorities, pause, history, live speed, sounds; automatic, custom
   or unlimited parallelism.
 - **Storage audit and Backup Doctor**: what uses storage, what failed, why, and
   what can be done.

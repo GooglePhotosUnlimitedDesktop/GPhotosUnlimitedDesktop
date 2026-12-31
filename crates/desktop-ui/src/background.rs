@@ -4,7 +4,10 @@
 use crate::session::{Changed, session};
 use crate::shell::{self, Shell};
 use crate::{services, text};
+use domain::{GlobalSettings, Sound};
 use gpui_kit::{App, AppContext as _, BorrowAppContext as _, Global, QuitMode, SystemNotification, TaskExt as _};
+use std::time::{Duration, Instant};
+use storage::QueueTotals;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 /// Given to the application when the system starts it.
@@ -53,12 +56,23 @@ pub fn install(sender: UnboundedSender<Request>, mut requests: UnboundedReceiver
         // Nothing reports a new taskbar theme while no window is open.
         cx.spawn(async move |cx| {
             loop {
-                cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+                cx.background_executor().timer(Duration::from_secs(5)).await;
                 cx.update(|cx| cx.update_global(|tray: &mut Tray, _| tray.follow_theme()));
             }
         })
         .detach();
     }
+    crate::sounds::install(cx);
+    let (mut listener, awake) = (Listener::new(session(cx).read(cx).totals.completed), Awake::start());
+    cx.subscribe(&session(cx), move |session, change: &Changed, cx| {
+        let state = session.read(cx);
+        if let Some(awake) = &awake {
+            awake.keep(stays_awake(&state.settings, &state.totals));
+        }
+        let sound = listener.hears(change, &state.settings, &state.totals, Instant::now());
+        crate::sounds::play(sound, cx);
+    })
+    .detach();
     cx.subscribe(&session(cx), |session, change: &Changed, cx| match change {
         Changed::Settings => {
             apply_quit_mode(cx);
@@ -104,6 +118,78 @@ pub fn install(sender: UnboundedSender<Request>, mut requests: UnboundedReceiver
         }
     })
     .detach();
+}
+
+/// Decides what is heard.
+struct Listener {
+    completed: u64,
+    /// The last item that was heard.
+    item: Option<Instant>,
+}
+
+/// Many small files end every second.
+const BETWEEN_ITEMS: Duration = Duration::from_secs(3);
+
+impl Listener {
+    fn new(completed: u64) -> Self {
+        Self { completed, item: None }
+    }
+
+    fn hears(&mut self, change: &Changed, settings: &GlobalSettings, totals: &QueueTotals, now: Instant) -> Sound {
+        match change {
+            Changed::Notice(notice) if notice.code == "queue" => settings.sound_finished,
+            Changed::Notice(notice) if !shell::is_calm(notice) => settings.sound_attention,
+            Changed::Transfers => {
+                let more = totals.completed > std::mem::replace(&mut self.completed, totals.completed);
+                let quiet = self.item.is_some_and(|at| now.duration_since(at) < BETWEEN_ITEMS);
+                // The last one has the sound of the end.
+                if !more || quiet || totals.queued + totals.running == 0 {
+                    return Sound::Off;
+                }
+                self.item = Some(now);
+                settings.sound_item
+            }
+            _ => Sound::Off,
+        }
+    }
+}
+
+fn stays_awake(settings: &GlobalSettings, totals: &QueueTotals) -> bool {
+    // On battery the queue may be standing still.
+    settings.keep_awake && (totals.running > 0 || totals.queued > 0 && !settings.pause_on_battery)
+}
+
+/// Keeps the computer from falling asleep by itself. The system ties that to
+/// one thread, so it has its own.
+struct Awake {
+    wanted: std::sync::mpsc::Sender<bool>,
+}
+
+impl Awake {
+    fn start() -> Option<Self> {
+        let (wanted, asked) = std::sync::mpsc::channel::<bool>();
+        let work = move || {
+            let mut held: Option<Option<keepawake::KeepAwake>> = None;
+            while let Ok(on) = asked.recv() {
+                if on == held.is_some() {
+                    continue;
+                }
+                held = on.then(Self::hold);
+            }
+        };
+        std::thread::Builder::new().name("awake".into()).spawn(work).ok().map(|_| Self { wanted })
+    }
+
+    /// `None` inside when the system refused; asking again would not help.
+    fn hold() -> Option<keepawake::KeepAwake> {
+        let mut request = keepawake::Builder::default();
+        request.idle(true).reason("Transferring photos").app_name(crate::NAME).app_reverse_domain(crate::NAME);
+        request.create().inspect_err(|error| tracing::warn!(%error, "the computer may fall asleep")).ok()
+    }
+
+    fn keep(&self, on: bool) {
+        let _ = self.wanted.send(on);
+    }
 }
 
 /// Starting with the system. The system's own record is the only one.
@@ -242,4 +328,49 @@ impl Global for Tray {}
 
 pub fn channel() -> (UnboundedSender<Request>, UnboundedReceiver<Request>) {
     unbounded_channel()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use application::Notice;
+
+    #[test]
+    fn each_happening_has_its_own_sound() {
+        let settings = GlobalSettings { sound_item: Sound::Drop, ..Default::default() };
+        let mut listener = Listener::new(5);
+        let start = Instant::now();
+        let mut hears = |change: Changed, completed, queued, seconds| {
+            let totals = QueueTotals { completed, queued, ..Default::default() };
+            listener.hears(&change, &settings, &totals, start + Duration::from_secs(seconds))
+        };
+        let notice = |code| Changed::Notice(Notice { account: None, code, subject: String::new() });
+        assert_eq!(hears(Changed::Transfers, 5, 9, 0), Sound::Off, "nothing new is done");
+        assert_eq!(hears(Changed::Transfers, 6, 8, 1), Sound::Drop);
+        assert_eq!(hears(Changed::Transfers, 7, 7, 2), Sound::Off, "too soon after the last");
+        assert_eq!(hears(Changed::Transfers, 8, 6, 9), Sound::Drop);
+        assert_eq!(hears(Changed::Transfers, 2, 6, 19), Sound::Off, "the list was cleared");
+        assert_eq!(hears(Changed::Transfers, 9, 0, 29), Sound::Off, "the end has its own");
+        assert_eq!(hears(notice("queue"), 9, 0, 29), Sound::Chime);
+        assert_eq!(hears(notice("queue_problems"), 9, 0, 29), Sound::Alert);
+        assert_eq!(hears(notice("sign_in_required"), 9, 0, 29), Sound::Alert);
+        assert_eq!(hears(notice("update"), 9, 0, 29), Sound::Off);
+    }
+
+    #[test]
+    fn it_stays_awake_only_for_work_and_only_if_wanted() {
+        let on = GlobalSettings { keep_awake: true, ..Default::default() };
+        let work = |queued, running, paused| QueueTotals { queued, running, paused, ..Default::default() };
+        assert!(stays_awake(&on, &work(1, 0, 0)) && stays_awake(&on, &work(0, 1, 0)));
+        assert!(!stays_awake(&on, &work(0, 0, 3)));
+        assert!(!stays_awake(&GlobalSettings::default(), &work(1, 1, 0)));
+        let saving = GlobalSettings { pause_on_battery: true, ..on };
+        assert!(!stays_awake(&saving, &work(1, 0, 0)) && stays_awake(&saving, &work(1, 1, 0)));
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn the_system_lets_it_stay_awake() {
+        assert!(Awake::hold().is_some());
+    }
 }

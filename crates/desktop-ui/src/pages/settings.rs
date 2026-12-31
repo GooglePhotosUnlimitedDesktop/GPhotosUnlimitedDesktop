@@ -3,11 +3,14 @@ use crate::field::Field;
 use crate::material::Button;
 use crate::services;
 use crate::session::{Changed, session};
+use crate::sounds;
 use crate::text;
 use crate::updates::{self, VERSION};
-use crate::widgets::{PAGE, Page, Question, Tone, a_folder, ask, card, choice, note, notice, pick, setting, switch_setting, toggle};
+use crate::widgets::{
+    PAGE, Page, Question, Tone, a_folder, ask, card, choice, clean_cache, note, notice, pick, setting, switch_setting, toggle,
+};
 use application::HubError;
-use domain::{Concurrency, GlobalSettings, Language, SpaceReserve, ThemeChoice, TransferLimits, parse_bytes};
+use domain::{Concurrency, GlobalSettings, Language, Sound, SpaceReserve, ThemeChoice, TransferLimits, parse_bytes};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -243,11 +246,32 @@ impl Render for Settings {
                 cx,
             ))
             .child(switch_setting(
+                label("keep_awake"),
+                label("keep_awake_hint"),
+                toggle("keep-awake", current.keep_awake, |on, window, cx| save(window, cx, move |s| s.keep_awake = on)),
+                cx,
+            ))
+            .child(switch_setting(
                 label("pause_on_battery"),
                 label("pause_on_battery_hint"),
                 toggle("pause-on-battery", current.pause_on_battery, |on, window, cx| save(window, cx, move |s| s.pause_on_battery = on)),
                 cx,
             ));
+
+        let sound = |id: &'static str, now: Sound, change: fn(&mut GlobalSettings, Sound)| {
+            let offered = Sound::ALL.map(|sound| (sound, text::dynamic("sound", sound.as_str()))).into();
+            let control = choice(id, &now, offered, move |picked, window, cx| {
+                sounds::play(picked, cx);
+                save(window, cx, move |s| change(s, picked));
+            });
+            setting(label(id), label(&format!("{id}_hint")), control, cx)
+        };
+        let sounds = card(label("sounds"), cx)
+            .gap_0()
+            .child(note(label("sounds_hint"), cx))
+            .child(sound("sound_finished", current.sound_finished, |s, sound| s.sound_finished = sound))
+            .child(sound("sound_item", current.sound_item, |s, sound| s.sound_item = sound))
+            .child(sound("sound_attention", current.sound_attention, |s, sound| s.sound_attention = sound));
 
         let folder = h_flex()
             .gap(px(8.))
@@ -268,6 +292,12 @@ impl Render for Settings {
         let storage = card(label("temporary_files"), cx)
             .gap_0()
             .child(setting(label("cache_folder"), cache_dir, folder, cx))
+            .child(setting(
+                label("clean_cache"),
+                label("clean_cache_hint"),
+                Button::new("clean-cache").label(t!("common.clear").into_owned()).on_click(|_, window, cx| clean_cache(window, cx)),
+                cx,
+            ))
             .child(setting(label("cache_limit"), label("cache_limit_hint"), field(&self.cache_limit), cx))
             .child(setting(label("batch_limit"), label("batch_limit_hint"), field(&self.batch_limit), cx))
             .child(setting(label("reserve"), label("reserve_hint"), field(&self.reserve), cx))
@@ -337,6 +367,7 @@ impl Render for Settings {
             .gap(px(16.))
             .child(appearance)
             .child(behavior)
+            .child(sounds)
             .child(card(label("limits"), cx).gap_0().child(note(label("limits_hint"), cx)).child(self.limits.clone()))
             .child(storage)
             .child(unmetered)

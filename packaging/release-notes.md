@@ -1,8 +1,9 @@
-**New in 1.0.5:**
+**New in 1.1.0:**
 
-- **No second copy.** An item that stopped after its copy was uploaded, and is selected again, goes on from that copy.
-- *Try again* no longer fails with a database message for such items, and their old warnings leave the list.
-- From 1.0.4: videos with a place are recovered, refused uploads are sent once more, and a long queue is cancelled at once.
+- **Faster long queues.** One failed answer from Google no longer slows down all other items.
+- **Transfers in pages**, with a search by name and the number of finished ones.
+- **Sounds** when everything finished, for each item, or when something needs you. Choose among six.
+- **Clear local cache**, and an option to keep the computer awake while it works.
 
 GPhotosUnlimitedDesktop is a native program, in Rust, to back up, download, organize and compare Google Photos libraries on Windows, macOS and Linux, in ten languages.
 

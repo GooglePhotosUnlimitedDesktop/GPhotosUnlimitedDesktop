@@ -133,6 +133,23 @@ fn main() {
             settings.experimental_enabled = !has("stable");
         })
         .unwrap();
+    // As after a long night: more rows than fit on a page.
+    if has("long") {
+        let mut new = Vec::new();
+        for n in 0..26_000u64 {
+            new.push(storage::NewTransfer {
+                account: world.a.clone(),
+                batch: "long".into(),
+                name: format!("IMG_{n:05}.jpg"),
+                size: 2_000_000 + n * 97 % 5_000_000,
+                priority: 0,
+                payload: domain::TransferPayload::Recovery { item_id: 0 },
+                lane: None,
+            });
+        }
+        world.hub.db().enqueue(&new).unwrap();
+        world.hub.cancel_all(None, None).unwrap();
+    }
     // Opens without taking the keyboard, to capture pages while working.
     let behind = has("behind");
     // The medium window class of Material 3.

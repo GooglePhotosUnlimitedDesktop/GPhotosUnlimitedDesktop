@@ -36,6 +36,7 @@ pub struct QueueTotals {
     pub completed: u64,
     pub failed: u64,
     pub needs_attention: u64,
+    pub cancelled: u64,
     /// Bytes to move, counted once for each time they travel: a recovery
     /// downloads and uploads.
     pub queued_bytes: u64,
@@ -43,6 +44,49 @@ pub struct QueueTotals {
     pub paused_bytes: u64,
     /// Recoveries that are queued or running.
     pub recoveries: u64,
+}
+
+/// What a list of transfers is ordered by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransferOrder {
+    Name,
+    State,
+    Size,
+    Kind,
+    Account,
+    Time,
+    Attempts,
+    Updated,
+}
+
+impl TransferOrder {
+    /// `?5` is the time now.
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Name => "name COLLATE NOCASE",
+            Self::State => "state || ' ' || stage || ' ' || IFNULL(error, '')",
+            Self::Size => "size",
+            Self::Kind => "kind",
+            Self::Account => "(SELECT display_name FROM profiles WHERE profiles.id = account_id) COLLATE NOCASE",
+            Self::Time => "worked_ms + IFNULL(?5 - began_at, 0)",
+            Self::Attempts => "attempts",
+            Self::Updated => "updated_at",
+        }
+    }
+}
+
+/// One page of a list of transfers.
+#[derive(Clone, Copy, Debug)]
+pub struct TransferPage<'a> {
+    pub account: Option<&'a AccountId>,
+    pub states: &'a [TransferState],
+    /// Part of the name; empty for all.
+    pub words: &'a str,
+    /// And whether the last comes first. `None`: unfinished ones in the order
+    /// they run, finished ones newest first.
+    pub order: Option<(TransferOrder, bool)>,
+    pub offset: usize,
+    pub limit: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -226,18 +270,35 @@ impl Db {
     /// Transfers in any of `states`: unfinished ones in the order they run,
     /// finished ones newest first.
     pub fn transfers_in(&self, account: Option<&AccountId>, states: &[TransferState], limit: usize) -> Result<Vec<TransferRecord>> {
-        let names: Vec<_> = states.iter().map(|state| format!("'{}'", state.as_str())).collect();
-        let sql = format!(
-            "SELECT {TRANSFER} FROM transfers WHERE (?1 IS NULL OR account_id = ?1) AND state IN ({})
-             ORDER BY state = 'running' DESC, state IN {FINISHED}, priority DESC, CASE WHEN state IN {FINISHED} THEN -updated_at ELSE id END
-             LIMIT ?2",
-            names.join(",")
+        Ok(self.transfers_page(&TransferPage { account, states, words: "", order: None, offset: 0, limit })?.0)
+    }
+
+    /// A page of transfers, and how many there are on all pages.
+    pub fn transfers_page(&self, page: &TransferPage<'_>) -> Result<(Vec<TransferRecord>, u64)> {
+        let states: Vec<_> = page.states.iter().map(|state| format!("'{}'", state.as_str())).collect();
+        let wanted = format!(
+            "FROM transfers WHERE (?1 IS NULL OR account_id = ?1) AND state IN ({}) AND (?2 = '' OR name LIKE ?2 ESCAPE '\\')",
+            states.join(",")
         );
+        let order = match page.order {
+            Some((by, last_first)) => format!("{}{}, id", by.sql(), if last_first { " DESC" } else { "" }),
+            None => format!(
+                "state = 'running' DESC, state IN {FINISHED}, priority DESC, CASE WHEN state IN {FINISHED} THEN -updated_at ELSE id END"
+            ),
+        };
+        let words = page.words.trim().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+        let words = if words.is_empty() { words } else { format!("%{words}%") };
+        let account = page.account.map(AccountId::as_str);
+        let whole = |number: usize| i64::try_from(number).unwrap_or(i64::MAX);
         let db = self.lock();
-        let mut statement = db.prepare(&sql)?;
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let rows = statement.query_map(params![account.map(AccountId::as_str), limit], transfer)?.collect::<rusqlite::Result<_>>()?;
-        Ok(rows)
+        // The time is named even where the order does not need it.
+        let sql = format!("SELECT {TRANSFER} {wanted} AND ?5 IS NOT NULL ORDER BY {order} LIMIT ?3 OFFSET ?4");
+        let rows = db
+            .prepare(&sql)?
+            .query_map(params![account, words, whole(page.limit), whole(page.offset), now_ms()], transfer)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let all = db.query_row(&format!("SELECT COUNT(*) {wanted}"), params![account, words], |row| row.get::<_, i64>(0))?;
+        Ok((rows, all as u64))
     }
 
     /// Next queued transfers of one account and kind, in priority order.
@@ -549,7 +610,7 @@ impl Db {
                 TransferState::Completed | TransferState::Skipped => totals.completed += count,
                 TransferState::Failed => totals.failed += count,
                 TransferState::NeedsAttention => totals.needs_attention += count,
-                TransferState::Cancelled => {}
+                TransferState::Cancelled => totals.cancelled += count,
             }
         }
         Ok(totals)
@@ -911,6 +972,36 @@ mod tests {
         assert_eq!(list(Some(&a), &TransferState::ALL, 9), [ids[3], ids[1], ids[0]]);
         assert_eq!(list(None, &[TransferState::Queued], 2), [ids[2], ids[1]]);
         assert!(list(None, &[], 9).is_empty());
+    }
+
+    #[test]
+    fn a_long_list_comes_in_pages_ordered_as_a_whole() {
+        let db = Db::in_memory().unwrap();
+        let account = db.add_profile("a@example.com").unwrap().id;
+        let named = |name: &str, size| NewTransfer { name: name.into(), size, ..upload(&account, 0) };
+        let new = [named("b_1.jpg", 3), named("A1.jpg", 9), named("c.mp4", 1), named("b%2.jpg", 7)];
+        let ids = db.enqueue(&new).unwrap();
+        let all = TransferPage { account: None, states: &TransferState::ALL, words: "", order: None, offset: 0, limit: 3 };
+        let read = |page: TransferPage<'_>| {
+            let (rows, all) = db.transfers_page(&page).unwrap();
+            (rows.into_iter().map(|row| ids.iter().position(|id| *id == row.id).unwrap()).collect::<Vec<_>>(), all)
+        };
+        assert_eq!(read(all), (vec![0, 1, 2], 4));
+        assert_eq!(read(TransferPage { offset: 3, ..all }), (vec![3], 4));
+        assert_eq!(read(TransferPage { offset: 9, ..all }), (vec![], 4));
+        let by = |order, last_first| TransferPage { order: Some((order, last_first)), ..all };
+        assert_eq!(read(by(TransferOrder::Name, false)).0, [1, 3, 0]);
+        assert_eq!(read(by(TransferOrder::Size, true)).0, [1, 3, 0]);
+        for order in [TransferOrder::State, TransferOrder::Kind, TransferOrder::Account, TransferOrder::Time] {
+            assert_eq!(read(by(order, false)).0, [0, 1, 2], "{order:?}");
+        }
+        for order in [TransferOrder::Attempts, TransferOrder::Updated] {
+            assert_eq!(read(by(order, false)).1, 4, "{order:?}");
+        }
+        // What stands for anything in a search of the database is only a letter here.
+        assert_eq!(read(TransferPage { words: "B_", ..all }), (vec![0], 1));
+        assert_eq!(read(TransferPage { words: "%", ..all }), (vec![3], 1));
+        assert_eq!(read(TransferPage { words: ".jpg", ..all }), (vec![0, 1, 3], 3));
     }
 
     #[test]

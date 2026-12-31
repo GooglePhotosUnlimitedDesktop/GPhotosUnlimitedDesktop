@@ -11,8 +11,21 @@ Uploads, downloads, replication and recovery share one queue on disk.
 
 There is no built-in maximum. When the server answers with a rate limit the
 allowance is halved, also in *Unlimited*; the program does not try to work
-around limits set by the server. Changes apply while transfers run. The queue
+around limits set by the server. Three failures in a row, of the server or the
+line, take a fifth away; a single one is about its item and slows nothing. Changes apply while transfers run. The queue
 starts nothing new when the system is short of memory.
+
+Recoveries of small files mostly wait for answers, so as many run at once as
+the three limits allow together. Those that wait only for time to pass do not count.
+
+## While it works
+
+- **Sounds**: one for the end, one for each item (off by default) and one when
+  something needs the user. They are made from tones in the program. Windows
+  plays them directly, macOS through `afplay`, Linux through `pw-play`, `paplay`
+  or `aplay`, whichever is there.
+- **Staying awake** (off by default): the system does not go to sleep by itself
+  while something runs or is queued. The screen may turn off.
 
 ## Guarantees
 

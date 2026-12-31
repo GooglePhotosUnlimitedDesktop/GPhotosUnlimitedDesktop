@@ -379,16 +379,21 @@ pub fn notice_text(notice: &Notice) -> String {
     if notice.subject.is_empty() { message } else { format!("{message} {}", notice.subject) }
 }
 
+/// Whether a notice only tells how things went.
+pub fn is_calm(notice: &Notice) -> bool {
+    matches!(notice.code, "backup" | "queue" | "update")
+}
+
 /// Shows a notice of the core inside the window and, when the window is not
 /// in front and the user agreed, as a system notification.
 fn announce(notice: &Notice, session: &Entity<Session>, window: &mut Window, cx: &mut App) {
     let state = session.read(cx);
     let mut message = notice_text(notice);
-    if let Some(last) = state.pace.last().filter(|_| notice.code == "queue") {
+    if let Some(last) = state.pace.last().filter(|last| notice.code == "queue" && last.items > 0) {
         let what = text::counted(&t!("transfers.took", n = text::count(last.items)));
         message = format!("{message} {what}: {}", text::clock(last.took));
     }
-    let calm = matches!(notice.code, "backup" | "queue" | "update");
+    let calm = is_calm(notice);
     let kind = if calm { NotificationType::Info } else { NotificationType::Warning };
     let mut shown = Notification::new().message(message).with_type(kind).autohide(calm);
     if let Some(account) = &notice.account {

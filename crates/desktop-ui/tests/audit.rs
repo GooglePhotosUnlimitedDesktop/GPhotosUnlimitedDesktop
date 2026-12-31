@@ -348,7 +348,7 @@ fn every_control_answers(page: Destination, cx: &mut TestAppContext) {
     let _language = LANGUAGE.read().unwrap_or_else(|e| e.into_inner());
     let mut silent = Vec::new();
     for index in 0.. {
-        let screen = Screen::sized(cx, 1280., 2600., rich);
+        let screen = Screen::sized(cx, 1280., 3400., rich);
         if page == Destination::Transfers {
             queue_some(&screen);
         }

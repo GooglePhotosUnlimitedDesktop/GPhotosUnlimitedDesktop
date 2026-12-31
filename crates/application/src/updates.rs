@@ -532,13 +532,16 @@ mod tests {
         swap(&new, &current).unwrap();
         assert_eq!(std::fs::read(&current).unwrap(), b"new");
         // Windows can hold the old one for a moment; it is removed later.
-        for _ in 0..100 {
-            if !former(&current).exists() || remove(&former(&current)).is_ok() {
+        // Even a removed file stays listed until the last program lets go of it.
+        let left = || std::fs::read_dir(folder.path()).unwrap().count();
+        for _ in 0..500 {
+            if left() == 1 {
                 break;
             }
+            let _ = remove(&former(&current));
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1, "nothing else is left");
+        assert_eq!(left(), 1, "nothing else is left");
     }
 
     #[test]

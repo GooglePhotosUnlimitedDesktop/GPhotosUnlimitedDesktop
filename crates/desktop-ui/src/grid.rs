@@ -178,7 +178,8 @@ pub struct View<R> {
     pub fit: Fit,
     pub key: fn(&R) -> String,
     pub text: fn(&R, usize) -> String,
-    pub order: fn(&R, usize) -> Order,
+    /// `None` when the rows already come in the order of [`Grid::sort`].
+    pub order: Option<fn(&R, usize) -> Order>,
     /// The column that says how the row is doing, and how.
     pub mark: Option<Mark<R>>,
     /// Draws a cell that is more than text.
@@ -217,6 +218,11 @@ impl<R: 'static> Grid<R> {
         let state = cx.new(|cx| TableState::new(self, window, cx).col_selectable(false).col_movable(false));
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         state
+    }
+
+    /// The column that was chosen to sort by, and whether the last comes first.
+    pub fn sort(&self) -> Option<(usize, bool)> {
+        self.sort.map(|(column, sort)| (column, sort == ColumnSort::Descending))
     }
 
     pub fn rows(&self) -> &[R] {
@@ -262,8 +268,7 @@ impl<R: 'static> Grid<R> {
     }
 
     fn sort_rows(&mut self) {
-        let Some((column, sort)) = self.sort else { return };
-        let order = self.view.order;
+        let (Some((column, sort)), Some(order)) = (self.sort, self.view.order) else { return };
         self.rows.sort_by_cached_key(|row| order(row, column));
         if sort == ColumnSort::Descending {
             self.rows.reverse();

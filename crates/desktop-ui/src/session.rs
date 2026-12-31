@@ -186,6 +186,7 @@ impl Session {
         live: Option<(Live, Duration)>,
         cx: &mut Context<Self>,
     ) {
+        let cancelled = self.totals.cancelled;
         if let Some((profiles, totals)) = stored {
             self.account = default_account(&profiles, self.account.take());
             (self.profiles, self.totals) = (profiles, totals);
@@ -205,7 +206,13 @@ impl Session {
                 cx.notify();
             }
         }
+        let before = self.pace.last();
         self.measure();
+        // Not when the user ended it.
+        if let Some(run) = self.pace.last().filter(|_| before.is_none() && self.totals.cancelled <= cancelled) {
+            let (code, subject) = if run.stopped > 0 { ("queue_problems", run.stopped.to_string()) } else { ("queue", String::new()) };
+            cx.emit(Changed::Notice(Notice { account: None, code, subject }));
+        }
         if !changes.is_empty() {
             cx.notify();
         }
@@ -226,6 +233,7 @@ impl Session {
             paused: totals.paused,
             paused_bytes: totals.paused_bytes,
             finished: totals.completed + totals.awaiting_review,
+            stopped: totals.needs_attention + totals.failed,
             moved: self.live.uploaded + self.live.downloaded,
             wait: Duration::from_secs(settle.into()),
         };

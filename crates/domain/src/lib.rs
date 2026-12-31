@@ -22,6 +22,6 @@ pub use recovery::{
 };
 pub use settings::{
     AccountSettings, AlbumChoice, BackupFilter, BackupRule, Concurrency, FileKinds, GlobalSettings, InvalidSize, Language, OutputLayout,
-    Schedule, SpaceReserve, StorageMode, ThemeChoice, TransferLimits, UploadOrder, Validation, parse_bytes,
+    Schedule, Sound, SpaceReserve, StorageMode, ThemeChoice, TransferLimits, UploadOrder, Validation, parse_bytes,
 };
 pub use transfer::{TransferKind, TransferPayload, TransferRecord, TransferState};

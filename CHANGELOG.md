@@ -4,6 +4,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
+### Added
+
+- *Transfers* comes in pages, with 50 to 500 rows each, and has a search by
+  name. Sorting and searching cover the whole list. Before, it ended after 5000.
+- Every tab of *Transfers* says how many it has, also *Finished* and also for
+  one account.
+- Six sounds to choose from: for the end of all transfers, for each item and for
+  something that needs you. Each can be turned off.
+- *Clear local cache* in *Settings* and in the menu of *Transfers*. It never
+  touches files that a transfer still needs.
+- *Keep the computer awake* while something is transferred. Off by default.
+
+### Fixed
+
+- Long queues of small files slowed down over time. Each failed answer about a
+  single item lowered the number of parallel transfers of everything, and small
+  files rarely raised it again.
+- The notice that all transfers finished was never shown. It now also says when
+  some stopped with a problem.
+- The test file of a connection measurement could stay in the cache on Windows.
+
 ## [1.0.5] - 2026-12-31
 
 ### Fixed

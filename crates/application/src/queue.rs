@@ -46,12 +46,15 @@ impl Hub {
     /// the limiters inside; a few extra keep those busy.
     fn in_progress_target(&self, account: &AccountId, kind: TransferKind) -> usize {
         let lanes = self.lanes(account);
-        let (up, down) = (lanes.uploads.allowed(), lanes.downloads.allowed());
+        let (up, down, small) = (lanes.uploads.allowed(), lanes.downloads.allowed(), lanes.operations.allowed());
         let allowed = match kind {
             TransferKind::Upload => up,
             TransferKind::Download => down,
-            // Each is in one direction at a time: enough of them for both.
-            TransferKind::Recovery | TransferKind::Replicate => up.zip(down).map(|(up, down)| up.saturating_add(down)),
+            // Each is in one direction at a time, or with small files mostly
+            // in none, waiting for an answer: enough of them for all three.
+            TransferKind::Recovery | TransferKind::Replicate => {
+                up.zip(down).zip(small).map(|((up, down), small)| up.saturating_add(down).saturating_add(small))
+            }
         };
         allowed.map_or(usize::MAX, |allowed| allowed.saturating_add(2))
     }

@@ -15,6 +15,7 @@ reserved before writing.
 - When a limit is reached, the next item waits until another finishes.
 - A copy is deleted only when it is no longer the only proof: after the
   server's copy was compared byte by byte, or after the item is completed.
-- Files left without an owner are listed in *Settings* and removed only when
-  the user asks.
+- Files that no transfer needs any more are removed only when the user asks:
+  *Clear local cache* in *Settings* and in the menu of *Transfers*, or in
+  *Doctor*. Files of work that runs, waits or stopped with a problem stay.
 - Finished downloads are not temporary files and are never cleaned.

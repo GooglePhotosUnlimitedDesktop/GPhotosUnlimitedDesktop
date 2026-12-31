@@ -39,12 +39,12 @@ impl Replicate {
                 2 => text::dynamic("kind", item.kind.as_str()),
                 _ => text::capture_date(item.taken_at_ms, item.timezone_offset_s),
             },
-            order: |item, column| match column {
+            order: Some(|item, column| match column {
                 0 => Order::Text(item.file_name.to_lowercase()),
                 1 => Order::Number(item.size_bytes as i64),
                 2 => Order::Text(item.kind.as_str().into()),
                 _ => Order::Number(item.taken_at_ms),
-            },
+            }),
             mark: None,
             draw: None,
         };

@@ -441,6 +441,54 @@ fn transfers_are_steered(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_long_list_of_transfers_is_paged_searched_and_sorted(cx: &mut TestAppContext) {
+    let screen = english(cx, |world| {
+        let new = |n: u64| storage::NewTransfer {
+            account: world.a.clone(),
+            batch: "b".into(),
+            name: format!("IMG_{n:03}.jpg"),
+            size: 1000 - n,
+            priority: 0,
+            payload: domain::TransferPayload::Recovery { item_id: 0 },
+            lane: None,
+        };
+        world.hub.db().enqueue(&(0..230).map(new).collect::<Vec<_>>()).unwrap();
+        world.hub.cancel_all(None, None).unwrap();
+    });
+    let world = &screen.world;
+    screen.wait(cx, "the end of all", |_, _| world.transfers(&world.a).iter().all(|t| t.state == TransferState::Cancelled));
+    let named_as = |n: usize| {
+        let name = format!("IMG_{n:03}.jpg");
+        named(format!("check-{}", world.transfers(&world.a).iter().find(|t| t.name == name).unwrap().id))
+    };
+    screen.go(cx, Destination::Transfers);
+    screen.click(cx, ElementId::NamedChild(std::sync::Arc::new("groups".into()), "2".into()));
+    screen.wait(cx, "the pages", |window, _| window.try_find("page-2").is_some() && window.try_find("page-3").is_none());
+    // Largest first: the smallest are on the last page.
+    screen.click(cx, ("icon-sort", 4_usize));
+    screen.wait(cx, "the largest", |window, _| window.try_find(named_as(0)).is_some() && window.try_find(named_as(229)).is_none());
+    screen.click(cx, "page-2");
+    screen.wait(cx, "the last page", |window, _| window.find("page-on").disabled() == Some(true));
+    screen.wait(cx, "its first row", |window, _| window.try_find(named_as(200)).is_some());
+    // Another order starts from its first page.
+    screen.click(cx, ("icon-sort", 4_usize));
+    screen.wait(cx, "the smallest", |window, _| window.try_find(named_as(229)).is_some());
+    assert!(screen.update(cx, |window, _| window.find("page-back").disabled() == Some(true)));
+    screen.choose(cx, "page-rows", "250");
+    screen.wait(cx, "all on one page", |window, _| window.try_find("page-1").is_none() && window.try_find(named_as(229)).is_some());
+    let search = screen.update(cx, |window, _| {
+        let fields = [Role::SearchInput, Role::TextInput].into_iter().flat_map(|role| window.find_all_by_role(role));
+        fields.last().expect("the search").bounds().center()
+    });
+    screen.update(cx, |window, cx| window.drag(search, search, cx));
+    cx.simulate_input(screen.window, "_02");
+    screen.wait(cx, "what was searched", |window, _| {
+        window.try_find(named_as(29)).is_some() && window.try_find(named_as(229)).is_none() && window.try_find("page-rows").is_none()
+    });
+    screen.close(cx);
+}
+
+#[gpui_kit::test]
 fn an_account_is_changed(cx: &mut TestAppContext) {
     let screen = english(cx, some_photos);
     let world = &screen.world;

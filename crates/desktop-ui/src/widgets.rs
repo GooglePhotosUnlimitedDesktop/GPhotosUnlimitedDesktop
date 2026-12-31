@@ -1,12 +1,15 @@
 //! Small building blocks shared by the pages.
 
 use crate::material::{self, Select, Switch};
+use crate::{services, text};
 use domain::Folder;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use rust_i18n::t;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -163,6 +166,118 @@ pub fn filter_choice<T: Clone + PartialEq + 'static>(
     pick: impl Fn(T, &mut Window, &mut App) + 'static,
 ) -> Select {
     choice(id, current, options, pick).filter()
+}
+
+/// The pages offered as buttons, `None` for those left out between them.
+fn page_numbers(page: usize, pages: usize) -> Vec<Option<usize>> {
+    let near = |other: usize| other == 0 || other + 1 == pages || other.abs_diff(page) <= 1;
+    let mut out = Vec::new();
+    for other in 0..pages {
+        if near(other) || near(other.saturating_sub(1)) && near(other + 1) {
+            out.push(Some(other));
+        } else if out.last() != Some(&None) {
+            out.push(None);
+        }
+    }
+    out
+}
+
+const PAGE_SIZES: [usize; 4] = [50, 100, 250, 500];
+
+/// Turns the pages of a long list: `(page, rows on a page, rows of all)`.
+/// `None` when the smallest page holds everything.
+pub fn pager(
+    (page, rows, all): (usize, usize, u64),
+    turn: impl Fn(usize, &mut Window, &mut App) + 'static,
+    resize: impl Fn(usize, &mut Window, &mut App) + 'static,
+    window: &Window,
+    cx: &App,
+) -> Option<Div> {
+    if all <= PAGE_SIZES[0] as u64 {
+        return None;
+    }
+    let (turn, pages) = (Rc::new(turn), (all as usize).div_ceil(rows));
+    let to = |id: SharedString, target: usize| {
+        let turn = turn.clone();
+        material::Button::new(id).small().ghost().on_click(move |_, window, cx| turn(target, window, cx))
+    };
+    let first = page * rows;
+    let place = t!(
+        "common.rows_of",
+        from = text::count(first as u64 + 1),
+        to = text::count((first + rows).min(all as usize) as u64),
+        all = text::count(all)
+    );
+    let numbers = page_numbers(page, pages).into_iter().map(|number| match number {
+        Some(number) => to(format!("page-{number}").into(), number)
+            .label(text::count(number as u64 + 1))
+            .when(number == page, material::Button::primary)
+            .into_any_element(),
+        None => div().px(px(4.)).child("…").into_any_element(),
+    });
+    let sizes = PAGE_SIZES.map(|size| (size, text::count(size as u64))).into();
+    let bar = h_flex()
+        .flex_none()
+        .flex_wrap()
+        .px(px(24.))
+        .py(px(12.))
+        .gap_x(px(4.))
+        .gap_y(px(8.))
+        .child(note(place, cx))
+        .child(div().flex_1())
+        .child(
+            to("page-back".into(), page.saturating_sub(1))
+                .icon(IconName::ChevronLeft)
+                .tooltip(t!("common.page_back").into_owned())
+                .disabled(page == 0),
+        )
+        .when(!tight(window), |this| this.children(numbers))
+        .child(
+            to("page-on".into(), page + 1)
+                .icon(IconName::ChevronRight)
+                .tooltip(t!("common.page_on").into_owned())
+                .disabled(page + 1 >= pages),
+        )
+        .child(note(t!("common.page_rows"), cx).pl(px(16.)).pr(px(4.)))
+        .child(choice("page-rows", &rows, sizes, resize));
+    Some(bar)
+}
+
+/// Removes the temporary files that no transfer needs, after asking.
+pub fn clean_cache(window: &mut Window, cx: &mut App) {
+    let size = services::blocking(cx, |hub| hub.orphaned_cache().map(|(_, bytes)| bytes));
+    window
+        .spawn(cx, async move |cx| {
+            let Ok(Ok(size)) = size.await else { return };
+            let _ = cx.update(|window, cx| match size {
+                Ok(0) => window.push_notification(Notification::info(t!("settings.clean_nothing").into_owned()), cx),
+                Ok(size) => {
+                    let question = Question {
+                        title: t!("doctor.cache_title").into_owned(),
+                        text: t!("doctor.cache_text", size = text::bytes(size)).into_owned(),
+                        accept: t!("doctor.cache_clean").into_owned(),
+                        danger: true,
+                    };
+                    ask(question, window, cx, |window, cx| {
+                        let cleaned = services::blocking(cx, |hub| hub.clean_orphaned_cache());
+                        window
+                            .spawn(cx, async move |cx| {
+                                let Ok(Ok(cleaned)) = cleaned.await else { return };
+                                let _ = cx.update(|window, cx| match cleaned {
+                                    Ok(freed) => {
+                                        let words = t!("doctor.cache_cleaned", size = text::bytes(freed)).into_owned();
+                                        window.push_notification(Notification::success(words), cx);
+                                    }
+                                    Err(error) => services::show_error(&error, window, cx),
+                                });
+                            })
+                            .detach();
+                    });
+                }
+                Err(error) => services::show_error(&error, window, cx),
+            });
+        })
+        .detach();
 }
 
 /// Fills an area that has nothing to show, and says what to do about it.
@@ -351,4 +466,23 @@ pub fn folder_options(folders: &[Folder], everything: String) -> Vec<(Option<Str
 /// The albums of a folder and of all folders in it.
 pub fn inside(folders: &[Folder], path: Option<&str>) -> Vec<String> {
     folders.iter().find(|folder| Some(folder.path.as_str()) == path).map(|folder| folder.collections.clone()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_numbers;
+
+    #[test]
+    fn far_pages_are_left_out() {
+        let shown = |page, pages| -> String {
+            let numbers = page_numbers(page, pages).into_iter();
+            numbers.map(|number| number.map_or("…".into(), |number| (number + 1).to_string())).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(shown(0, 1), "1");
+        assert_eq!(shown(0, 5), "1 2 … 5");
+        assert_eq!(shown(2, 5), "1 2 3 4 5");
+        assert_eq!(shown(3, 7), "1 2 3 4 5 6 7", "a gap of one page is that page");
+        assert_eq!(shown(130, 261), "1 … 130 131 132 … 261");
+        assert_eq!(shown(260, 261), "1 … 260 261");
+    }
 }

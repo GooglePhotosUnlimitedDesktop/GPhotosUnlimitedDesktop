@@ -56,11 +56,11 @@ impl Duplicates {
                 1 => text::bytes(row.duplicate.size),
                 _ => row.accounts.clone(),
             },
-            order: |row, column| match column {
+            order: Some(|row, column| match column {
                 0 => Order::Text(row.duplicate.file_name.to_lowercase()),
                 1 => Order::Number(row.duplicate.size as i64),
                 _ => Order::Text(row.accounts.clone()),
-            },
+            }),
             mark: None,
             draw: None,
         };

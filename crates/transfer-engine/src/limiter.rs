@@ -9,6 +9,7 @@ pub enum Hint {
     Success,
     /// The server asked to slow down.
     RateLimited,
+    /// A request failed on the way or in the server.
     Trouble,
 }
 
@@ -18,6 +19,8 @@ struct State {
     /// Current allowance. Fractional so it grows by one per round of successes.
     allowed: f64,
     last_cut: Option<Instant>,
+    /// Failures since the last success.
+    troubles: u32,
 }
 
 /// Number of operations allowed at once. It adapts to the server and can be
@@ -36,11 +39,14 @@ pub struct Limiter {
 const UNBOUNDED: f64 = usize::MAX as f64;
 /// One burst of refusals counts as a single signal.
 const CUT_INTERVAL: Duration = Duration::from_secs(2);
+/// Failures in a row that say something about the server or the line. Fewer
+/// are about single items, which must not slow down all others.
+const TROUBLES: u32 = 3;
 
 impl Limiter {
     pub fn new(mode: Concurrency, start: usize) -> Arc<Self> {
         let start = start.max(1) as f64;
-        let state = State { mode, active: 0, allowed: Self::ceiling(mode).min(start), last_cut: None };
+        let state = State { mode, active: 0, allowed: Self::ceiling(mode).min(start), last_cut: None, troubles: 0 };
         let limiter = Self { state: Mutex::new(state), changed: Notify::new(), start };
         limiter.set_mode(mode);
         Arc::new(limiter)
@@ -74,6 +80,7 @@ impl Limiter {
             let mut state = self.lock();
             match hint {
                 Hint::Success => {
+                    state.troubles = 0;
                     let step = if state.allowed < 1e6 { 1.0 / state.allowed } else { 0.0 };
                     // Only grow when the allowance is actually in use.
                     if state.active as f64 + 1.0 >= state.allowed.floor() {
@@ -81,12 +88,22 @@ impl Limiter {
                     }
                 }
                 Hint::RateLimited | Hint::Trouble => {
+                    if hint == Hint::Trouble {
+                        state.troubles += 1;
+                        if state.troubles < TROUBLES {
+                            return;
+                        }
+                    }
                     if state.last_cut.is_some_and(|at| at.elapsed() < CUT_INTERVAL) {
                         return;
                     }
                     let factor = if hint == Hint::RateLimited { 0.5 } else { 0.8 };
                     // From the real load: halving "unlimited" would change nothing.
-                    let load = state.allowed.min(state.active.max(1) as f64);
+                    let load = state.active.max(1) as f64;
+                    // A lane that was idle at that moment would be left with
+                    // nothing, and small files never fill it again.
+                    let load = if hint == Hint::Trouble { load.max(self.start) } else { load };
+                    let load = state.allowed.min(load);
                     state.allowed = (load * factor).max(1.0);
                     state.last_cut = Some(Instant::now());
                 }
@@ -177,6 +194,19 @@ mod tests {
             limiter.report(Hint::Success);
         }
         assert!(limiter.allowed().unwrap() > 10);
+    }
+
+    #[test]
+    fn single_failures_slow_nothing_and_an_idle_lane_keeps_its_start() {
+        let limiter = Limiter::new(Concurrency::Automatic, 8);
+        for _ in 0..20 {
+            limiter.report(Hint::Trouble);
+            limiter.report(Hint::Trouble);
+            limiter.report(Hint::Success);
+        }
+        assert_eq!(limiter.allowed(), Some(8));
+        (0..3).for_each(|_| limiter.report(Hint::Trouble));
+        assert_eq!(limiter.allowed(), Some(6), "8 × 0.8, though nothing was running");
     }
 
     #[tokio::test]

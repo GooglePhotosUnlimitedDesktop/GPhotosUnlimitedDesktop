@@ -18,6 +18,7 @@ pub mod pages;
 pub mod services;
 pub mod session;
 pub mod shell;
+pub mod sounds;
 pub mod text;
 pub mod theme;
 pub mod updates;

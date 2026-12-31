@@ -91,6 +91,35 @@ pub enum ThemeChoice {
     Black,
 }
 
+/// What is heard when something happens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sound {
+    Off,
+    Chime,
+    Bell,
+    Marimba,
+    Drop,
+    Fanfare,
+    Alert,
+}
+
+impl Sound {
+    pub const ALL: [Self; 7] = [Self::Off, Self::Chime, Self::Bell, Self::Marimba, Self::Drop, Self::Fanfare, Self::Alert];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Chime => "chime",
+            Self::Bell => "bell",
+            Self::Marimba => "marimba",
+            Self::Drop => "drop",
+            Self::Fanfare => "fanfare",
+            Self::Alert => "alert",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutputLayout {
@@ -135,6 +164,14 @@ pub struct GlobalSettings {
     /// Closing the window keeps transfers running in the tray.
     pub close_to_tray: bool,
     pub notifications: bool,
+    /// When nothing is left to transfer.
+    pub sound_finished: Sound,
+    /// When one item is done and others follow.
+    pub sound_item: Sound,
+    /// When something needs the user.
+    pub sound_attention: Sound,
+    /// Keeps the computer from falling asleep while something is transferred.
+    pub keep_awake: bool,
     /// Starts nothing new while a laptop runs on battery.
     pub pause_on_battery: bool,
     pub proxy: Option<String>,
@@ -157,6 +194,10 @@ impl Default for GlobalSettings {
             validation_minutes: 360,
             close_to_tray: true,
             notifications: true,
+            sound_finished: Sound::Chime,
+            sound_item: Sound::Off,
+            sound_attention: Sound::Alert,
+            keep_awake: false,
             pause_on_battery: false,
             proxy: None,
         }

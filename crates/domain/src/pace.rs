@@ -20,6 +20,8 @@ pub struct Load {
     pub paused_bytes: u64,
     /// Everything that went well so far.
     pub finished: u64,
+    /// Everything that stopped with a problem so far.
+    pub stopped: u64,
     /// Bytes sent and received since the program started.
     pub moved: u64,
     /// What the last item still waits for, when nothing is left to move.
@@ -31,6 +33,8 @@ pub struct Load {
 pub struct Run {
     pub took: Duration,
     pub items: u64,
+    /// Those that stopped with a problem.
+    pub stopped: u64,
 }
 
 struct Current {
@@ -39,6 +43,7 @@ struct Current {
     seen: Duration,
     before: Load,
     items: u64,
+    stopped: u64,
     closed: u64,
     closed_bytes: u64,
     /// Moved bytes that belong to closed items.
@@ -67,6 +72,7 @@ impl Pace {
                     seen: now,
                     before: load,
                     items: 0,
+                    stopped: 0,
                     closed: 0,
                     closed_bytes: 0,
                     credited: load.moved,
@@ -83,6 +89,7 @@ impl Pace {
         run.seen = now;
         let before = std::mem::replace(&mut run.before, load);
         run.items += load.finished.saturating_sub(before.finished);
+        run.stopped += load.stopped.saturating_sub(before.stopped);
         run.closed += (before.open + before.paused).saturating_sub(load.open + load.paused);
         let closed = (before.open_bytes + before.paused_bytes).saturating_sub(load.open_bytes + load.paused_bytes);
         run.closed_bytes += closed;
@@ -92,7 +99,7 @@ impl Pace {
         run.done = run.done.max(run.closed_bytes + underway);
         run.left_bytes = load.open_bytes.saturating_sub(underway);
         if load.open + load.paused == 0 {
-            self.last = Some(Run { took: run.worked, items: run.items }).filter(|run| run.items > 0);
+            self.last = Some(Run { took: run.worked, items: run.items, stopped: run.stopped }).filter(|run| run.items + run.stopped > 0);
             self.current = None;
             return;
         }
@@ -172,7 +179,7 @@ mod tests {
             }
         }
         pace.observe(at(1007), steady(1000, 100));
-        assert_eq!(pace.last(), Some(Run { took: at(1000), items: 100 }));
+        assert_eq!(pace.last(), Some(Run { took: at(1000), items: 100, stopped: 0 }));
         assert_eq!((pace.elapsed(), pace.left()), (None, None));
     }
 
@@ -186,6 +193,19 @@ mod tests {
     }
 
     #[test]
+    fn problems_are_counted_apart_from_what_went_well() {
+        let mut pace = Pace::default();
+        let load = |open, finished, stopped| Load { open, finished, stopped, ..Load::default() };
+        pace.observe(at(0), load(3, 50, 7));
+        pace.observe(at(5), load(1, 51, 8));
+        pace.observe(at(9), load(0, 51, 9));
+        assert_eq!(pace.last(), Some(Run { took: at(9), items: 1, stopped: 2 }));
+        pace.observe(at(10), load(1, 51, 9));
+        pace.observe(at(11), load(0, 51, 9));
+        assert_eq!(pace.last(), None, "cancelled ones are neither");
+    }
+
+    #[test]
     fn a_pause_stops_the_clock() {
         let mut pace = Pace::default();
         (0..=50).for_each(|second| pace.observe(at(second), steady(second, 10)));
@@ -194,7 +214,7 @@ mod tests {
         (50..=5000).for_each(|second| pace.observe(at(second), held));
         assert_eq!((pace.elapsed(), pace.left()), (Some(at(50)), None));
         (50..=100).for_each(|second| pace.observe(at(second + 4950), steady(second, 10)));
-        assert_eq!(pace.last(), Some(Run { took: at(100), items: 10 }));
+        assert_eq!(pace.last(), Some(Run { took: at(100), items: 10, stopped: 0 }));
     }
 
     #[test]

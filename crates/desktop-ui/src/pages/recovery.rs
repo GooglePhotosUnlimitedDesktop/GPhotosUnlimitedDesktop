@@ -185,13 +185,13 @@ fn items_view() -> View<MediaItem> {
             3 => text::dynamic("kind", item.kind.as_str()),
             _ => text::capture_date(item.taken_at_ms, item.timezone_offset_s),
         },
-        order: |item, column| match column {
+        order: Some(|item, column| match column {
             0 => Order::Text(item.file_name.to_lowercase()),
             1 => Order::Number(item.quota.charged_bytes() as i64),
             2 => Order::Number(item.size_bytes as i64),
             3 => Order::Text(item.kind.as_str().into()),
             _ => Order::Number(item.taken_at_ms),
-        },
+        }),
         mark: None,
         draw: None,
     }
@@ -224,14 +224,14 @@ fn jobs_view() -> View<Job> {
             5 => text::bytes(job.stored.item.original.quota.charged_bytes()),
             _ => text::date_time(job.stored.updated_at_ms),
         },
-        order: |job, column| match column {
+        order: Some(|job, column| match column {
             0 => Order::Text(job.stored.item.original.file_name.to_lowercase()),
             1 => Order::Text(job.state_text()),
             3 => Order::Text(check_text(job.stored.item.first_check)),
             4 => Order::Text(check_text(job.stored.item.second_check)),
             5 => Order::Number(job.stored.item.original.quota.charged_bytes() as i64),
             _ => Order::Number(job.stored.updated_at_ms),
-        },
+        }),
         mark: Some(|job| (1, job_tone(job.stored.state))),
         draw: Some(|job, column, _, cx| match column {
             1 => Some(drawn(job_tone(job.stored.state), job.state_text(), cx)),

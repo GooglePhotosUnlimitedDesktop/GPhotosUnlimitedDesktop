@@ -56,7 +56,7 @@ fn view() -> View<LocalMetadata> {
             6 => text::bytes(row.size),
             _ => row.path.parent().map(|folder| folder.display().to_string()).unwrap_or_default(),
         },
-        order: |row, column| match column {
+        order: Some(|row, column| match column {
             0 => Order::Text(row.path.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default()),
             1 => Order::Number(row.taken_at.map_or(i64::MIN, |at| at.and_utc().timestamp())),
             2 => Order::Text(issues(row)),
@@ -65,7 +65,7 @@ fn view() -> View<LocalMetadata> {
             5 => Order::Number(i64::from(row.width.unwrap_or(0)) * i64::from(row.height.unwrap_or(0))),
             6 => Order::Number(row.size as i64),
             _ => Order::Text(row.path.to_string_lossy().to_lowercase()),
-        },
+        }),
         mark: None,
         draw: Some(|row, column, _, cx| {
             let words = Some(issues(row)).filter(|words| column == 2 && !words.is_empty())?;

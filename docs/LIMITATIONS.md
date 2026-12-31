@@ -25,6 +25,7 @@ Few things were confirmed on live Google accounts, by one person in December
 | Deleting recovered originals forever | Experimental, off by default |
 | Updates from GitHub | The portable version replaced itself on Windows, from a local server; the installer is tried by the release build; Linux and macOS only in automated tests |
 | Notification area | Implemented on Windows and macOS, tried by hand only on Windows; not on Linux, where closing the window quits |
+| Sounds, staying awake | Played and accepted by Windows; on Linux and macOS never tried |
 | Start with the system | Implemented, not tried after a real restart |
 | Command line | Planned |
 | Linux and macOS window | Built, tested and opened by CI on Ubuntu x64 and an Intel Mac; not used by hand yet. Apple silicon not tested yet |

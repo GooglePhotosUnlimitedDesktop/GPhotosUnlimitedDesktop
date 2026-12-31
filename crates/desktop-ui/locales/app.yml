@@ -1644,9 +1644,6 @@ transfers.pause_all:
 transfers.resume_all:
   en: "Resume all"
   pt-BR: "Retomar todas"
-transfers.first_rows:
-  en: "Showing the first %{n}"
-  pt-BR: "Mostrando as primeiras %{n}"
 transfer_kind.upload:
   en: "Upload"
   pt-BR: "Envio"
@@ -2682,3 +2679,81 @@ proof.downloaded_compressed:
 code.served_unproven:
   en: "The file Google served could not be proven: it is incomplete or shows something else than listed. Nothing was changed."
   pt-BR: "Não foi possível comprovar o arquivo que o Google entregou: está incompleto ou difere do registrado. Nada foi alterado."
+common.rows_of:
+  en: "%{from}–%{to} of %{all}"
+  pt-BR: "%{from}–%{to} de %{all}"
+common.page_back:
+  en: "Previous page"
+  pt-BR: "Página anterior"
+common.page_on:
+  en: "Next page"
+  pt-BR: "Próxima página"
+common.page_rows:
+  en: "Per page"
+  pt-BR: "Por página"
+transfers.search:
+  en: "Search by name"
+  pt-BR: "Buscar pelo nome"
+settings.sounds:
+  en: "Sounds"
+  pt-BR: "Sons"
+settings.sounds_hint:
+  en: "Choose one to hear it."
+  pt-BR: "Escolha um para ouvir."
+settings.sound_finished:
+  en: "Everything finished"
+  pt-BR: "Tudo terminou"
+settings.sound_finished_hint:
+  en: "When nothing is left to transfer."
+  pt-BR: "Quando não resta nada para transferir."
+settings.sound_item:
+  en: "Each item"
+  pt-BR: "Cada item"
+settings.sound_item_hint:
+  en: "When one item is done and more follow. Every few seconds at most."
+  pt-BR: "Quando um item termina e ainda há outros. No máximo a cada poucos segundos."
+settings.sound_attention:
+  en: "Something needs you"
+  pt-BR: "Algo precisa de você"
+settings.sound_attention_hint:
+  en: "When an item stopped with a problem, or an account needs attention."
+  pt-BR: "Quando um item parou com um problema ou uma conta requer atenção."
+settings.keep_awake:
+  en: "Keep the computer awake"
+  pt-BR: "Manter o computador acordado"
+settings.keep_awake_hint:
+  en: "While something is transferred, the computer does not go to sleep by itself. The screen may still turn off."
+  pt-BR: "Enquanto algo é transferido, o computador não entra em suspensão sozinho. A tela ainda pode apagar."
+settings.clean_cache:
+  en: "Clear local cache"
+  pt-BR: "Limpar cache local"
+settings.clean_cache_hint:
+  en: "Deletes temporary files that no transfer needs any more. Files in use and your photos stay."
+  pt-BR: "Apaga os arquivos temporários que nenhuma transferência usa mais. Os que estão em uso e as suas fotos ficam."
+settings.clean_nothing:
+  en: "The cache is already clean. Only files in use are there."
+  pt-BR: "O cache já está limpo. Só há arquivos em uso."
+sound.off:
+  en: "No sound"
+  pt-BR: "Sem som"
+sound.chime:
+  en: "Chime"
+  pt-BR: "Carrilhão"
+sound.bell:
+  en: "Bell"
+  pt-BR: "Sino"
+sound.marimba:
+  en: "Marimba"
+  pt-BR: "Marimba"
+sound.drop:
+  en: "Drop"
+  pt-BR: "Gota"
+sound.fanfare:
+  en: "Fanfare"
+  pt-BR: "Fanfarra"
+sound.alert:
+  en: "Alert"
+  pt-BR: "Alerta"
+notice.queue_problems:
+  en: "The transfers ended, but some stopped with a problem:"
+  pt-BR: "As transferências terminaram, mas algumas pararam com um problema:"
