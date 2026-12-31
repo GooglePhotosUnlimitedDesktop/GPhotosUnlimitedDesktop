@@ -347,7 +347,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "application"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1719,7 +1719,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-ui"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "application",
  "async-trait",
@@ -1855,7 +1855,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "hex",
  "serde",
@@ -4874,7 +4874,7 @@ dependencies = [
 
 [[package]]
 name = "media-engine"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "chrono",
  "criterion 0.7.0",
@@ -6076,7 +6076,7 @@ dependencies = [
 
 [[package]]
 name = "photos-client"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -6100,7 +6100,7 @@ dependencies = [
 
 [[package]]
 name = "photos-protocol"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "domain",
  "prost",
@@ -7718,7 +7718,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "chrono",
  "criterion 0.7.0",
@@ -8455,7 +8455,7 @@ dependencies = [
 
 [[package]]
 name = "transfer-engine"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "async-trait",
  "domain",

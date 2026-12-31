@@ -37,6 +37,8 @@ pub struct State {
     pub charge_after_reads: Option<(usize, u64)>,
     /// The commit creates the item, but its answer is lost.
     pub lose_commit_answers: usize,
+    /// Commits refused before anything is created.
+    pub refuse_commits: usize,
     /// Downloads stop after this many bytes, this many times.
     pub cut_downloads: (usize, usize),
     /// Requests to trash these keys succeed but change nothing.
@@ -271,6 +273,10 @@ impl PhotosApi for Api {
     async fn commit(&self, commit: &CommitUpload) -> Result<String> {
         let mut state = self.state()?;
         state.commits += 1;
+        if state.refuse_commits > 0 {
+            state.refuse_commits -= 1;
+            return Err(ApiError::Http(400));
+        }
         let content = state.uploads.iter().rev().find(|content| sha1(content) == commit.sha1).unwrap().clone();
         let dedup_key = dedup_key_from_sha1(&commit.sha1);
         if let Some(existing) = state.items.iter().find(|item| item.dedup_key == dedup_key) {
@@ -430,7 +436,7 @@ pub struct World {
 fn open(dir: &TempDir, servers: &[(&str, &Arc<Server>)], vault: Arc<dyn SecretVault>) -> Arc<Hub> {
     let network = Network(servers.iter().map(|(email, server)| ((*email).to_owned(), (*server).clone())).collect());
     let ms = Duration::from_millis;
-    let tuning = Tuning { poll: ms(1), polls: 4, requeue: ms(5), quiet_for: Duration::ZERO };
+    let tuning = Tuning { poll: ms(1), polls: 4, late: ms(400), requeue: ms(5), quiet_for: Duration::ZERO };
     Hub::open(Paths { data: dir.path().join("data") }, vault, Arc::new(network), tuning).unwrap()
 }
 

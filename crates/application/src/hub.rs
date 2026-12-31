@@ -39,6 +39,8 @@ pub struct Tuning {
     pub poll: Duration,
     /// How many times to look before giving up.
     pub polls: u32,
+    /// How long details that the server reads from a file may take to appear.
+    pub late: Duration,
     /// First delay before a failed transfer runs again.
     pub requeue: Duration,
     /// How long a file must be untouched before it is uploaded.
@@ -47,7 +49,13 @@ pub struct Tuning {
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { poll: Duration::from_secs(3), polls: 8, requeue: Duration::from_secs(10), quiet_for: Duration::from_secs(5) }
+        Self {
+            poll: Duration::from_secs(3),
+            polls: 8,
+            late: Duration::from_secs(3 * 60 * 60),
+            requeue: Duration::from_secs(10),
+            quiet_for: Duration::from_secs(5),
+        }
     }
 }
 

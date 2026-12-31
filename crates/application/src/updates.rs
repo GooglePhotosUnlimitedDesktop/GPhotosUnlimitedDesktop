@@ -531,6 +531,13 @@ mod tests {
         std::fs::write(&new, "new").unwrap();
         swap(&new, &current).unwrap();
         assert_eq!(std::fs::read(&current).unwrap(), b"new");
+        // Windows can hold the old one for a moment; it is removed later.
+        for _ in 0..100 {
+            if !former(&current).exists() || remove(&former(&current)).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1, "nothing else is left");
     }
 

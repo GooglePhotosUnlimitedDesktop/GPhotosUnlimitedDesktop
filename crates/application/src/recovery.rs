@@ -233,8 +233,10 @@ impl Hub {
                 served: None,
             });
         }
-        // The trial is the cheapest item to lose time on: the smallest photo.
-        let trial = items.iter().min_by_key(|item| (item.kind != MediaKind::Photo, item.size_bytes)).map(|item| item.media_key.as_str());
+        // The trial is the cheapest item to lose time on: the smallest photo,
+        // and one without a place, which the server can take long to list.
+        let cost = |item: &&MediaItem| (item.kind != MediaKind::Photo, item.latitude.is_some(), item.size_bytes);
+        let trial = items.iter().min_by_key(cost).map(|item| item.media_key.as_str());
         let count = self.db.enqueue_recovery(account, &new_batch(), &recoveries, trial)?.len();
         self.queue_changed();
         Ok(count)
@@ -306,7 +308,11 @@ impl Hub {
     }
 
     fn remove_recovery_files(&self, item: &StoredRecovery) -> Result<(), HubError> {
-        let folder = self.cache_dir().join(item.account.as_str()).join(format!("recovery-{}", item.id));
+        self.remove_files_of(&item.account, item.id)
+    }
+
+    pub(crate) fn remove_files_of(&self, account: &AccountId, item_id: i64) -> Result<(), HubError> {
+        let folder = self.cache_dir().join(account.as_str()).join(format!("recovery-{item_id}"));
         if folder.exists() {
             std::fs::remove_dir_all(folder)?;
         }
@@ -828,7 +834,7 @@ impl Job {
     async fn restore_metadata(&self, stored: &mut StoredRecovery) -> Result<(), JobError> {
         let key = stored.item.new_media_key.clone().ok_or(JobError::Attention("local_storage"))?;
         let account = stored.account.clone();
-        let (mut attempt, mut looks) = (0, 0);
+        let (began, mut attempt, mut looks) = (std::time::Instant::now(), 0, 0);
         while attempt < self.hub.tuning.polls.min(4) {
             self.refresh().await?;
             let missing = |key: &str| JobError::Attention(if key.is_empty() { "local_storage" } else { "blocked_replacement_missing" });
@@ -843,13 +849,14 @@ impl Job {
             }
             if gaps.iter().any(|gap| matches!(*gap, "capture_date" | "location")) {
                 // No known request can set these. The server reads them from
-                // the file, for a large video some time after it arrived.
-                if looks == self.hub.tuning.polls * 3 {
+                // the file, for a video often a quarter of an hour or more
+                // after it arrived. Others go on meanwhile.
+                if began.elapsed() >= self.hub.tuning.late {
                     return Err(JobError::Attention("metadata_not_kept"));
                 }
                 self.control.set_parked(true);
                 self.hub.wake.notify_one();
-                let waited = self.poll_pause(looks).await;
+                let waited = self.long_pause(looks).await;
                 self.control.set_parked(false);
                 waited?;
                 looks += 1;

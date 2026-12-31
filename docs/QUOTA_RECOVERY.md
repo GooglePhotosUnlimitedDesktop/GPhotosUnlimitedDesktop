@@ -61,7 +61,8 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
 4. **Metadata**: favorite, archive, caption and albums are restored. A lost
    date or location cannot be restored, so the original stays. The server reads
    both from the file some time after it arrived; that is waited for, up to
-   about nine minutes, while other items go on.
+   three hours, while other items go on. For videos it was seen to take
+   longer than ten minutes.
 5. **Second check**, in the modes with two, after a stabilization time (120 s by
    default). A
    contradiction ends the item, and its original stays.

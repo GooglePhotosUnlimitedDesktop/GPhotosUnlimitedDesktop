@@ -1,8 +1,8 @@
-**New in 1.0.3:**
+**New in 1.0.4:**
 
-- **Compressed items work.** Items that Google keeps in *Storage saver* can be recovered, downloaded and replicated. Before, each one ended with "The content does not match Google's fingerprint".
-- They are proven by structure, resolution and length before anything is uploaded. When that is not possible, nothing is changed.
-- Recovery copies in *Storage saver* are no longer refused for their size.
+- **Videos with a place are recovered.** Google lists the place of a new video long after the video itself. The recovery now waits for it instead of ending with "Not all details could be kept".
+- An upload that Google does not accept is sent once more before the item fails.
+- Cancelling a long queue is immediate and no longer lists items as problems.
 
 GPhotosUnlimitedDesktop is a native program, in Rust, to back up, download, organize and compare Google Photos libraries on Windows, macOS and Linux, in ten languages.
 

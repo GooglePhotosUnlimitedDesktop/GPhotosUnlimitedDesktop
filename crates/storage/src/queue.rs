@@ -381,6 +381,52 @@ impl Db {
         )?)
     }
 
+    /// Cancels transfers in one of the states, and their recoveries with them,
+    /// in one step: nothing can start halfway. `id`, `account` and `batch`
+    /// narrow it. A recovery that may have trashed its original is left alone,
+    /// because its local files may be all that is left. Returns the recoveries.
+    pub fn cancel_transfers(
+        &self,
+        from: &[TransferState],
+        id: Option<i64>,
+        account: Option<&AccountId>,
+        batch: Option<&str>,
+    ) -> Result<Vec<(AccountId, i64)>> {
+        let from: Vec<_> = from.iter().map(|state| state.as_str()).collect();
+        let (from, account, now) = (serde_json::to_string(&from)?, account.map(AccountId::as_str), now_ms());
+        let mut db = self.lock();
+        let transaction = db.transaction()?;
+        let mut recoveries = Vec::new();
+        {
+            let mut chosen = transaction.prepare_cached(
+                "SELECT t.id, r.id, r.account_id FROM transfers AS t
+                 LEFT JOIN recovery_items AS r ON t.kind = 'recovery' AND r.id = json_extract(t.payload, '$.item_id')
+                 WHERE t.state IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR t.id = ?2)
+                 AND (?3 IS NULL OR t.account_id = ?3) AND (?4 IS NULL OR t.batch = ?4)
+                 AND (r.id IS NULL OR r.state = 'completed' OR NOT (json_extract(r.data, '$.trash_requested')
+                    OR r.state IN ('trash_requested', 'original_trashed', 'remote_removal_verified', 'cleaning_local_cache')))",
+            )?;
+            let chosen: Vec<(i64, Option<i64>, Option<String>)> = chosen
+                .query_map(params![from, id, account, batch], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut transfer =
+                transaction.prepare_cached("UPDATE transfers SET state = 'cancelled', error = NULL, updated_at = ?2 WHERE id = ?1")?;
+            let mut recovery = transaction.prepare_cached(
+                "UPDATE recovery_items SET state = 'cancelled', note = NULL, updated_at = ?2
+                 WHERE id = ?1 AND state NOT IN ('completed', 'failed', 'needs_attention', 'cancelled')",
+            )?;
+            for (id, item, owner) in chosen {
+                transfer.execute(params![id, now])?;
+                if let (Some(item), Some(owner)) = (item, owner) {
+                    recovery.execute(params![item, now])?;
+                    recoveries.push((AccountId::from_stored(owner), item));
+                }
+            }
+        }
+        transaction.commit()?;
+        Ok(recoveries)
+    }
+
     /// Pauses what waits in an account's queue and records why.
     pub fn pause_queued(&self, account: &AccountId, cause: &str) -> Result<usize> {
         Ok(self.lock().execute(
@@ -393,6 +439,14 @@ impl Db {
     pub fn requeue_interrupted(&self) -> Result<usize> {
         // The time while the program was closed is not work.
         self.lock().execute("UPDATE transfers SET began_at = NULL WHERE state = 'running'", [])?;
+        // Up to 1.0.3, one that started while its queue was being cancelled
+        // was listed as a problem.
+        self.lock().execute(
+            "UPDATE transfers SET state = 'cancelled', error = NULL WHERE kind = 'recovery' AND state = 'needs_attention'
+             AND error IN ('recovery_stopped', 'local_storage')
+             AND (SELECT state FROM recovery_items WHERE id = json_extract(payload, '$.item_id')) = 'cancelled'",
+            [],
+        )?;
         self.move_transfers(&[TransferState::Running], TransferState::Queued, None, None)
     }
 
@@ -646,6 +700,34 @@ mod tests {
         let account = db.add_profile("a@example.com").unwrap().id;
         assert_eq!(db.enqueue_recovery(&account, "1", &[recovery_item("k"), recovery_item("k")], None).unwrap().len(), 1);
         assert!(db.enqueue_recovery(&account, "2", &[recovery_item("k")], None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_queue_and_its_recoveries_are_cancelled_together() {
+        let db = Db::in_memory().unwrap();
+        let account = db.add_profile("a@example.com").unwrap().id;
+        let other = db.add_profile("b@example.com").unwrap().id;
+        db.enqueue_recovery(&other, "1", &[recovery_item("k0")], None).unwrap();
+        let items: Vec<_> = (1..=2000).map(|n| recovery_item(&format!("k{n}"))).collect();
+        db.enqueue_recovery(&account, "1", &items, None).unwrap();
+        let mut finishing = db.recovery_items(&account, 1).unwrap().remove(0);
+        finishing.item.trash_requested = true;
+        let data = serde_json::to_string(&finishing.item).unwrap();
+        db.lock().execute("UPDATE recovery_items SET data = ?2 WHERE id = ?1", params![finishing.id, data]).unwrap();
+
+        let queued = [TransferState::Queued];
+        let cancelled = db.cancel_transfers(&queued, None, Some(&account), None).unwrap();
+        assert_eq!(cancelled.len(), 1999, "one may have trashed its original");
+        assert!(cancelled.iter().all(|(owner, id)| *owner == account && *id != finishing.id));
+        assert_eq!(db.recovering(&account).unwrap().len(), 1);
+        assert_eq!((db.recovering(&other).unwrap().len(), db.transfers_in(None, &queued, 9).unwrap().len()), (1, 2));
+
+        // What an earlier version listed as a problem.
+        let stopped = db.transfers_in(None, &[TransferState::Cancelled], 1).unwrap()[0].id;
+        db.set_transfer_state(stopped, TransferState::NeedsAttention, Some("recovery_stopped")).unwrap();
+        db.requeue_interrupted().unwrap();
+        let stopped = db.transfer(stopped).unwrap().unwrap();
+        assert_eq!((stopped.state, stopped.error), (TransferState::Cancelled, None));
     }
 
     #[test]

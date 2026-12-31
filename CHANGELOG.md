@@ -4,6 +4,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-30
+
+### Fixed
+
+- Videos with a place no longer end with "Not all details could be kept". The
+  server lists the place of a new video more than ten minutes after the video,
+  and the recovery gave up after about nine. It now waits up to three
+  hours, while other items go on.
+- An upload that the server took whole and then did not accept is sent once
+  more before the item fails. The answer's status is written to the log.
+- Cancelling a long queue happens at once. Before, it went item by item, new
+  ones started meanwhile, and those were listed as problems. Items left like
+  that are now listed as cancelled.
+- One recovery that was finishing no longer stops the cancelling of the others.
+
 ## [1.0.3] - 2026-12-30
 
 ### Fixed

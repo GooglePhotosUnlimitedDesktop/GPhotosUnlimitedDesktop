@@ -191,8 +191,6 @@ impl Hub {
     /// Cancels a transfer. A recovery that may already have trashed its
     /// original is left to finish its verification.
     pub fn cancel(&self, id: i64) -> Result<(), HubError> {
-        let Some(record) = self.db.transfer(id)? else { return Ok(()) };
-        self.halt_where(Halt::Cancel, |running, _| running == id);
         const STOPPABLE: &[TransferState] = &[
             TransferState::Queued,
             TransferState::Paused,
@@ -200,13 +198,18 @@ impl Hub {
             TransferState::Failed,
             TransferState::NeedsAttention,
         ];
-        if STOPPABLE.contains(&record.state) {
-            if let TransferPayload::Recovery { item_id } = record.payload {
-                self.cancel_recovery(item_id)?;
-            }
-            self.change(id, STOPPABLE, TransferState::Cancelled)?;
+        let recoveries = self.db.cancel_transfers(STOPPABLE, Some(id), None, None)?;
+        self.halt_where(Halt::Cancel, |running, _| running == id);
+        self.forget_files(&recoveries)?;
+        if self.db.transfer(id)?.is_some_and(|record| STOPPABLE.contains(&record.state)) {
+            return Err(HubError::Refused("recovery_finishing"));
         }
         Ok(())
+    }
+
+    fn forget_files(&self, recoveries: &[(AccountId, i64)]) -> Result<(), HubError> {
+        self.queue_changed();
+        recoveries.iter().try_for_each(|(account, item)| self.remove_files_of(account, *item))
     }
 
     pub fn retry(&self, id: i64) -> Result<(), HubError> {
@@ -267,12 +270,13 @@ impl Hub {
     }
 
     pub fn cancel_all(&self, account: Option<&AccountId>, batch: Option<&str>) -> Result<(), HubError> {
-        for record in self.db.transfers(account, usize::MAX >> 1)? {
-            if !record.state.is_finished() && batch.is_none_or(|batch| batch == record.batch) {
-                self.cancel(record.id)?;
-            }
-        }
-        Ok(())
+        // All at once, so that nothing starts while a long queue is emptied.
+        let waiting = [TransferState::Queued, TransferState::Paused, TransferState::AwaitingReview];
+        let recoveries = self.db.cancel_transfers(&waiting, None, account, batch)?;
+        let running = self.db.transfers_in(account, &[TransferState::Running], usize::MAX)?;
+        let ours: Vec<_> = running.iter().filter(|r| batch.is_none_or(|batch| batch == r.batch)).map(|r| r.id).collect();
+        self.halt_where(Halt::Cancel, |running, _| ours.contains(&running));
+        self.forget_files(&recoveries)
     }
 
     /// Takes ended transfers off the list, all of an account or of everyone.

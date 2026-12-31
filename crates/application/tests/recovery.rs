@@ -357,6 +357,63 @@ async fn cancelling_leaves_the_library_alone() {
     assert_eq!(world.server_a.state().commits, 0);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_queue_is_cancelled_at_once() {
+    let world = World::new().await;
+    for seed in 0..60 {
+        world.server_a.add(&format!("{seed}.jpg"), jpeg(seed));
+    }
+    world.server_a.state().upload_delay = Duration::from_secs(60);
+    world.recover(&world.a, &authorized()).await;
+    world.until(|| world.server_a.state().uploading == 1).await;
+    world.hub.cancel_all(Some(&world.a), None).unwrap();
+    let transfers = world.settled(&world.a).await;
+    assert_eq!(transfers.len(), 60);
+    assert!(transfers.iter().all(|t| (t.state, &t.error) == (T::Cancelled, &None)), "{:?}", states(&transfers));
+    let items = world.hub.db().recovery_items(&world.a, 100).unwrap();
+    assert!(items.iter().all(|item| item.state == RecoveryState::Cancelled));
+    // All of them can be asked for again.
+    world.server_a.state().upload_delay = Duration::ZERO;
+    for transfer in transfers {
+        world.hub.retry(transfer.id).unwrap();
+    }
+    assert!(world.settled(&world.a).await.iter().all(|t| t.state == T::AwaitingReview));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_that_is_not_accepted_is_sent_once_more() {
+    let world = World::new().await;
+    world.server_a.add("photo.jpg", jpeg(1));
+    world.server_a.state().refuse_commits = 1;
+    world.recover(&world.a, &authorized()).await;
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert_eq!(world.server_a.state().commits, 2);
+
+    let kept = world.server_a.add("other.jpg", jpeg(2));
+    world.server_a.state().refuse_commits = 9;
+    world.recover(&world.a, &authorized()).await;
+    assert!(states(&world.settled(&world.a).await).contains(&(T::Failed, Some("request_refused"))));
+    assert_eq!(world.server_a.state().commits, 4, "no more than that");
+    assert!(!world.server_a.item(&kept.media_key).is_trashed());
+}
+
+/// The server lists the place of a video long after the video itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_place_that_is_listed_late_is_waited_for() {
+    let world = World::new().await;
+    let old = world.server_a.add("photo.jpg", jpeg(1));
+    let place = |item: &mut domain::MediaItem| (item.latitude, item.longitude) = (Some(-10.0), Some(-20.0));
+    world.server_a.edit(&old.media_key, place);
+    world.recover(&world.a, &authorized()).await;
+    world.until(|| world.server_a.active().len() == 2).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!world.server_a.item(&old.media_key).is_trashed(), "not before the place is there");
+    let copy = world.server_a.active().into_iter().find(|item| item.media_key != old.media_key).unwrap();
+    world.server_a.edit(&copy.media_key, place);
+    assert_eq!(states(&world.settled(&world.a).await), [(T::Completed, None)]);
+    assert!(world.server_a.item(&old.media_key).is_trashed());
+}
+
 fn forever() -> RecoveryOptions {
     RecoveryOptions { delete_forever: true, ..authorized() }
 }

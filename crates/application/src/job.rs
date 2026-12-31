@@ -14,6 +14,9 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt as _;
 use transfer_engine::{Claim, Control, Gate, Reservation};
 
+/// How often a file is uploaded again after the server did not accept it.
+const REFUSALS: u32 = 1;
+
 pub(crate) struct Job {
     pub hub: Arc<Hub>,
     /// Client of `record.account`, checked by [`Hub::api`].
@@ -72,6 +75,11 @@ impl Job {
         }
     }
 
+    /// A pause for what can take the server long, growing up to some minutes.
+    pub async fn long_pause(&self, attempt: u32) -> Result<(), JobError> {
+        self.sleep(self.hub.tuning.poll * 2u32.pow(attempt.min(7))).await
+    }
+
     /// Pause before look number `attempt`, growing up to eight times.
     pub async fn poll_pause(&self, attempt: u32) -> Result<(), JobError> {
         self.sleep(self.hub.tuning.poll * 2u32.pow(attempt.min(3))).await
@@ -103,18 +111,30 @@ impl Job {
     /// Uploads, commits and confirms with a separate read. The answer to the
     /// commit alone is not taken as proof.
     pub async fn send(&self, file: &NewFile<'_>) -> Result<String, JobError> {
-        self.stage("uploading")?;
-        self.control.start_stage(file.size, 0);
-        // Nothing is in the library before the commit: also a slow answer can be left behind.
-        let receipt = tokio::select! {
-            biased;
-            _ = self.control.wait_halt() => return Err(JobError::Halted),
-            receipt = self.api.upload(file.path, file.size, &file.sha1, self.upload_gate()) => receipt?,
+        let mut refused = 0;
+        let media_key = loop {
+            self.stage("uploading")?;
+            self.control.start_stage(file.size, 0);
+            // Nothing is in the library before the commit: also a slow answer can be left behind.
+            let receipt = tokio::select! {
+                biased;
+                _ = self.control.wait_halt() => return Err(JobError::Halted),
+                receipt = self.api.upload(file.path, file.size, &file.sha1, self.upload_gate()) => receipt?,
+            };
+            self.stage("committing")?;
+            let commit =
+                CommitUpload { receipt, file_name: file.name.clone(), sha1: file.sha1, modified_at_s: file.modified_at_s, mode: file.mode };
+            match self.commit(&commit).await? {
+                Ok(key) => break key,
+                // The server now and then does not accept an upload that it
+                // took whole. A receipt is for one use, so the file goes again.
+                Err(_) if refused < REFUSALS => {
+                    refused += 1;
+                    self.poll_pause(refused).await?;
+                }
+                Err(error) => return Err(error.into()),
+            }
         };
-        self.stage("committing")?;
-        let commit =
-            CommitUpload { receipt, file_name: file.name.clone(), sha1: file.sha1, modified_at_s: file.modified_at_s, mode: file.mode };
-        let media_key = self.commit(&commit).await?;
         self.stage("confirming")?;
         if self.find_committed(&file.sha1).await?.is_none() {
             return Err(JobError::Attention("not_confirmed"));
@@ -123,20 +143,23 @@ impl Job {
         Ok(media_key)
     }
 
-    async fn commit(&self, commit: &CommitUpload) -> Result<String, JobError> {
+    /// The inner error is a refusal that left nothing in the library.
+    async fn commit(&self, commit: &CommitUpload) -> Result<Result<String, ApiError>, JobError> {
         for _ in 0..3 {
             match self.api.commit(commit).await {
-                Ok(key) => return Ok(key),
+                Ok(key) => return Ok(Ok(key)),
                 // Refused before doing anything.
                 Err(error @ (ApiError::Auth(_) | ApiError::RateLimited { .. })) => return Err(error.into()),
                 Err(ApiError::Http(status)) if (400..500).contains(&status) && status != 408 => {
-                    return Err(ApiError::Http(status).into());
+                    tracing::warn!(id = self.record.id, status, "commit refused");
+                    // An earlier try whose answer was lost may have made it.
+                    return Ok(self.api.find_by_hash(&commit.sha1).await?.ok_or(ApiError::Http(status)));
                 }
                 // Anything else may have created the item: look before repeating.
                 Err(error) => {
                     tracing::warn!(id = self.record.id, code = crate::error::api_code(&error), "commit unclear, looking it up");
                     if let Some(key) = self.find_committed(&commit.sha1).await? {
-                        return Ok(key);
+                        return Ok(Ok(key));
                     }
                     if !error.is_transient() {
                         return Err(JobError::Attention("not_confirmed"));
