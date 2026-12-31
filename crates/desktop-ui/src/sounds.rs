@@ -3,7 +3,6 @@
 use domain::Sound;
 use gpui_kit::{App, Global};
 use std::f32::consts::TAU;
-use std::time::Duration;
 
 const RATE: u32 = 44_100;
 /// Heard beside music, never above it.
@@ -69,7 +68,7 @@ fn sound_out(samples: Vec<f32>) -> Result<(), Box<dyn std::error::Error>> {
     player.append(rodio::buffer::SamplesBuffer::new(one, rate, samples));
     player.sleep_until_end();
     // What was handed over last is still on its way to the speakers.
-    std::thread::sleep(Duration::from_millis(100));
+    std::thread::sleep(std::time::Duration::from_millis(100));
     Ok(())
 }
 
@@ -144,6 +143,7 @@ pub fn play(sound: Sound, cx: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn every_sound_is_short_clean_and_its_own() {
