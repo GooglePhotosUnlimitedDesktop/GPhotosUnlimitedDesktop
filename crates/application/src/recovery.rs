@@ -431,6 +431,9 @@ impl Job {
         if matches!(stored.state, S::Scheduled | S::Downloading | S::Downloaded | S::IntegrityVerified | S::Uploading) {
             self.advance(stored, S::Pending)?;
         }
+        if stored.state == S::Pending {
+            self.go_on_from_earlier_copy(stored).await?;
+        }
         // Held while the options are unproven, so one item tests them before
         // the rest of the batch spends bandwidth or storage.
         let mut space = None;
@@ -536,6 +539,38 @@ impl Job {
         }
         stored.item.options.withdraw();
         self.advance(stored, RecoveryState::RemoteVerifying)
+    }
+
+    /// An earlier recovery of this item may have stopped with its copy in the
+    /// library. That copy is taken over instead of making another one; every
+    /// check of it is made again, also the comparison of its content.
+    async fn go_on_from_earlier_copy(&self, stored: &mut StoredRecovery) -> Result<(), JobError> {
+        let db = &self.hub.db;
+        let earlier = db.stopped_with_copy(&stored.account, &stored.item.original.media_key, stored.id)?;
+        if earlier.is_empty() {
+            return Ok(());
+        }
+        self.refresh().await?;
+        for earlier in earlier {
+            let (old, options) = (&earlier.item, &stored.item.options);
+            let same = old.original.dedup_key == stored.item.original.dedup_key
+                && (old.options.mode, old.options.mark_copies) == (options.mode, options.mark_copies)
+                && (options.keep_in.is_none() || (options.keep_in == old.options.keep_in && old.kept_file.is_some()));
+            let (Some(key), Ok((sha1, _)), true) = (old.new_media_key.clone(), expected_copy(&earlier), same) else { continue };
+            let Some(copy) = db.media_by_key(&stored.account, &key)? else { continue };
+            if copy.is_trashed() || copy.dedup_key != dedup_of(&sha1) {
+                continue;
+            }
+            let item = &mut stored.item;
+            item.new_media_key = Some(key.clone());
+            item.copy_sha1_hex = old.copy_sha1_hex.clone();
+            (item.copy_size, item.marker, item.served) = (old.copy_size, old.marker.clone(), old.served.clone());
+            item.kept_file = old.kept_file.clone();
+            item.options.deep_verify = true;
+            db.set_transfer_media(self.record.id, &key)?;
+            return self.advance(stored, RecoveryState::RemoteVerifying);
+        }
+        Ok(())
     }
 
     /// Download, verify, mark and upload.

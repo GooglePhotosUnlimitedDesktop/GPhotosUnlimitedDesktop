@@ -218,6 +218,11 @@ impl Hub {
             return Ok(());
         }
         if let TransferPayload::Recovery { item_id } = record.payload {
+            if self.db.is_replaced(item_id)? {
+                // Another one of the same item does the work already.
+                self.queue_changed();
+                return Ok(());
+            }
             self.reset_recovery(item_id)?;
         }
         self.db.renew_attempts(id)?;

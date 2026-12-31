@@ -30,6 +30,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema/006_recovery.sql"),
     include_str!("schema/007_cleared.sql"),
     include_str!("schema/008_time.sql"),
+    include_str!("schema/009_media.sql"),
 ];
 
 /// Handle to the database. Cheap to clone; statements are short.

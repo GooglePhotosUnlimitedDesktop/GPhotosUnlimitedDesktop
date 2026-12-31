@@ -116,7 +116,9 @@ impl RecoveryState {
             (_, Failed | NeedsAttention) => true,
             // Interrupted before the commit: nothing remote changed, start over.
             (Scheduled | Downloading | Downloaded | IntegrityVerified | Uploading, Pending) => true,
-            (Pending, Scheduled)
+            // It goes on from the copy that an earlier try left.
+            (Pending, RemoteVerifying)
+            | (Pending, Scheduled)
             | (Scheduled, Downloading)
             | (Downloading, Downloaded)
             | (Downloaded, IntegrityVerified)

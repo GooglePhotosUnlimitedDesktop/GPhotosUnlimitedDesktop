@@ -4,6 +4,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-31
+
+### Fixed
+
+- An item whose recovery stopped after its copy was uploaded, and that was then
+  selected again, got a second copy. The new recovery now goes on from the
+  first copy, and makes every check of it again.
+- *Try again* on such an item failed with "The local database could not be
+  used", and *Remove from list* kept it. The older entry now leaves the list of
+  problems as soon as a newer recovery of the same item takes its place.
+
 ## [1.0.4] - 2026-12-30
 
 ### Fixed

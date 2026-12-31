@@ -80,6 +80,11 @@ Any step can end in *Failed*, *NeedsAttention* or, before the trash request,
    original is restored. The watchdog does the same, once, if a copy starts to
    cost storage later.
 
+An item that stopped after its copy was uploaded can be selected again: the new
+recovery goes on from that copy instead of making a second one, when it is still
+in the library and was made with the same options. Every check is made again,
+and the content is always compared.
+
 ## Modes
 
 | Mode | Checks | The original |

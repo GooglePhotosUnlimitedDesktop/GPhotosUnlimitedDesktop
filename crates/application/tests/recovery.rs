@@ -637,6 +637,55 @@ async fn a_stopped_item_with_a_copy_goes_on_from_it() {
     assert_eq!(world.server_a.state().commits, 1, "nothing is uploaded twice");
 }
 
+/// A new scan offers the item again. Its copy is used, not made twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_recovery_goes_on_from_an_earlier_copy() {
+    let world = World::new().await;
+    let old = world.server_a.add("video.mp4", mp4(1, 5000));
+    world.server_a.state().late_details = 1000;
+    world.recover(&world.a, &authorized()).await;
+    let stopped = world.settled(&world.a).await[0].id;
+    world.server_a.state().late_details = 0;
+    world.server_a.state().upload_delay = Duration::from_secs(60);
+    assert_eq!(world.recover(&world.a, &authorized()).await, 1);
+    // The first one is no longer a problem, and trying it again does nothing.
+    world.hub.retry(stopped).unwrap();
+    let transfers = world.settled(&world.a).await;
+    let state = |id| transfers.iter().find(|t| t.id == id).map(|t| (t.state, t.error.as_deref())).unwrap();
+    assert_eq!(state(stopped), (T::Cancelled, None));
+    assert_eq!(transfers.iter().filter(|t| t.state == T::Completed).count(), 1, "{:?}", states(&transfers));
+    assert_eq!(world.server_a.state().commits, 1, "nothing is uploaded twice");
+    assert_eq!(world.server_a.active().len(), 1);
+    assert!(world.server_a.item(&old.media_key).is_trashed());
+    assert_eq!(world.hub.clear_transfers(&[stopped]).unwrap(), application::Cleared { removed: 1, kept: 0 });
+}
+
+/// A copy that is gone, or of another kind, is no reason to skip the work.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_earlier_copy_that_does_not_fit_is_not_used() {
+    let world = World::new().await;
+    for change in ["trashed", "kept too"] {
+        let old = world.server_a.add(&format!("{change}.mp4"), mp4(change.len() as _, 5000));
+        world.server_a.state().late_details = 1000;
+        world.recover(&world.a, &authorized()).await;
+        world.settled(&world.a).await;
+        world.server_a.state().late_details = 0;
+        let folder = tempfile::tempdir().unwrap();
+        let mut options = authorized();
+        if change == "trashed" {
+            let copy = world.server_a.active().into_iter().find(|i| i.file_name == old.file_name && i.media_key != old.media_key).unwrap();
+            world.server_a.edit(&copy.media_key, |item| item.trashed_at_ms = 5);
+        } else {
+            options.keep_in = Some(folder.path().to_owned());
+        }
+        let before = world.server_a.state().commits;
+        world.recover(&world.a, &options).await;
+        world.settled(&world.a).await;
+        assert_eq!(world.server_a.state().commits, before + 1, "{change}");
+        assert!(world.server_a.item(&old.media_key).is_trashed(), "{change}");
+    }
+}
+
 /// One thing goes wrong in a batch that runs without review. Whatever it is,
 /// every original is in the library afterwards, unless its copy is free.
 #[tokio::test(flavor = "multi_thread")]

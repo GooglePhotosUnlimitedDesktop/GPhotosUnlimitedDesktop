@@ -1,8 +1,8 @@
-**New in 1.0.4:**
+**New in 1.0.5:**
 
-- **Videos with a place are recovered.** Google lists the place of a new video long after the video itself. The recovery now waits for it instead of ending with "Not all details could be kept".
-- An upload that Google does not accept is sent once more before the item fails.
-- Cancelling a long queue is immediate and no longer lists items as problems.
+- **No second copy.** An item that stopped after its copy was uploaded, and is selected again, goes on from that copy.
+- *Try again* no longer fails with a database message for such items, and their old warnings leave the list.
+- From 1.0.4: videos with a place are recovered, refused uploads are sent once more, and a long queue is cancelled at once.
 
 GPhotosUnlimitedDesktop is a native program, in Rust, to back up, download, organize and compare Google Photos libraries on Windows, macOS and Linux, in ten languages.
 

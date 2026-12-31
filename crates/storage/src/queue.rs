@@ -107,7 +107,29 @@ fn recovery(row: &Row<'_>) -> rusqlite::Result<StoredRecovery> {
     })
 }
 
+/// Another recovery `n` of the same item takes the place of `r`.
+const REPLACED: &str = "EXISTS (SELECT 1 FROM recovery_items AS n WHERE n.account_id = r.account_id AND n.media_key = r.media_key
+     AND n.id <> r.id AND (n.state NOT IN ('completed', 'failed', 'needs_attention', 'cancelled') OR n.state = 'completed' AND n.id > r.id))";
+
 const FINISHED: &str = "('completed', 'skipped', 'failed', 'needs_attention', 'cancelled')";
+
+/// A stopped recovery is no longer a problem once another one of the same item
+/// goes on in its place, or when it was cancelled. Its record stays.
+fn retire_replaced(db: &rusqlite::Connection) -> Result<()> {
+    db.execute(
+        &format!(
+            "UPDATE recovery_items AS r SET state = 'cancelled', note = NULL WHERE state IN ('failed', 'needs_attention')
+             AND NOT json_extract(data, '$.trash_requested') AND {REPLACED}"
+        ),
+        [],
+    )?;
+    db.execute(
+        "UPDATE transfers SET state = 'cancelled', error = NULL WHERE kind = 'recovery' AND state IN ('failed', 'needs_attention')
+         AND (SELECT state FROM recovery_items WHERE id = json_extract(payload, '$.item_id')) = 'cancelled'",
+        [],
+    )?;
+    Ok(())
+}
 
 impl Db {
     pub fn enqueue(&self, transfers: &[NewTransfer]) -> Result<Vec<i64>> {
@@ -152,8 +174,34 @@ impl Db {
                 },
             )?);
         }
+        retire_replaced(&transaction)?;
         transaction.commit()?;
         Ok(ids)
+    }
+
+    /// Whether another recovery of the same item is under way or completed
+    /// later. Those that stopped are then taken off the problems.
+    pub fn is_replaced(&self, item_id: i64) -> Result<bool> {
+        let mut db = self.lock();
+        let transaction = db.transaction()?;
+        retire_replaced(&transaction)?;
+        let sql = format!("SELECT {REPLACED} FROM recovery_items AS r WHERE r.id = ?1");
+        let replaced = transaction.query_row(&sql, [item_id], |r| r.get(0)).optional()?.unwrap_or(false);
+        transaction.commit()?;
+        Ok(replaced)
+    }
+
+    /// Other recoveries of the same item that stopped after their copy was in
+    /// the library and before anything was trashed, newest first.
+    pub fn stopped_with_copy(&self, account: &AccountId, media_key: &str, except: i64) -> Result<Vec<StoredRecovery>> {
+        let db = self.lock();
+        let mut statement = db.prepare_cached(
+            "SELECT id, account_id, state, data, note, updated_at FROM recovery_items
+             WHERE account_id = ?1 AND media_key = ?2 AND id <> ?3 AND state IN ('failed', 'needs_attention', 'cancelled')
+             AND json_extract(data, '$.new_media_key') IS NOT NULL AND NOT json_extract(data, '$.trash_requested') ORDER BY id DESC",
+        )?;
+        let rows = statement.query_map(params![account.as_str(), media_key, except], recovery)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn transfer(&self, id: i64) -> Result<Option<TransferRecord>> {
@@ -439,14 +487,8 @@ impl Db {
     pub fn requeue_interrupted(&self) -> Result<usize> {
         // The time while the program was closed is not work.
         self.lock().execute("UPDATE transfers SET began_at = NULL WHERE state = 'running'", [])?;
-        // Up to 1.0.3, one that started while its queue was being cancelled
-        // was listed as a problem.
-        self.lock().execute(
-            "UPDATE transfers SET state = 'cancelled', error = NULL WHERE kind = 'recovery' AND state = 'needs_attention'
-             AND error IN ('recovery_stopped', 'local_storage')
-             AND (SELECT state FROM recovery_items WHERE id = json_extract(payload, '$.item_id')) = 'cancelled'",
-            [],
-        )?;
+        // What earlier versions left on the list of problems.
+        retire_replaced(&self.lock())?;
         self.move_transfers(&[TransferState::Running], TransferState::Queued, None, None)
     }
 
