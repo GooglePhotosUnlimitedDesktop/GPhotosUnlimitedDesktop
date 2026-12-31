@@ -270,3 +270,29 @@ async fn a_failed_file_holds_the_ones_after_it() {
     world.settled(&world.a).await;
     assert_eq!(names(&world), ["1.mp4", "2.mp4", "3.mp4"]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn compressed_items_are_downloaded_and_replicated() {
+    let world = World::new().await;
+    let video = fake::movie(3, (640, 480), 5_100, 3_000);
+    let clip = world.server_a.add_compressed("clip.avi", video.clone(), (640, 480), Some(5_000));
+    let odd = world.server_a.add_compressed("odd.mp4", fake::movie(4, (320, 240), 5_000, 3_000), (640, 480), Some(5_000));
+    world.server_a.edit(&clip.media_key, |item| item.is_favorite = true);
+    world.hub.refresh(&world.a).await.unwrap();
+    let clip = world.server_a.item(&clip.media_key);
+    world.hub.download(&world.a, &[clip.clone(), odd], &request(&world)).unwrap();
+    let settled = world.settled(&world.a).await;
+    let mut ended = states(&settled);
+    ended.sort_by_key(|(_, error)| error.is_some());
+    assert_eq!(ended, [(T::Completed, None), (T::NeedsAttention, Some("served_unproven"))]);
+    let out = world.dir.path().join("out");
+    assert_eq!(std::fs::read(out.join("clip.mp4")).unwrap(), video, "named after what it is");
+    world.hub.download(&world.a, std::slice::from_ref(&clip), &request(&world)).unwrap();
+    assert!(world.settled(&world.a).await.iter().any(|t| t.state == T::Skipped), "it is already there");
+
+    world.hub.replicate(&world.a, &world.b, &[clip], domain::StorageMode::Original, false).unwrap();
+    assert_eq!(states(&world.settled(&world.b).await), [(T::Completed, None)]);
+    let copy = world.server_b.active().remove(0);
+    assert!(copy.is_favorite, "marked under the fingerprint it has there");
+    assert_eq!(world.server_b.state().content[&copy.media_key], video);
+}

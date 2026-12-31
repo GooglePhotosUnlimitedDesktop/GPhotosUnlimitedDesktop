@@ -19,6 +19,23 @@ The program proves that removing the marker gives back the original, byte for
 byte. The original file is never changed. Without this option recovery ends in
 *needs attention* and keeps the original.
 
+## Items that Google keeps compressed
+
+For an item in *Storage saver* the library lists the SHA-1 of the file that was
+sent once, but the server hands out another file, which it made. Neither that
+hash nor the listed size match it. Such a file is accepted only when
+
+- all announced bytes of one single answer arrived;
+- it is whole: the structure of a video ends exactly at the last byte, and a
+  picture decodes to its end;
+- it has the resolution the library lists, and a video its length, within one
+  second. Something that is not listed proves nothing and ends the item.
+
+A place that the library lists and the file lacks is written into the temporary
+file. From there on every check is the usual one, against the bytes that were
+downloaded. The copy is as good as what Google serves today; the original was
+already gone. *Include compressed items* leaves them out.
+
 ## Steps
 
 ```text

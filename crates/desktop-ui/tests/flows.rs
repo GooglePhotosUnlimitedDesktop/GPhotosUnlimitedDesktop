@@ -104,6 +104,16 @@ fn recovery_takes_only_photos_or_only_videos(cx: &mut TestAppContext) {
         names
     };
     assert_eq!(names(cx).len(), 7);
+    // One of them is kept compressed, and can be left out.
+    let packed = screen.world.server_a.active().into_iter().find(|item| item.file_name.ends_with(".jpg")).unwrap();
+    screen.world.server_a.edit(&packed.media_key, |item| item.is_original_quality = false);
+    screen.click(cx, "scan");
+    screen.wait(cx, "the choice", |window, _| window.try_find("compressed").is_some());
+    screen.click(cx, "compressed");
+    assert_eq!(names(cx).len(), 6);
+    assert!(!names(cx).iter().any(|name| name.contains(&packed.file_name)));
+    screen.click(cx, "compressed");
+    assert_eq!(names(cx).len(), 7);
     screen.click(cx, "check-all");
     screen.click(cx, "recovery-kind");
     screen.pick(cx, "Videos");

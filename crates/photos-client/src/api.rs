@@ -65,7 +65,9 @@ pub trait PhotosApi: Send + Sync {
     async fn commit(&self, commit: &CommitUpload) -> Result<String>;
 
     async fn download_urls(&self, media_key: &str) -> Result<Vec<String>>;
-    async fn open_download(&self, url: &str, offset: u64) -> Result<Download>;
+    /// `split` allows several answers side by side: only for a file whose hash
+    /// is known, since nothing else proves that the parts belong together.
+    async fn open_download(&self, url: &str, offset: u64, split: bool) -> Result<Download>;
     async fn thumbnail(&self, media_key: &str, width: u32, height: u32) -> Result<Bytes>;
 
     async fn create_album(&self, title: &str, media_keys: &[String]) -> Result<String>;

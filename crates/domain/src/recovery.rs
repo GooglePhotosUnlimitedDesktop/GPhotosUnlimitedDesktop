@@ -256,6 +256,33 @@ pub struct RecoveryItem {
     /// The original outside this program's own folders, read back and proven.
     #[serde(default)]
     pub kept_file: Option<PathBuf>,
+    /// What was downloaded, for an item the server keeps compressed: another
+    /// file than the one its fingerprint and size are of.
+    #[serde(default)]
+    pub served: Option<ServedFile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServedFile {
+    pub sha1_hex: String,
+    pub size: u64,
+}
+
+impl RecoveryItem {
+    /// Fingerprint and size of the file that was downloaded.
+    pub fn source(&self) -> (Option<String>, u64) {
+        match &self.served {
+            Some(served) => (Some(served.sha1_hex.clone()), served.size),
+            None => {
+                (self.original.content_sha1().map(|sha1| sha1.iter().map(|byte| format!("{byte:02x}")).collect()), self.original.size_bytes)
+            }
+        }
+    }
+
+    /// The size the copy must have, unless the server was asked to compress it.
+    pub fn listed_copy_size(&self) -> Option<u64> {
+        if self.options.mode == StorageMode::StorageSaver { None } else { self.copy_size }
+    }
 }
 
 /// What one look at the server said about a replacement.
@@ -279,10 +306,15 @@ pub enum Verdict {
     Ambiguous,
 }
 
-/// Judges the row the server lists for a replacement.
-pub fn judge_replacement(row: Option<&MediaItem>, expected_dedup: &str, expected_size: u64) -> Verdict {
+/// Judges the row the server lists for a replacement. Without a size, the
+/// server was asked to compress it and lists the size of what it made.
+pub fn judge_replacement(row: Option<&MediaItem>, expected_dedup: &str, expected_size: Option<u64>) -> Verdict {
     let Some(row) = row else { return Verdict::NotIndexed };
-    if row.dedup_key != expected_dedup || expected_dedup.is_empty() || !row.is_canonical || row.size_bytes != expected_size {
+    if row.dedup_key != expected_dedup
+        || expected_dedup.is_empty()
+        || !row.is_canonical
+        || expected_size.is_some_and(|size| row.size_bytes != size)
+    {
         return Verdict::Ambiguous;
     }
     if row.is_trashed() || row.is_locked {
@@ -373,6 +405,8 @@ pub struct TrashEvidence<'a> {
     pub expected_new_key: Option<&'a str>,
     pub expected_new_dedup: Option<&'a str>,
     pub expected_new_size: Option<u64>,
+    /// The server was asked to compress the copy, so its size is its own.
+    pub compressed: bool,
     pub deep_verified: bool,
     pub albums_restored: bool,
     pub recoverable_copy_exists: bool,
@@ -517,7 +551,7 @@ fn replacement_is_proven(e: &TrashEvidence<'_>, original: &MediaItem) -> Result<
     if new.is_trashed() {
         return Err(TrashBlocker::ReplacementTrashed);
     }
-    if e.expected_new_size != Some(new.size_bytes) {
+    if !e.compressed && e.expected_new_size != Some(new.size_bytes) {
         return Err(TrashBlocker::SizeMismatch);
     }
     if e.checks > 0 && !e.deep_verified {
@@ -593,6 +627,7 @@ mod tests {
             expected_new_key: Some("new"),
             expected_new_dedup: Some(&expected),
             expected_new_size: Some(100),
+            compressed: false,
             deep_verified: true,
             albums_restored: true,
             recoverable_copy_exists: true,
@@ -741,14 +776,14 @@ mod tests {
     #[test]
     fn every_answer_about_a_replacement_has_its_own_verdict() {
         let row = item("new", 2, QuotaState::Free);
-        let judge = |row: &MediaItem| judge_replacement(Some(row), &dedup_key_from_sha1(&[2; 20]), 100);
+        let judge = |row: &MediaItem| judge_replacement(Some(row), &dedup_key_from_sha1(&[2; 20]), Some(100));
         assert_eq!(judge(&row), Verdict::ConfirmedFree);
         assert_eq!(judge(&MediaItem { quota: QuotaState::Charged(7), ..row.clone() }), Verdict::ConfirmedCharged(7));
         assert_eq!(judge(&MediaItem { quota: QuotaState::Unknown, ..row.clone() }), Verdict::Unknown);
         assert_eq!(judge(&MediaItem { trashed_at_ms: 1, ..row.clone() }), Verdict::Unavailable);
         assert_eq!(judge(&MediaItem { size_bytes: 1, ..row.clone() }), Verdict::Ambiguous);
         assert_eq!(judge(&item("new", 3, QuotaState::Free)), Verdict::Ambiguous);
-        assert_eq!(judge_replacement(None, "x", 1), Verdict::NotIndexed);
+        assert_eq!(judge_replacement(None, "x", Some(1)), Verdict::NotIndexed);
     }
 
     #[test]
@@ -765,6 +800,7 @@ mod tests {
             expected_new_key: None,
             expected_new_dedup: None,
             expected_new_size: None,
+            compressed: false,
             deep_verified: false,
             albums_restored: true,
             recoverable_copy_exists: true,
@@ -802,6 +838,22 @@ mod tests {
             assert_eq!(RecoveryState::from_stored(state.as_str()), state);
         }
         assert_eq!(RecoveryState::from_stored("???"), RecoveryState::NeedsAttention);
+    }
+
+    #[test]
+    fn a_copy_compressed_on_request_has_its_own_size_and_nothing_else() {
+        let own = |_: &mut MediaItem, new: &mut MediaItem, e: &mut TrashEvidence<'_>| {
+            (new.size_bytes, e.compressed) = (40, true);
+        };
+        assert_eq!(gate(own), Ok(()));
+        assert_eq!(
+            gate(|o, n, e| {
+                own(o, n, e);
+                e.deep_verified = false;
+            }),
+            Err(TrashBlocker::ContentNotVerified)
+        );
+        assert_eq!(gate(|_, new, _| new.size_bytes = 40), Err(TrashBlocker::SizeMismatch));
     }
 
     #[test]

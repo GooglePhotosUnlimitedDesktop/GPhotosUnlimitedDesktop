@@ -226,7 +226,7 @@ async fn downloads_send_no_token_and_resume() {
         })
         .mount(&server)
         .await;
-    let download = client(&server).open_download(&format!("{}/file", server.uri()), 3).await.unwrap();
+    let download = client(&server).open_download(&format!("{}/file", server.uri()), 3, true).await.unwrap();
     assert_eq!((download.offset, download.total), (3, Some(6)));
     let body: Vec<_> = download.body.collect().await;
     assert_eq!(body.into_iter().map(Result::unwrap).collect::<Vec<_>>().concat(), b"def");
@@ -235,7 +235,7 @@ async fn downloads_send_no_token_and_resume() {
 #[tokio::test]
 async fn production_endpoints_refuse_foreign_download_hosts() {
     let client = GooglePhotos::new(Credential::parse(CREDENTIAL).unwrap(), HttpOptions::default()).unwrap();
-    assert!(matches!(client.open_download("https://example.com/x", 0).await, Err(ApiError::UntrustedHost)));
+    assert!(matches!(client.open_download("https://example.com/x", 0, true).await, Err(ApiError::UntrustedHost)));
 }
 
 /// A server that answers the start of an upload and then treats the file as
@@ -382,18 +382,22 @@ async fn a_large_download_comes_in_parts_and_in_order() {
     let asked = mount_file(&server, content.clone(), true, 2).await;
     let api = GooglePhotos::new(Credential::parse(CREDENTIAL).unwrap(), HttpOptions { split_from: 400_000, ..options(&server) }).unwrap();
     let url = format!("{}/large", server.uri());
-    let download = api.open_download(&url, 0).await.unwrap();
+    let download = api.open_download(&url, 0, true).await.unwrap();
     assert_eq!((download.offset, download.total), (0, Some(1_000_003)));
     assert!(collect(download).await.unwrap() == content);
     assert_eq!(asked.lock().unwrap().len(), 20 + 2, "20 parts after the first, and two repeats");
     // Resumed in the middle, also in parts.
-    let resumed = api.open_download(&url, 300_001).await.unwrap();
+    let resumed = api.open_download(&url, 300_001, true).await.unwrap();
     assert_eq!(resumed.offset, 300_001);
     assert!(collect(resumed).await.unwrap() == content[300_001..]);
     // A small rest is one request.
     asked.lock().unwrap().clear();
-    assert!(collect(api.open_download(&url, 900_000).await.unwrap()).await.unwrap() == content[900_000..]);
+    assert!(collect(api.open_download(&url, 900_000, true).await.unwrap()).await.unwrap() == content[900_000..]);
     assert_eq!(*asked.lock().unwrap(), ["bytes=900000-"]);
+    // So is a file whose parts nothing could prove.
+    asked.lock().unwrap().clear();
+    assert!(collect(api.open_download(&url, 0, false).await.unwrap()).await.unwrap() == content);
+    assert!(asked.lock().unwrap().len() <= 1);
 }
 
 #[tokio::test]
@@ -403,7 +407,7 @@ async fn a_server_without_parts_gets_one_request_the_next_time() {
     mount_file(&server, content.clone(), false, 0).await;
     let api = GooglePhotos::new(Credential::parse(CREDENTIAL).unwrap(), HttpOptions { split_from: 400_000, ..options(&server) }).unwrap();
     let url = format!("{}/large", server.uri());
-    let first = collect(api.open_download(&url, 0).await.unwrap()).await;
+    let first = collect(api.open_download(&url, 0, true).await.unwrap()).await;
     assert_eq!(first, Err(ApiError::Network("connection interrupted")), "never mixes in wrong bytes");
-    assert!(collect(api.open_download(&url, 0).await.unwrap()).await.unwrap() == content);
+    assert!(collect(api.open_download(&url, 0, true).await.unwrap()).await.unwrap() == content);
 }

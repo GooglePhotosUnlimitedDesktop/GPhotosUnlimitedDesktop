@@ -160,6 +160,11 @@ impl Job {
     /// Downloads the original bytes of an item and proves it by hash, or by
     /// size when the server gave no hash. With a `target` the file is resumed
     /// if a part of it exists; without one the data is only checked.
+    ///
+    /// `listed` is an item the server keeps compressed: what it serves is
+    /// another file than the one it has the fingerprint of. That file has to
+    /// be whole and show what the library lists, and is never put together
+    /// from two answers.
     pub async fn fetch(
         &self,
         api: &Arc<dyn PhotosApi>,
@@ -167,7 +172,8 @@ impl Job {
         target: Option<&Path>,
         sha1: Option<[u8; 20]>,
         size: u64,
-    ) -> Result<(), JobError> {
+        listed: Option<&MediaItem>,
+    ) -> Result<Fetched, JobError> {
         let gate = Gate::new(self.control.clone(), self.hub.lanes(api.account()).download_speed.clone());
         let mut last = JobError::Attention("unavailable");
         for attempt in 0..5u32 {
@@ -179,8 +185,8 @@ impl Job {
             };
             let mut interrupted = false;
             for url in urls {
-                match self.fetch_url(api, &url, target, sha1, size, &gate).await {
-                    Ok(()) => return Ok(()),
+                match self.fetch_url(api, &url, target, (sha1, size, listed), &gate).await {
+                    Ok(fetched) => return Ok(fetched),
                     Err(error @ JobError::Transient(_)) => {
                         interrupted = true;
                         last = error;
@@ -209,23 +215,25 @@ impl Job {
         api: &Arc<dyn PhotosApi>,
         url: &str,
         target: Option<&Path>,
-        sha1: Option<[u8; 20]>,
-        size: u64,
+        (sha1, size, listed): (Option<[u8; 20]>, u64, Option<&MediaItem>),
         gate: &Gate,
-    ) -> Result<(), JobError> {
+    ) -> Result<Fetched, JobError> {
+        // The size of a file the server makes itself is not known before.
+        let full = if listed.is_some() { 0 } else { size };
+        let mut announced = None;
         let (mut hasher, mut done) = match target {
-            Some(path) if path.exists() => hash_part(path.to_owned()).await?,
+            Some(path) if listed.is_none() && path.exists() => hash_part(path.to_owned()).await?,
             _ => Default::default(),
         };
-        if size > 0 && done > size {
+        if full > 0 && done > full {
             (hasher, done) = Default::default();
         }
-        if size == 0 || done < size {
-            let download = match api.open_download(url, done).await {
+        if full == 0 || done < full {
+            let download = match api.open_download(url, done, listed.is_none()).await {
                 // The part is not a prefix the server accepts.
                 Err(ApiError::Http(416)) => {
                     (hasher, done) = Default::default();
-                    api.open_download(url, 0).await?
+                    api.open_download(url, 0, listed.is_none()).await?
                 }
                 Err(ApiError::Http(400..=499)) => return Err(JobError::Attention("unavailable")),
                 download => download?,
@@ -243,6 +251,7 @@ impl Job {
                 }
                 None => None,
             };
+            announced = download.total;
             self.control.start_stage(download.total.unwrap_or(size), done);
             let mut body = download.body;
             let mut result = Ok(());
@@ -273,11 +282,24 @@ impl Job {
                 return Err(JobError::Transient("network"));
             }
         }
-        match sha1 {
-            Some(expected) if hasher.finish() != expected => Err(JobError::Attention("hash_mismatch")),
-            None if size == 0 || done != size => Err(JobError::Attention("size_mismatch")),
-            _ => Ok(()),
+        let digest = hasher.finish();
+        let fetched = Fetched { sha1: digest, size: done, exact: true };
+        match (sha1, listed, target) {
+            (Some(expected), ..) if digest == expected => Ok(fetched),
+            (None, ..) if size > 0 && done == size => Ok(fetched),
+            (_, Some(item), Some(path)) if announced == Some(done) && shows(path.to_owned(), item).await? => {
+                Ok(Fetched { exact: false, ..fetched })
+            }
+            (_, Some(_), _) => Err(JobError::Attention("served_unproven")),
+            (Some(_), None, _) => Err(JobError::Attention("hash_mismatch")),
+            (None, None, _) => Err(JobError::Attention("size_mismatch")),
         }
+    }
+
+    /// Downloads an item to `target` and proves it in the way it allows.
+    pub async fn fetch_item(&self, api: &Arc<dyn PhotosApi>, item: &MediaItem, target: &Path) -> Result<Fetched, JobError> {
+        let listed = (!item.is_original_quality).then_some(item);
+        self.fetch(api, &item.media_key, Some(target), item.content_sha1(), item.size_bytes, listed).await
     }
 
     /// Waits until the library shows the item with this key.
@@ -327,6 +349,31 @@ impl Job {
         known.insert(title.to_owned(), key);
         Ok(())
     }
+}
+
+/// A proven download.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Fetched {
+    pub sha1: [u8; 20],
+    pub size: u64,
+    /// These are the bytes that were sent to the server once.
+    pub exact: bool,
+}
+
+/// Whether the file is whole and shows what the library lists.
+async fn shows(path: PathBuf, item: &MediaItem) -> Result<bool, JobError> {
+    let (width, height, duration, video) = (item.width, item.height, item.duration_ms, item.kind == domain::MediaKind::Video);
+    let shape = tokio::task::spawn_blocking(move || media_engine::read_shape(&path)).await.map_err(|_| JobError::Attention("internal"))?;
+    match shape {
+        Ok(shape) => Ok(shape.shows(width, height, duration, video)),
+        Err(media_engine::ServedError::Io(error)) => Err(error.into()),
+        Err(_) => Ok(false),
+    }
+}
+
+/// Room for a file that the server makes: often larger than what it lists.
+pub(crate) fn expected_size(item: &MediaItem) -> u64 {
+    if item.is_original_quality { item.size_bytes } else { item.size_bytes.saturating_mul(2) }
 }
 
 async fn hash_part(path: PathBuf) -> Result<(Sha1Stream, u64), JobError> {

@@ -53,6 +53,8 @@ pub struct State {
     pub gather: usize,
     /// Serves other bytes than it lists.
     pub corrupt_downloads: bool,
+    /// What is made of a file sent to be compressed.
+    pub compressed_into: Option<(Vec<u8>, (u32, u32), i64)>,
     /// After answering this many lookups by content, no content is found.
     pub forget_after_finds: Option<usize>,
     /// Library reads until the date of a new item is known.
@@ -95,6 +97,15 @@ pub fn mp4(seed: u8, size: usize) -> Vec<u8> {
     out
 }
 
+/// A whole video with an index: what the server makes of a compressed item.
+pub fn movie(seed: u8, (width, height): (u16, u16), duration_ms: u32, size: usize) -> Vec<u8> {
+    let part = |kind: &[u8; 4], body: &[u8]| [&(body.len() as u32 + 8).to_be_bytes()[..], kind, body].concat();
+    let header = [&[0; 12][..], &1000u32.to_be_bytes(), &duration_ms.to_be_bytes(), &[0; 80]].concat();
+    let picture = [&[0; 76][..], &width.to_be_bytes(), &[0; 2], &height.to_be_bytes(), &[0; 2]].concat();
+    let index = [part(b"mvhd", &header), part(b"trak", &part(b"tkhd", &picture))].concat();
+    [part(b"ftyp", b"mp42\0\0\0\0"), part(b"moov", &index), part(b"mdat", &vec![seed; size])].concat()
+}
+
 impl Server {
     pub fn state(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap()
@@ -120,6 +131,20 @@ impl Server {
         state.content.insert(item.media_key.clone(), content.into());
         state.items.push(item.clone());
         item
+    }
+
+    /// An item kept compressed: listed with the fingerprint of the file that
+    /// was sent and a size of its own, served as `served`.
+    pub fn add_compressed(&self, name: &str, served: Vec<u8>, size: (u32, u32), duration_ms: Option<i64>) -> MediaItem {
+        let sent = self.add(name, [b"sent once: ", name.as_bytes()].concat());
+        self.edit(&sent.media_key, |item| {
+            item.is_original_quality = false;
+            item.size_bytes = 700;
+            item.quota = QuotaState::Charged(700);
+            (item.width, item.height, item.duration_ms) = (Some(size.0), Some(size.1), duration_ms);
+        });
+        self.state().content.insert(sent.media_key.clone(), served.into());
+        self.item(&sent.media_key)
     }
 
     pub fn item(&self, key: &str) -> MediaItem {
@@ -253,7 +278,8 @@ impl PhotosApi for Api {
         }
         state.next += 1;
         let new_quota = if state.charge_names.contains(&commit.file_name) { Some(9) } else { state.new_quota };
-        let item = MediaItem {
+        let mut content = content;
+        let mut item = MediaItem {
             media_key: format!("item-{}", state.next),
             dedup_key,
             is_canonical: true,
@@ -265,6 +291,13 @@ impl PhotosApi for Api {
             is_original_quality: commit.mode != StorageMode::StorageSaver,
             ..Default::default()
         };
+        if commit.mode == StorageMode::StorageSaver
+            && let Some((made, size, duration)) = state.compressed_into.clone()
+        {
+            item.size_bytes = made.len() as u64 / 2;
+            (item.width, item.height, item.duration_ms) = (Some(size.0), Some(size.1), Some(duration));
+            content = made.into();
+        }
         state.content.insert(item.media_key.clone(), content);
         state.items.push(item.clone());
         if state.lose_commit_answers > 0 {
@@ -278,7 +311,7 @@ impl PhotosApi for Api {
         Ok(vec![self.state()?.content.contains_key(media_key).then(|| media_key.to_owned()).ok_or(ApiError::Http(404))?])
     }
 
-    async fn open_download(&self, url: &str, offset: u64) -> Result<Download> {
+    async fn open_download(&self, url: &str, offset: u64, _: bool) -> Result<Download> {
         let mut state = self.state()?;
         let mut content = state.content[url].to_vec();
         if state.corrupt_downloads {

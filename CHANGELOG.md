@@ -4,6 +4,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-30
+
+### Fixed
+
+- Items that Google keeps compressed (*Storage saver*) can be recovered,
+  downloaded and replicated. Before, each one was downloaded and then refused,
+  because Google lists the fingerprint of the file that was sent once but serves
+  another one. They are now proven by their structure, resolution and length.
+- Copies uploaded in *Storage saver* during a recovery were always refused,
+  because the server lists a size of its own for them.
+- A replicated compressed item is marked as favorite or archived under the
+  fingerprint it has in the target account.
+- A download whose format Google changed gets the right extension.
+
+### Added
+
+- *Include compressed items* in the options of quota recovery, on by default.
+- A place that is missing in the file Google serves is written into the copy.
+
 ## [1.0.2] - 2026-12-30
 
 ### Added

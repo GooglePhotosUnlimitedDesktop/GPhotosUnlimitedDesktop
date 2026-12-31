@@ -119,10 +119,10 @@ impl PhotosApi for Governed {
     }
 
     /// The permit lives as long as the body.
-    async fn open_download(&self, url: &str, offset: u64) -> Result<Download> {
+    async fn open_download(&self, url: &str, offset: u64, split: bool) -> Result<Download> {
         let lanes = lanes(&self.lanes);
         let permit = lanes.downloads.acquire().await;
-        let download = self.api.open_download(url, offset).await?;
+        let download = self.api.open_download(url, offset, split).await?;
         lanes.downloads.report(Hint::Success);
         let body = download.body.map(move |chunk| {
             let _held = &permit;

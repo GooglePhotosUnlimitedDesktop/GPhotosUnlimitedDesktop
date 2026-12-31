@@ -1,6 +1,6 @@
 use crate::error::{HubError, JobError};
 use crate::hub::Hub;
-use crate::job::{Job, NewFile};
+use crate::job::{Job, NewFile, dedup_of, expected_size};
 use crate::queue::{Finish, new_batch};
 use domain::{AccountId, MediaItem, StorageMode, TransferPayload};
 use storage::NewTransfer;
@@ -86,34 +86,41 @@ impl Job {
         self.stage("checking")?;
         let existing = self.api.find_by_hash(&sha1).await?;
         let skipped = existing.is_some();
+        // What the target account lists the item under.
+        let mut dedup_key = dedup_of(&sha1);
         let new_key = match existing {
             Some(key) => key,
             None => {
-                let _space = self.reserve(item.size_bytes, false).await?;
+                let _space = self.reserve(expected_size(&item), false).await?;
                 let folder = self.temp_dir(&format!("replicate-{}", self.record.id));
                 std::fs::create_dir_all(&folder)?;
                 let file = folder.join("original");
                 self.stage("downloading")?;
-                self.fetch(&from, media_key, Some(&file), Some(sha1), item.size_bytes).await?;
+                let fetched = self.fetch_item(&from, &item, &file).await?;
+                dedup_key = dedup_of(&fetched.sha1);
                 let new = NewFile {
                     path: &file,
-                    size: item.size_bytes,
-                    sha1,
+                    size: fetched.size,
+                    sha1: fetched.sha1,
                     name: item.file_name.clone(),
                     modified_at_s: item.taken_at_ms / 1000,
                     mode,
                 };
-                let key = self.send(&new).await?;
+                // One that is compressed can be there from an earlier try.
+                let key = match if fetched.exact { None } else { self.api.find_by_hash(&fetched.sha1).await? } {
+                    Some(key) => key,
+                    None => self.send(&new).await?,
+                };
                 std::fs::remove_dir_all(&folder)?;
                 key
             }
         };
         self.stage("metadata")?;
         if favorite {
-            self.api.set_favorite(&item.dedup_key, true).await?;
+            self.api.set_favorite(&dedup_key, true).await?;
         }
         if archived {
-            self.api.set_archived(std::slice::from_ref(&item.dedup_key), true).await?;
+            self.api.set_archived(std::slice::from_ref(&dedup_key), true).await?;
         }
         for title in albums {
             self.add_to_titled_album(title, &new_key).await?;

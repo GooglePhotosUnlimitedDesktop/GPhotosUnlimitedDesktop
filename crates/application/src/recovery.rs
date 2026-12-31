@@ -6,18 +6,18 @@
 
 use crate::error::{HubError, JobError};
 use crate::hub::Hub;
-use crate::job::{Job, NewFile, dedup_of, sha1_of};
+use crate::job::{Job, NewFile, dedup_of, expected_size, sha1_of};
 use crate::queue::{Finish, new_batch};
 use domain::{
     AccountId, Album, AlbumLink, Eligibility, Ineligible, MediaItem, MediaKind, OutputLayout, QuotaCheck, QuotaState, RecoveryItem,
-    RecoveryOptions, RecoveryState, TransferState, TrashBlocker, TrashEvidence, Validation, Verdict, eligibility, judge_replacement,
-    may_delete_forever, may_trash_original, metadata_gaps,
+    RecoveryOptions, RecoveryState, ServedFile, StorageMode, TransferState, TrashBlocker, TrashEvidence, Validation, Verdict, eligibility,
+    judge_replacement, may_delete_forever, may_trash_original, metadata_gaps,
 };
 use futures_util::StreamExt as _;
 use media_engine::{MarkerError, claim_unique_path, output_folder, safe_file_name, set_modified};
 use photos_protocol::PROTOCOL_REVISION;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use storage::{MediaFilter, SortBy, StoredRecovery, now_ms};
 use transfer_engine::Reservation;
@@ -170,11 +170,11 @@ impl Hub {
         let account = stored.account.clone();
         let original = self.db.media_by_key(&account, &stored.item.original.media_key)?;
         let mut proof = CopyProof { stored, original, copy: None, now: None, gaps: Vec::new(), missing_albums: Vec::new() };
-        let (Some(key), Ok((sha1, size))) = (proof.stored.item.new_media_key.clone(), expected_copy(&proof.stored)) else {
+        let (Some(key), Ok((sha1, _))) = (proof.stored.item.new_media_key.clone(), expected_copy(&proof.stored)) else {
             return Ok(proof);
         };
         proof.copy = self.db.media_by_key(&account, &key)?;
-        let listed = judge_replacement(proof.copy.as_ref(), &dedup_of(&sha1), size);
+        let listed = judge_replacement(proof.copy.as_ref(), &dedup_of(&sha1), proof.stored.item.listed_copy_size());
         let found = self.api(&account)?.find_by_hash(&sha1).await?;
         proof.now = Some(QuotaCheck { at_ms: now_ms(), verdict: confirm_by_hash(listed, found.as_deref(), &key) });
         if let Some(copy) = &proof.copy {
@@ -230,6 +230,7 @@ impl Hub {
                 trash_requested: false,
                 delete_requested: false,
                 kept_file: None,
+                served: None,
             });
         }
         // The trial is the cheapest item to lose time on: the smallest photo.
@@ -548,20 +549,21 @@ impl Job {
         if eligibility(&original, &links) != Eligibility::Eligible || original.dedup_key != stored.item.original.dedup_key {
             return Err(JobError::Attention("item_not_eligible"));
         }
-        let sha1 = original.content_sha1().ok_or(JobError::Attention("item_not_eligible"))?;
-        if !options.mark_copies && self.api.find_by_hash(&sha1).await?.is_some() {
+        let listed_sha1 = original.content_sha1().ok_or(JobError::Attention("item_not_eligible"))?;
+        if !options.mark_copies && original.is_original_quality && self.api.find_by_hash(&listed_sha1).await?.is_some() {
             // Identical bytes would return this same item, never a new one.
             return Err(JobError::Attention("server_deduplicates"));
         }
-        let size = original.size_bytes;
         // Videos are marked in place, so they need no second copy.
         let copies = if options.mark_copies && original.kind != MediaKind::Video { 2 } else { 1 };
-        let mut space = self.reserve(size.saturating_mul(copies).saturating_add(4096), true).await?;
+        let mut space = self.reserve(expected_size(&original).saturating_mul(copies).saturating_add(4096), true).await?;
         let folder = self.recovery_dir(stored);
         std::fs::create_dir_all(&folder)?;
         self.advance(stored, S::Downloading)?;
         let file = folder.join("original");
-        self.fetch(&self.api, &key, Some(&file), Some(sha1), size).await?;
+        let fetched = self.fetch_item(&self.api, &original, &file).await?;
+        let (mut sha1, mut size) = (fetched.sha1, fetched.size);
+        stored.item.served = (!fetched.exact).then(|| ServedFile { sha1_hex: hex::encode(sha1), size });
         space.wrote(size);
         self.advance(stored, S::Downloaded)?;
         let on_disk = sha1_of(file.clone(), self.control.clone()).await?;
@@ -571,16 +573,31 @@ impl Job {
         self.advance(stored, S::IntegrityVerified)?;
         self.keep_original(stored, &file).await?;
 
-        let (upload, copy_sha1, copy_size) = if options.mark_copies {
-            let copy = folder.join("copy");
-            let (marker, sha1) = mark(&file, &copy, original.kind == MediaKind::Video, sha1).await?;
-            if copies == 2 {
-                space.wrote(size);
+        let mut file = file;
+        if !fetched.exact && self.keep_place(&original, &mut file).await? {
+            let placed = sha1_of(file.clone(), self.control.clone()).await?;
+            (sha1, size) = (placed.sha1, placed.size);
+        }
+
+        let copy = folder.join("copy");
+        let marked = match options.mark_copies {
+            true => match mark(&file, &copy, original.kind == MediaKind::Video, sha1).await {
+                Ok(marked) => Some(marked),
+                // The server never had this file, so it is new to it as it is.
+                Err(JobError::Attention("marker_unsupported")) if !fetched.exact && file.exists() => None,
+                Err(error) => return Err(error),
+            },
+            false => None,
+        };
+        let (upload, copy_sha1, copy_size) = match marked {
+            Some((marker, sha1)) => {
+                if copies == 2 {
+                    space.wrote(size);
+                }
+                stored.item.marker = Some(format!("{}+{}", marker.offset, marker.len));
+                (copy, sha1, size + marker.len)
             }
-            stored.item.marker = Some(format!("{}+{}", marker.offset, marker.len));
-            (copy, sha1, size + marker.len)
-        } else {
-            (file, sha1, size)
+            None => (file, sha1, size),
         };
         if self.api.find_by_hash(&copy_sha1).await?.is_some() {
             return Err(JobError::Attention("server_deduplicates"));
@@ -602,6 +619,44 @@ impl Job {
         Ok(space)
     }
 
+    /// A file the server made can lack the place that the library lists, and no
+    /// request can set it later: it is written into the temporary file, before
+    /// anything is uploaded. Returns whether that was needed.
+    async fn keep_place(&self, item: &MediaItem, file: &mut PathBuf) -> Result<bool, JobError> {
+        let Some((latitude, longitude)) = item.latitude.zip(item.longitude) else { return Ok(false) };
+        let (source, target, video) = (file.clone(), file.with_file_name("placed"), item.kind == MediaKind::Video);
+        let work = move || -> Result<Option<PathBuf>, JobError> {
+            if video {
+                let lost = |error| match error {
+                    media_engine::ServedError::Io(error) => JobError::from(error),
+                    _ => JobError::Attention("metadata_not_kept"),
+                };
+                if media_engine::video_has_place(&source).map_err(lost)? {
+                    return Ok(None);
+                }
+                media_engine::add_place(&source, latitude, longitude).map_err(lost)?;
+                return Ok(Some(source));
+            }
+            if media_engine::read_metadata(&source)?.latitude.is_some() {
+                return Ok(None);
+            }
+            if target.exists() {
+                std::fs::remove_file(&target)?;
+            }
+            let place = media_engine::Correction { taken_at: None, location: Some((latitude, longitude)) };
+            match media_engine::write_corrected_copy(&source, &target, &place) {
+                Ok(()) => Ok(Some(target)),
+                Err(media_engine::RewriteError::Io(error)) => Err(error.into()),
+                Err(_) => Err(JobError::Attention("metadata_not_kept")),
+            }
+        };
+        let placed = tokio::task::spawn_blocking(work).await.map_err(|_| JobError::Attention("internal"))??;
+        Ok(placed.is_some_and(|placed| {
+            *file = placed;
+            true
+        }))
+    }
+
     /// Puts the verified original where the user wants it, and reads it back
     /// from there. Nothing is uploaded before that.
     async fn keep_original(&self, stored: &mut StoredRecovery, file: &Path) -> Result<(), JobError> {
@@ -614,13 +669,18 @@ impl Job {
             return Err(JobError::Blocked("keep_folder_missing"));
         }
         let original = &stored.item.original;
-        let name = safe_file_name(&original.file_name);
+        let mut name = safe_file_name(&original.file_name);
+        if stored.item.served.is_some()
+            && let Some(extension) = media_engine::better_extension(file, &name)?
+        {
+            name = Path::new(&name).with_extension(extension).to_string_lossy().into_owned();
+        }
         let folder = output_folder(&root, OutputLayout::YearMonth, original, None, "");
         std::fs::create_dir_all(&folder)?;
         let same = folder.join(&name);
         if !self.is_original(stored, &same).await? {
             let free = crate::hub::free_space(&folder).ok_or(JobError::Blocked("disk_unknown"))?;
-            if free < original.size_bytes.saturating_add(64 << 20) {
+            if free < stored.item.source().1.saturating_add(64 << 20) {
                 return Err(JobError::Blocked("keep_folder_full"));
             }
             let part = folder.join(format!(".{name}.{}.part", stored.id));
@@ -648,11 +708,11 @@ impl Job {
     }
 
     async fn is_original(&self, stored: &StoredRecovery, file: &Path) -> Result<bool, JobError> {
-        let original = &stored.item.original;
-        if !std::fs::metadata(file).is_ok_and(|metadata| metadata.is_file() && metadata.len() == original.size_bytes) {
+        let (sha1, size) = stored.item.source();
+        if !std::fs::metadata(file).is_ok_and(|metadata| metadata.is_file() && metadata.len() == size) {
             return Ok(false);
         }
-        Ok(Some(sha1_of(file.to_owned(), self.control.clone()).await?.sha1) == original.content_sha1())
+        Ok(Some(hex::encode(sha1_of(file.to_owned(), self.control.clone()).await?.sha1)) == sha1)
     }
 
     /// Reads the kept original again, all of it, right before the other one goes.
@@ -677,12 +737,12 @@ impl Job {
 
     /// Reads the replacement back from the server and records the verdict.
     async fn check_quota(&self, stored: &StoredRecovery) -> Result<QuotaCheck, JobError> {
-        let (sha1, size) = expected_copy(stored)?;
+        let (sha1, _) = expected_copy(stored)?;
         let key = stored.item.new_media_key.as_deref().ok_or(JobError::Attention("local_storage"))?;
         // The accounting can appear a little after the item itself.
         let known = stored.item.options.checks > 0;
         let row = self.wait_for_item(key, |item| !known || item.quota != QuotaState::Unknown).await?;
-        let listed = judge_replacement(row.as_ref(), &dedup_of(&sha1), size);
+        let listed = judge_replacement(row.as_ref(), &dedup_of(&sha1), stored.item.listed_copy_size());
         // A second, independent question that no local index can answer.
         let found = self.api.find_by_hash(&sha1).await?;
         let verdict = confirm_by_hash(listed, found.as_deref(), key);
@@ -728,7 +788,15 @@ impl Job {
             let (sha1, size) = expected_copy(stored)?;
             let key = stored.item.new_media_key.clone().unwrap_or_default();
             self.control.start_stage(size, 0);
-            self.fetch(&self.api, &key, None, Some(sha1), size).await?;
+            let row = self.hub.db.media_by_key(&stored.account, &key)?.ok_or(JobError::Attention("blocked_replacement_missing"))?;
+            if stored.item.options.mode == StorageMode::StorageSaver && !row.is_original_quality {
+                // Compressed on request: other bytes, the same picture.
+                let folder = self.recovery_dir(stored);
+                std::fs::create_dir_all(&folder)?;
+                self.fetch_item(&self.api, &row, &folder.join("served")).await?;
+            } else {
+                self.fetch(&self.api, &key, None, Some(sha1), size, None).await?;
+            }
             stored.item.deep_verified = true;
         }
         self.advance(stored, S::MetadataRestoring)
@@ -821,8 +889,9 @@ impl Job {
         let folder = self.recovery_dir(stored);
         let has = |name: &str, size: u64| std::fs::metadata(folder.join(name)).is_ok_and(|m| m.len() == size);
         // The marked copy contains the original; its marker is on record.
-        let local_ok =
-            has("original", item.original.size_bytes) || (item.marker.is_some() && item.copy_size.is_some_and(|size| has("copy", size)));
+        let local_ok = has("original", item.source().1)
+            || item.copy_size.is_some_and(|size| has("original", size))
+            || (item.marker.is_some() && item.copy_size.is_some_and(|size| has("copy", size)));
         // An album the original joined after the review would be lost.
         let known: Vec<_> = item.albums.iter().map(|album| album.collection_id.clone()).collect();
         let now = db.collections_of(&stored.account, &item.original.dedup_key)?;
@@ -837,11 +906,12 @@ impl Job {
             expected_new_key: new_key,
             expected_new_dedup: expected_dedup.as_deref(),
             expected_new_size: item.copy_size,
+            compressed: item.options.mode == StorageMode::StorageSaver,
             deep_verified: item.deep_verified,
             albums_restored: albums_ok,
             recoverable_copy_exists: local_ok || item.deep_verified,
             kept: item.options.keep_in.is_none()
-                || item.kept_file.as_ref().is_some_and(|file| std::fs::metadata(file).is_ok_and(|m| m.len() == item.original.size_bytes)),
+                || item.kept_file.as_ref().is_some_and(|file| std::fs::metadata(file).is_ok_and(|m| m.len() == item.source().1)),
             authorized,
             checks: item.options.checks,
             first_check: item.first_check,

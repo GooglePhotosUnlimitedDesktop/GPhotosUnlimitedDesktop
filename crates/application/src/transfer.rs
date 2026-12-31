@@ -1,7 +1,7 @@
 //! Uploads and downloads.
 
 use crate::error::{JobError, check_mode};
-use crate::job::{Job, NewFile, dedup_of, sha1_of};
+use crate::job::{Job, NewFile, dedup_of, expected_size, sha1_of};
 use crate::queue::Finish;
 use domain::{AlbumChoice, MediaItem, OutputLayout, StorageMode, UploadOrder};
 use media_engine::{ScannedFile, claim_unique_path, output_folder, safe_file_name, set_modified};
@@ -101,7 +101,7 @@ impl Job {
         let profile = self.hub.db.profiles()?.into_iter().find(|p| p.id == *account).map(|p| p.display_name).unwrap_or_default();
         let folder = output_folder(root, layout, &item, albums.first().map(String::as_str), &profile);
         std::fs::create_dir_all(&folder)?;
-        let name = safe_file_name(&item.file_name);
+        let mut name = safe_file_name(&item.file_name);
         let sha1 = item.content_sha1();
         let present = folder.join(&name);
         if let (Some(sha1), Ok(metadata)) = (sha1, std::fs::metadata(&present))
@@ -111,29 +111,45 @@ impl Job {
             return Ok(Finish::Skipped);
         }
         let free = crate::hub::free_space(&folder).ok_or(JobError::Blocked("disk_unknown"))?;
-        if free < item.size_bytes.saturating_add(64 << 20) {
+        if free < expected_size(&item).saturating_add(64 << 20) {
             return Err(JobError::Blocked("disk_full"));
         }
         self.stage("downloading")?;
         // Named after the item, so an interrupted download finds its own part.
         let short = &dedup_of(&media_engine_sha1(media_key))[..12];
         let part = folder.join(format!(".{name}.{short}.part"));
-        let fetched = self.fetch(&self.api, media_key, Some(&part), sha1, item.size_bytes).await;
-        if let Err(error) = fetched {
-            // A part that failed verification is useless; an interrupted one is not.
-            if matches!(error, JobError::Attention(_)) && part.exists() {
-                std::fs::remove_file(&part)?;
+        let fetched = self.fetch_item(&self.api, &item, &part).await;
+        let fetched = match fetched {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                // A part that failed verification is useless; an interrupted one is not.
+                if matches!(error, JobError::Attention(_)) && part.exists() {
+                    std::fs::remove_file(&part)?;
+                }
+                return Err(error);
             }
-            return Err(error);
-        }
+        };
         self.stage("finishing")?;
+        if !fetched.exact {
+            // The server turns some formats into others and keeps the name.
+            if let Some(extension) = media_engine::better_extension(&part, &name)? {
+                name = Path::new(&name).with_extension(extension).to_string_lossy().into_owned();
+            }
+            let present = folder.join(&name);
+            if std::fs::metadata(&present).is_ok_and(|metadata| metadata.len() == fetched.size)
+                && sha1_of(present, self.control.clone()).await?.sha1 == fetched.sha1
+            {
+                std::fs::remove_file(&part)?;
+                return Ok(Finish::Skipped);
+            }
+        }
         if item.taken_at_ms != 0 {
             set_modified(&part, item.taken_at_ms)?;
         }
         let target = claim_unique_path(&folder, &name)?;
         std::fs::rename(&part, &target)?;
         if sidecar {
-            let data = Sidecar { format: "GPhotosUnlimitedDesktop-sidecar-1", sha1: sha1.map(hex::encode), albums, item: &item };
+            let data = Sidecar { format: "GPhotosUnlimitedDesktop-sidecar-1", sha1: Some(hex::encode(fetched.sha1)), albums, item: &item };
             let json = serde_json::to_vec_pretty(&data).map_err(|_| JobError::Attention("internal"))?;
             let file = format!("{}.json", target.file_name().unwrap_or_default().to_string_lossy());
             std::fs::write(claim_unique_path(&folder, &file)?, json)?;

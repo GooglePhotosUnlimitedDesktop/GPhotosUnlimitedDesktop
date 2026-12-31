@@ -1,7 +1,7 @@
 mod fake;
 
 use domain::{QuotaState, RecoveryOptions, RecoveryState, TransferState as T, Verdict};
-use fake::{World, authorized, jpeg, mp4, states};
+use fake::{World, authorized, jpeg, movie, mp4, states};
 use std::time::Duration;
 
 fn temporary_files(world: &World) -> usize {
@@ -893,4 +893,78 @@ async fn originals_are_never_kept_in_a_watched_folder() {
     world.hub.update_account_settings(&world.a, |settings| settings.keep_originals_in = Some(other.path().into())).unwrap();
     let error = world.hub.save_backup_rule(&domain::BackupRule { folder: other.path().into(), ..rule }).unwrap_err();
     assert_eq!(error.code(), "backup_folder_keeps");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn compressed_items_are_recovered_from_what_the_server_serves() {
+    let world = World::new().await;
+    let kept = world.dir.path().join("kept");
+    std::fs::create_dir_all(&kept).unwrap();
+    let video = movie(3, (1072, 1920), 60_120, 5_000);
+    world.server_a.add_compressed("clip.mp4", video.clone(), (1072, 1920), Some(60_000));
+    // The picture comes back in another format under its old name.
+    world.server_a.add_compressed("picture.heic", jpeg(1), (24, 24), None);
+    let options = RecoveryOptions { keep_in: Some(kept.clone()), ..authorized() };
+    assert_eq!(world.recover(&world.a, &options).await, 2);
+    let ended = world.settled(&world.a).await;
+    assert_eq!(states(&ended), [(T::Completed, None); 2], "{ended:?}");
+    let active = world.server_a.active();
+    assert!(active.len() == 2 && active.iter().all(|item| item.quota == QuotaState::Free && item.is_original_quality));
+    let copy = active.iter().find(|item| item.file_name == "clip.mp4").unwrap();
+    assert!(world.server_a.state().content[&copy.media_key].starts_with(&video), "the copy holds all that was served");
+    let mut names = Vec::new();
+    let mut folders = vec![kept];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()) {
+            if entry.is_dir() { folders.push(entry) } else { names.push(entry.file_name().unwrap().to_str().unwrap().to_owned()) }
+        }
+    }
+    names.sort();
+    assert_eq!(names, ["clip.mp4", "picture.jpg"]);
+    assert_eq!(temporary_files(&world), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_compressed_item_that_cannot_be_proven_stays() {
+    let world = World::new().await;
+    let whole = movie(3, (1072, 1920), 60_000, 5_000);
+    world.server_a.add_compressed("smaller.mp4", movie(4, (720, 1280), 60_000, 5_000), (1072, 1920), Some(60_000));
+    world.server_a.add_compressed("shorter.mp4", movie(5, (1072, 1920), 30_000, 5_000), (1072, 1920), Some(60_000));
+    world.server_a.add_compressed("cut.mp4", whole[..whole.len() - 9].to_vec(), (1072, 1920), Some(60_000));
+    world.server_a.add_compressed("page.jpg", b"<html>try later</html>".to_vec(), (24, 24), None);
+    world.server_a.add_compressed("unlisted.jpg", jpeg(2), (24, 24), None);
+    let key = world.server_a.active().last().unwrap().media_key.clone();
+    world.server_a.edit(&key, |item| item.width = None);
+    assert_eq!(world.recover(&world.a, &authorized()).await, 5);
+    assert_eq!(states(&world.settled(&world.a).await), [(T::NeedsAttention, Some("served_unproven")); 5]);
+    assert_eq!(world.server_a.state().commits, 0);
+    assert_eq!(world.server_a.active().len(), 5);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cut_compressed_download_starts_again() {
+    let world = World::new().await;
+    let video = movie(3, (1072, 1920), 60_000, 9_000);
+    world.server_a.add_compressed("clip.mp4", video.clone(), (1072, 1920), Some(60_000));
+    world.server_a.state().cut_downloads = (4_000, 1);
+    let options = RecoveryOptions { deep_verify: false, ..RecoveryOptions::default() };
+    world.recover(&world.a, &options).await;
+    assert_eq!(world.settled(&world.a).await[0].state, T::AwaitingReview);
+    assert!(world.server_a.state().downloaded >= 4_000 + video.len(), "two answers are never put together");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn storage_saver_copies_are_compared_by_what_they_show() {
+    for (made, size, ends) in [
+        (movie(8, (1072, 1920), 60_050, 900), (1072, 1920), (T::Completed, None)),
+        (movie(8, (1072, 1920), 20_000, 900), (1072, 1920), (T::NeedsAttention, Some("served_unproven"))),
+    ] {
+        let world = World::new().await;
+        world.server_a.add("clip.mp4", mp4(2, 5_000));
+        world.server_a.state().compressed_into = Some((made, size, 60_000));
+        let options = RecoveryOptions { mode: domain::StorageMode::StorageSaver, ..authorized() };
+        world.recover(&world.a, &options).await;
+        assert_eq!(states(&world.settled(&world.a).await), [ends]);
+        assert_eq!(world.server_a.active().len(), if ends.0 == T::Completed { 1 } else { 2 });
+    }
 }

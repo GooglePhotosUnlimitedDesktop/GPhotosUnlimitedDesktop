@@ -41,6 +41,11 @@ Few things were confirmed on live Google accounts, by one person in December
 - Interrupted uploads start again from the beginning.
 - Items cannot be removed from albums, and dates and locations on the server
   cannot be changed. Metadata Studio works on local copies.
+- Of items kept in *Storage saver* only the compressed file can be downloaded,
+  replicated or recovered. It is proven by its structure, resolution and length,
+  because the server's fingerprint is of another file. The resolution and length
+  of eleven videos served to one live account matched what was listed; the
+  recovery of such items itself ran only on a simulated server.
 - Edited items, motion photos and items in shared albums are not recovered.
 - WebP and Matroska files cannot carry a marker. Clean copies and metadata
   corrections are written for JPEG only.

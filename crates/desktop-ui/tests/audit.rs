@@ -303,6 +303,8 @@ fn rich(world: &fake::World) {
     for item in world.server_a.active().into_iter().take(3) {
         world.server_a.edit(&item.media_key, |item| item.quota = domain::QuotaState::Charged(item.size_bytes));
     }
+    let first = world.server_a.active().remove(0);
+    world.server_a.edit(&first.media_key, |item| item.is_original_quality = false);
 }
 
 /// These would change this computer or reach the network.

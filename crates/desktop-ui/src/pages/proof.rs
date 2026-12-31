@@ -108,7 +108,8 @@ fn reasons(proof: &CopyProof) -> Vec<(Tone, String)> {
         let when = check.map(|check| format!(" ({})", text::date_time(check.at_ms))).unwrap_or_default();
         (check_tone(check), format!("{}: {}{when}", text::dynamic("proof", name), check_text(check)))
     };
-    let mut lines = vec![known(item.copy_sha1_hex.is_some(), "downloaded", "not_downloaded")];
+    let downloaded = if item.served.is_some() { "downloaded_compressed" } else { "downloaded" };
+    let mut lines = vec![known(item.copy_sha1_hex.is_some(), downloaded, "not_downloaded")];
     if let Some(now) = proof.now {
         let there = !matches!(now.verdict, Verdict::NotIndexed | Verdict::Unavailable | Verdict::Ambiguous);
         let words = if there { t!("proof.there", at = text::date_time(now.at_ms)) } else { t!("proof.not_there") };

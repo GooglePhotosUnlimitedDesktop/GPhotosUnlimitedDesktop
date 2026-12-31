@@ -601,8 +601,8 @@ downloads.sidecar_hint:
   en: "A small file next to each photo with its date, place and caption."
   pt-BR: "Um arquivo pequeno ao lado de cada foto com data, local e legenda."
 downloads.checked:
-  en: "Every file is compared with Google's fingerprint of it before it gets its final name. Existing files are not replaced."
-  pt-BR: "Cada arquivo é comparado com a impressão digital do Google antes de receber o nome final. Arquivos existentes não são substituídos."
+  en: "Every file is compared with Google's fingerprint of it before it gets its final name. Existing files are not replaced. Compressed ones are checked by structure, resolution and length."
+  pt-BR: "Cada arquivo é comparado com a impressão digital do Google antes de receber o nome final. Arquivos existentes não são substituídos. Os comprimidos são conferidos pela estrutura, resolução e duração."
 downloads.start:
   en: "Download"
   pt-BR: "Baixar"
@@ -916,8 +916,8 @@ recovery.step_1:
   en: "The scan lists what Google charges to this account. It changes nothing."
   pt-BR: "A análise lista o que o Google cobra desta conta. Ela não altera nada."
 recovery.step_2:
-  en: "You choose the items. Each one is downloaded and compared with Google's fingerprint of it."
-  pt-BR: "Você escolhe os itens. Cada um é baixado e comparado com a impressão digital do Google."
+  en: "You choose the items. Each one is downloaded and compared with Google's fingerprint of it. Compressed ones are checked by structure, resolution and length."
+  pt-BR: "Você escolhe os itens. Cada um é baixado e comparado com a impressão digital do Google. Os comprimidos são conferidos pela estrutura, resolução e duração."
 recovery.step_3:
   en: "A new copy is uploaded, found again on the server and checked as often as you choose."
   pt-BR: "Uma nova cópia é enviada, localizada no servidor e conferida quantas vezes você escolher."
@@ -2670,3 +2670,15 @@ about.third_party:
 about.third_party_hint:
   en: "Libraries, fonts and icons. Google Photos is a trademark of Google LLC."
   pt-BR: "Bibliotecas, fontes e ícones. Google Fotos é marca da Google LLC."
+recovery.compressed:
+  en: "Include compressed items"
+  pt-BR: "Incluir itens comprimidos"
+recovery.compressed_hint:
+  en: "Google keeps %{n} {item|items} (%{size}) compressed and no longer has the original. The copy is made from the file it serves, checked by structure, resolution and length."
+  pt-BR: "O Google guarda %{n} {item comprimido|itens comprimidos} (%{size}) e não tem mais o original. A cópia é feita do arquivo que ele entrega, conferido pela estrutura, resolução e duração."
+proof.downloaded_compressed:
+  en: "The old item is kept compressed. The file Google serves was downloaded whole, with the listed resolution and length."
+  pt-BR: "O item antigo está comprimido. O arquivo que o Google entrega foi baixado inteiro, com a resolução e a duração registradas."
+code.served_unproven:
+  en: "The file Google served could not be proven: it is incomplete or shows something else than listed. Nothing was changed."
+  pt-BR: "Não foi possível comprovar o arquivo que o Google entregou: está incompleto ou difere do registrado. Nada foi alterado."

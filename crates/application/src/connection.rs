@@ -70,7 +70,7 @@ fn made_up_hash() -> [u8; 20] {
 async fn read_some(api: &dyn PhotosApi, media_key: &str, meter: &Meter) -> Result<(), ApiError> {
     let urls = api.download_urls(media_key).await?;
     let Some(url) = urls.first() else { return Ok(()) };
-    let mut body = api.open_download(url, 0).await?.body;
+    let mut body = api.open_download(url, 0, true).await?.body;
     while let Some(chunk) = body.next().await {
         if !meter.count(chunk?.len()) {
             break;

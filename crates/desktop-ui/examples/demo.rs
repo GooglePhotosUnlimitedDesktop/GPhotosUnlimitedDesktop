@@ -39,6 +39,7 @@ fn fill(server: &fake::Server, seed: u64, items: u64) {
                 item.duration_ms = Some((mix % 300_000) as _);
             }
             if index >= 12 {
+                item.is_original_quality = !mix.is_multiple_of(4);
                 item.size_bytes =
                     if item.kind == MediaKind::Video { 90_000_000 + mix % 2_000_000_000 } else { 1_500_000 + mix % 9_000_000 };
                 item.quota = match mix % 10 {

@@ -10,6 +10,7 @@ mod order;
 mod organize;
 mod rewrite;
 mod scan;
+mod served;
 mod similar;
 mod takeout;
 
@@ -22,5 +23,6 @@ pub use order::sort_files;
 pub use organize::{claim_unique_path, output_folder, safe_file_name, set_modified};
 pub use rewrite::{Correction, Privacy, RewriteError, write_corrected_copy, write_private_copy};
 pub use scan::{Scan, ScannedFile, is_stable, scan};
+pub use served::{ServedError, Shape, add_place, better_extension, read_shape, video_has_place};
 pub use similar::{DuplicateGroup, DuplicateKind, LocalImage, group_duplicates, perceptual_hash};
 pub use takeout::{TakeoutMetadata, find_takeout_sidecar, read_takeout};

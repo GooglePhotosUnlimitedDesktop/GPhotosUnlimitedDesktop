@@ -325,7 +325,7 @@ impl PhotosApi for GooglePhotos {
         Ok(messages::parse_download_urls(&raw)?)
     }
 
-    async fn open_download(&self, url: &str, offset: u64) -> Result<Download> {
+    async fn open_download(&self, url: &str, offset: u64, split: bool) -> Result<Download> {
         let mut url = url::Url::parse(url).map_err(|_| ApiError::UntrustedHost)?;
         for _ in 0..=5 {
             self.options.endpoints.check_download(&url)?;
@@ -354,7 +354,8 @@ impl PhotosApi for GooglePhotos {
             if start != 0 && start != offset {
                 return Err(ProtocolError::Malformed("content range").into());
             }
-            let split = total.and_then(|total| Some((total, self.parts.admit(total.checked_sub(start)?, &self.options)?)));
+            let split =
+                total.filter(|_| split).and_then(|total| Some((total, self.parts.admit(total.checked_sub(start)?, &self.options)?)));
             if let Some((total, permit)) = split {
                 let source = (self.downloads.clone(), self.options.clone(), url);
                 let body = self.parts.body(permit, response, source, (start, total));

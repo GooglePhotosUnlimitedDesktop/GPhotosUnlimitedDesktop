@@ -17,8 +17,8 @@ pub use forecast::Connection;
 pub use media::{Album, AlbumSharing, MediaItem, MediaKind, Origin, QuotaState, dedup_key_from_sha1, sha1_from_dedup_key};
 pub use pace::{Load, Pace, Run};
 pub use recovery::{
-    AlbumLink, Eligibility, Ineligible, QuotaCheck, RecoveryItem, RecoveryOptions, RecoveryState, TrashBlocker, TrashEvidence, Verdict,
-    eligibility, judge_replacement, may_delete_forever, may_trash_original, metadata_gaps,
+    AlbumLink, Eligibility, Ineligible, QuotaCheck, RecoveryItem, RecoveryOptions, RecoveryState, ServedFile, TrashBlocker, TrashEvidence,
+    Verdict, eligibility, judge_replacement, may_delete_forever, may_trash_original, metadata_gaps,
 };
 pub use settings::{
     AccountSettings, AlbumChoice, BackupFilter, BackupRule, Concurrency, FileKinds, GlobalSettings, InvalidSize, Language, OutputLayout,

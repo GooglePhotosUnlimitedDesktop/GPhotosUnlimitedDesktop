@@ -74,6 +74,8 @@ pub struct Recovery {
     plan: Option<Plan>,
     /// Shows, and so recovers, only photos or only videos.
     kind: Option<MediaKind>,
+    /// Items that Google keeps compressed are recovered too.
+    compressed: bool,
     options: RecoveryOptions,
     level: Entity<SliderState>,
     /// What the connection did when it was last measured.
@@ -94,6 +96,8 @@ pub struct Recovery {
 struct Plan {
     excluded: Vec<(Ineligible, u64, u64)>,
     unknown: u64,
+    /// Items kept compressed, shown or not, and their size.
+    compressed: (u64, u64),
 }
 
 fn reason(reason: Ineligible) -> String {
@@ -287,6 +291,7 @@ impl Recovery {
             checking: false,
             plan: None,
             kind: None,
+            compressed: true,
             options,
             level,
             connection: None,
@@ -348,7 +353,10 @@ impl Recovery {
         let RecoveryPlan { mut eligible, excluded, unknown_quota_items } = plan;
         // What is not shown also loses its choice, so it is never recovered unseen.
         eligible.retain(|item| self.kind.is_none_or(|kind| item.kind == kind));
-        self.plan = Some(Plan { excluded, unknown: unknown_quota_items });
+        let small = eligible.iter().filter(|item| !item.is_original_quality);
+        let compressed = small.fold((0, 0), |(n, sum), item| (n + 1, sum + item.quota.charged_bytes()));
+        eligible.retain(|item| self.compressed || item.is_original_quality);
+        self.plan = Some(Plan { excluded, unknown: unknown_quota_items, compressed });
         self.items.update(cx, |grid, cx| {
             grid.delegate_mut().set_rows(eligible);
             cx.notify();
@@ -775,6 +783,22 @@ impl Recovery {
                     cx,
                 ))
             });
+        let (small, small_size) = plan.compressed;
+        let view = cx.entity().downgrade();
+        let compressed = (small > 0).then(|| {
+            switch_setting(
+                t!("recovery.compressed"),
+                text::counted(&t!("recovery.compressed_hint", n = text::count(small), size = text::bytes(small_size))),
+                toggle("compressed", self.compressed, move |on, window, cx| {
+                    let _ = view.update(cx, |this, cx| {
+                        this.compressed = on;
+                        this.plan_again(window, cx);
+                        cx.notify();
+                    });
+                }),
+                cx,
+            )
+        });
         let few = Button::new("choose-few")
             .label(t!("recovery.choose_few", n = FEW).into_owned())
             .disabled(eligible <= FEW as u64)
@@ -801,6 +825,7 @@ impl Recovery {
             .border_color(cx.theme().border)
             .map(|this| if narrow { this.w_full().border_t_1() } else { this.w(px(340.)).h_full().overflow_y_scroll().border_l_1() })
             .child(h_flex().flex_wrap().gap(px(8.)).child(kind).child(few))
+            .children(compressed)
             .child(options)
             .when(!excluded.is_empty(), |this| {
                 this.child(v_flex().gap(px(4.)).child(div().font_medium().child(t!("recovery.left_out").into_owned())).children(excluded))

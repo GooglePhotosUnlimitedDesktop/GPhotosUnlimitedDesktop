@@ -1,9 +1,8 @@
-**New in 1.0.2:**
+**New in 1.0.3:**
 
-- **Easier sign-in.** The program opens Google's page in a separate browser window and takes the token by itself. Nothing to copy.
-- **Seven recovery modes**, from the fastest to the most careful, with a warning before a mode that deletes forever. The most careful one is the default.
-- **Estimated time** for each mode, from your items and your connection.
-- **Tables and pages that fit** any window, from very small to 8K.
+- **Compressed items work.** Items that Google keeps in *Storage saver* can be recovered, downloaded and replicated. Before, each one ended with "The content does not match Google's fingerprint".
+- They are proven by structure, resolution and length before anything is uploaded. When that is not possible, nothing is changed.
+- Recovery copies in *Storage saver* are no longer refused for their size.
 
 GPhotosUnlimitedDesktop is a native program, in Rust, to back up, download, organize and compare Google Photos libraries on Windows, macOS and Linux, in ten languages.
 
